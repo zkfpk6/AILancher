@@ -1857,13 +1857,20 @@ fn render_self_update(
         .flex_col()
         .gap(px(10.0));
 
+    if let Some(err) = &st.install_error {
+        body = body.child(uf::alert(pal, "err", ail_core::i18n::tr("更新失败"), &ail_core::tf!("自动更新失败：{err}")));
+        body = body.child(uf::desc_text(
+            pal,
+            ail_core::i18n::tr("请手动下载最新版本安装包，关闭 AILancher 后运行安装包完成更新。"),
+        ));
+    }
     if st.checking {
         body = body.child(uf::desc_text(pal, ail_core::i18n::tr("正在从 GitHub 查询 AILancher 的最新正式版本…")));
     } else if let Some(err) = &st.error {
         body = body.child(uf::alert(pal, "err", ail_core::i18n::tr("检查更新失败"), err));
         body = body.child(uf::desc_text(
             pal,
-            ail_core::i18n::tr("请确认网络可以访问 GitHub（可在设置中配置代理或 GitHub Token），然后点「重新检查」。"),
+            ail_core::i18n::tr("请确认网络可以访问 GitHub（可在设置中配置代理或 GitHub Token），然后重新打开「检查更新」。"),
         ));
     } else if let Some(info) = &st.info {
         if info.has_update {
@@ -1935,10 +1942,27 @@ fn render_self_update(
     let busy = st.checking || root.self_update_running;
     let mut btns: Vec<AnyElement> = Vec::new();
     if let Some(info) = st.info.as_ref().filter(|i| i.has_update && !st.checking) {
+        let manual_url = info
+            .asset_url
+            .clone()
+            .filter(|u| !u.trim().is_empty())
+            .unwrap_or_else(|| info.html_url.clone());
         let can_install = info.asset_url.as_deref().map(|u| !u.trim().is_empty()).unwrap_or(false);
-        if can_install {
+        if st.install_error.is_some() || !can_install {
+            if !manual_url.is_empty() {
+                let dl = manual_url;
+                btns.push(
+                    widgets::btn_id(pal, "su-download", BtnKind::Filled, Some("download"), ail_core::i18n::tr("手动下载"), false, !busy, {
+                        let ow = owner.clone();
+                        move |_ev, _w, cx| {
+                            ow.update(cx, |r, rcx| r.open_web(&dl, rcx)).ok();
+                        }
+                    })
+                    .into_any_element(),
+                );
+            }
+        } else {
             let installing = root.self_update_running;
-            let enabled = !busy;
             btns.push(
                 widgets::btn_id(
                     pal,
@@ -1947,7 +1971,7 @@ fn render_self_update(
                     Some("download"),
                     if installing { ail_core::i18n::tr("更新中…") } else { ail_core::i18n::tr("立即更新") },
                     installing,
-                    enabled,
+                    !busy,
                     {
                         let ow = owner.clone();
                         move |_ev, _w, cx| {
@@ -1957,70 +1981,8 @@ fn render_self_update(
                 )
                 .into_any_element(),
             );
-        } else {
-            let dl = info.html_url.clone();
-            if !dl.is_empty() {
-                let enabled = !busy;
-                btns.push(
-                    widgets::btn_id(pal, "su-download", BtnKind::Filled, Some("download"), ail_core::i18n::tr("前往下载"), false, enabled, {
-                        let ow = owner.clone();
-                        move |_ev, _w, cx| {
-                            ow.update(cx, |r, rcx| r.open_web(&dl, rcx)).ok();
-                        }
-                    })
-                    .into_any_element(),
-                );
-            }
-        }
-        let dl = info.asset_url.clone().filter(|u| !u.is_empty()).unwrap_or_else(|| info.html_url.clone());
-        if can_install && !dl.is_empty() {
-            let enabled = !busy;
-            btns.push(
-                widgets::btn_id(pal, "su-download", BtnKind::Outlined, Some("download"), ail_core::i18n::tr("手动下载"), false, enabled, {
-                    let ow = owner.clone();
-                    move |_ev, _w, cx| {
-                        ow.update(cx, |r, rcx| r.open_web(&dl, rcx)).ok();
-                    }
-                })
-                .into_any_element(),
-            );
-        }
-        if !info.html_url.is_empty() {
-            let url = info.html_url.clone();
-            let enabled = !busy;
-            btns.push(
-                widgets::btn_id(pal, "su-releases", BtnKind::Text, Some("external"), ail_core::i18n::tr("打开发布页"), false, enabled, {
-                    let ow = owner.clone();
-                    move |_ev, _w, cx| {
-                        ow.update(cx, |r, rcx| r.open_web(&url, rcx)).ok();
-                    }
-                })
-                .into_any_element(),
-            );
         }
     }
-    btns.push(
-        widgets::btn_id(
-            pal,
-            "su-recheck",
-            BtnKind::Outlined,
-            Some("refresh"),
-            if st.checking { ail_core::i18n::tr("检查中…") } else { ail_core::i18n::tr("重新检查") },
-            false,
-            !busy,
-            {
-                let ow = owner.clone();
-                move |_ev, _w, cx| {
-                    ow.update(cx, |r, rcx| {
-                        // 若后台自动检查已弹出旧信息，手动重新检查直接刷新确认。
-                        r.open_self_update_check(rcx);
-                    })
-                    .ok();
-                }
-            },
-        )
-        .into_any_element(),
-    );
     btns.push(
         widgets::btn_id(pal, "su-close-btn", BtnKind::Outlined, None, ail_core::i18n::tr("关闭"), false, !busy, {
             let ow = owner.clone();
@@ -2029,8 +1991,7 @@ fn render_self_update(
             }
         })
         .into_any_element(),
-    );
-    let foot = uf::modal_foot(pal, btns);
+    );    let foot = uf::modal_foot(pal, btns);
     uf::modal_shell(pal, "m-self-update", w, h, head, body.into_any_element(), Some(foot), owner.clone())
 }
 

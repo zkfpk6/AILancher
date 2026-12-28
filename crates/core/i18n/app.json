@@ -1006,5 +1006,10 @@
   "默认关闭。开启后检查更新、下载 Release、读取模板/图标、查询仓库资料以及 git clone 都会按配置顺序优先尝试镜像站，失败自动回退下一个镜像与直连；走镜像时不会发送 GitHub Token。": "Off by default. When enabled, update checks, Release downloads, template/icon fetches, repository lookups and git clone try mirrors in configured order first, falling back to the next mirror and direct connection; GitHub Tokens are never sent to mirrors.",
   "配置文件格式：{\"mirrors\":[{\"name\":\"节点名\",\"prefix\":\"https://gh-proxy.org/\",\"enabled\":true}]}。prefix 直接拼在完整 GitHub 原始链接前；查询参数型镜像可写 {url} 占位符。": "Config format: {\"mirrors\":[{\"name\":\"node\",\"prefix\":\"https://gh-proxy.org/\",\"enabled\":true}]}. prefix is prepended to the full original GitHub URL; query-style mirrors can use the {url} placeholder.",
   "；{} 个图标拉取失败": "; {} icons failed",
-  "；{} 个模板失败": "; {} templates failed"
+  "；{} 个模板失败": "; {} templates failed",
+  "该版本没有可下载的发布附件": "This version does not have a downloadable release asset",
+  "更新失败": "Update failed",
+  "自动更新失败：{err}": "Automatic update failed: {err}",
+  "请手动下载最新版本安装包，关闭 AILancher 后运行安装包完成更新。": "Please download the latest version installer manually, close AILancher, and run the installer to complete the update.",
+  "请确认网络可以访问 GitHub（可在设置中配置代理或 GitHub Token），然后重新打开「检查更新」。": "Please make sure the network can access GitHub (proxy or GitHub Token can be configured in Settings), then reopen \"Check for Updates\"."
 }

@@ -234,9 +234,13 @@ impl Root {
         }
         let Some(info) = st.info.clone().filter(|i| i.has_update) else { return };
         if info.asset_url.as_deref().map(|u| u.trim().is_empty()).unwrap_or(true) {
-            self.toast(ail_core::i18n::tr("该版本没有可下载的发布附件，请前往发布页手动下载"), ToastLevel::Error, cx);
+            if let Some(Modal::SelfUpdate(st)) = self.modal.as_mut() {
+                st.install_error = Some(ail_core::i18n::tr("该版本没有可下载的发布附件").to_string());
+            }
+            cx.notify();
             return;
         }
+        self.pending_self_update = Some(info.clone());
         self.self_update_running = true;
         self.modal = None;
         self.svc_closing = false;
@@ -1398,6 +1402,7 @@ impl Root {
                     self.self_update_running = false;
                     match res {
                         Ok(done) => {
+                            self.pending_self_update = None;
                             match spawn_restart_after_update(&done.exe_path) {
                                 Ok(()) => {
                                     cx.spawn(async move |this, cx| {
@@ -1415,8 +1420,15 @@ impl Root {
                                 }
                             }
                         }
-                        Err(_) => {
-                            // 失败详情已显示在独立下载窗口中。
+                        Err(e) => {
+                            // 失败详情保留在独立下载窗口中；同时重新打开检查更新弹窗，提示用户手动下载。
+                            let info = self.pending_self_update.take();
+                            self.modal = Some(Modal::SelfUpdate(crate::modals::SelfUpdateModalState {
+                                checking: false,
+                                info,
+                                install_error: Some(e),
+                                ..Default::default()
+                            }));
                         }
                     }
                 }

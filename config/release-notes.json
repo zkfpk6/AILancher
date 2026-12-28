@@ -1,6 +1,18 @@
 {
   "versions": [
     {
+      "version": "1.6.21",
+      "date": "2026-12-28",
+      "items": [
+        "「检查更新」弹窗按钮精简：只保留「立即更新」与「关闭」（无新版本时仅「关闭」），移除常驻的重新检查、手动下载与打开发布页按钮。",
+        "自动更新失败或该版本没有发布附件时，会重新打开检查更新弹窗展示失败原因，并提示手动下载最新版本安装包，此时仅显示「手动下载」与「关闭」。"
+      ],
+      "itemsEn": [
+        "Simplified the Check for Updates dialog: only Update Now and Close remain (only Close when already up to date); removed the always-visible Check again, Download manually, and Open release page buttons.",
+        "When automatic update fails or the release has no downloadable asset, the dialog reopens with the failure reason and asks the user to download the latest installer manually, showing only Download manually and Close."
+      ]
+    },
+    {
       "version": "1.6.20",
       "date": "2026-12-28",
       "items": [
