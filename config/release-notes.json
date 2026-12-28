@@ -1,6 +1,20 @@
 {
   "versions": [
     {
+      "version": "1.6.13",
+      "date": "2026-12-28",
+      "items": [
+        "修复端口型服务因启动器退出被误判停止：`winstart.bat` / `cmd.exe` 拉起 eqmx 后先退出时，状态机不再按启动器子进程退出直接判 `Stopped`，而是以端口监听为准，并保留 20 秒启动宽限期等待实际服务完成端口绑定；超时才判停止/错误并写入日志。",
+        "端口监听进程识别与停止改进：运行期间记录配置端口的监听 PID 并写入状态 `pids` 与服务日志；停止时结合 Job Object 结束进程树、镜像名/cmdMatch 清理与本次启动观测到的监听 PID，日志明确输出结束或被占用的 PID 与进程名。",
+        "新增 `winstart.bat` 后台拉起端口服务的回归测试（启动器退出后保持 Running、状态包含监听 PID、停止释放端口），全量 94 项测试通过。"
+      ],
+      "itemsEn": [
+        "Fixed port-monitored services being marked stopped when their launcher exits: when `winstart.bat` / `cmd.exe` starts eqmx and exits first, the runner no longer turns Stopped just because the launcher child exited. Port-monitored services now treat port listening as the source of truth and keep a 20-second startup grace period for the real service to bind the port; only after timeout is the service marked stopped/error with a clear log entry.",
+        "Improved listener identification for stop: listening PIDs on the configured port are recorded while running and included in status `pids` and service logs. Stopping combines Job Object tree termination, image-name / cmdMatch cleanup, and the listener PIDs observed during this launch; logs name the exact PID and process that was terminated or left untouched.",
+        "Added a regression test where `winstart.bat` spawns a background port listener and exits immediately (stays Running after launcher exit, status includes the listener PID, stop releases the port); all 94 tests pass."
+      ]
+    },
+    {
       "version": "1.6.12",
       "date": "2026-12-28",
       "items": [

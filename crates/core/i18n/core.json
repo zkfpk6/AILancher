@@ -334,5 +334,11 @@
   "写入配置失败：{e}": "Failed to write configuration: {e}",
   "RegCreateKeyExW 失败：0x{:08X}": "RegCreateKeyExW failed: 0x{:08X}",
   "RegSetValueExW 失败：0x{:08X}": "RegSetValueExW failed: 0x{:08X}",
-  "RegDeleteValueW 失败：0x{:08X}": "RegDeleteValueW failed: 0x{:08X}"
+  "RegDeleteValueW 失败：0x{:08X}": "RegDeleteValueW failed: 0x{:08X}",
+  "启动超时：端口未监听": "Startup timed out: port is not listening",
+  "[已停止] 启动超时：端口未监听": "[Stopped] Startup timed out: port is not listening",
+  "[运行] 端口 {port} 由 PID={pid} {short} 监听": "[Running] Port {port} is listening on PID={pid} {short}",
+  "[停止] 结束端口占用进程 PID={pid} {short}": "[Stop] Terminating port owner PID={pid} {short}",
+  "[停止] 结束端口监听进程 PID={pid}": "[Stop] Terminating port listener PID={pid}",
+  "[停止] 端口仍被其他进程占用 PID={pid} {short}，未结束该进程": "[Stop] Port is still occupied by PID={pid} {short}; not terminated"
 }

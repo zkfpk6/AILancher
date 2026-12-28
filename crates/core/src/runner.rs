@@ -24,6 +24,8 @@ use crate::proc;
 use crate::sys;
 
 const LOG_RING_MAX: usize = 5000;
+/// 端口型服务启动宽限期：启动器（bat/cmd）可能先退出，真正的服务进程随后才监听端口。
+const PORT_START_GRACE: Duration = Duration::from_secs(20);
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum SvcState {
@@ -155,6 +157,9 @@ struct Entry {
     started: Option<Instant>,
     /// 端口已被外部进程占用时标记为「已在运行」，此时没有自己的子进程。
     adopted: bool,
+    /// 端口型服务在启动/运行期间观测到的监听进程 PID。
+    /// 用于启动器先退出后仍能识别实际服务进程，并在停止时结束它。
+    port_pids: Vec<u32>,
 }
 
 impl Entry {
@@ -176,6 +181,7 @@ impl Entry {
             log_path: None,
             started: None,
             adopted: false,
+            port_pids: Vec::new(),
         }
     }
 
@@ -333,6 +339,7 @@ impl ServiceRunner {
                 {
                     entry.state = SvcState::Running;
                     entry.adopted = true;
+                    entry.port_pids = proc::port_owner_pids(st.port as u16);
                     entry.message = Some(crate::i18n::tr("端口已被占用，视为已在运行").into());
                     entry.started = Some(Instant::now());
                     entry.log(crate::i18n::tr("[已在运行] 端口已被占用，未重复启动"));
@@ -344,6 +351,7 @@ impl ServiceRunner {
             entry.state = SvcState::Starting;
             entry.message = None;
             entry.adopted = false;
+            entry.port_pids.clear();
             entry.started = Some(Instant::now());
             entry.job = Job::new();
 
@@ -483,7 +491,7 @@ impl ServiceRunner {
 
     pub fn stop(&self, id: &str) -> Result<(), String> {
         let key = id.to_lowercase();
-        let (port, def) = {
+        let (port, def, tracked_port_pids, was_adopted) = {
             let mut guard = self.inner.lock().unwrap();
             let entry = guard
                 .entries
@@ -506,12 +514,16 @@ impl ServiceRunner {
                 .as_ref()
                 .filter(|s| s.kind == "port" && s.port > 0)
                 .map(|s| s.port as u16);
-            (port, entry.def.clone())
+            (port, entry.def.clone(), entry.port_pids.clone(), entry.adopted)
         };
 
-        // 端口型：只结束仍占用端口、且镜像名/命令行确实属于本服务的残留进程。
-        // 端口被其他软件占用时绝不能误杀对方，只在状态里提示。
+        // 端口型：结束仍占用端口、且属于本服务的残留进程。
+        // 归属判定：镜像名/cmdMatch 匹配，或者本次由启动器拉起后观测到的监听 PID
+        // （winstart.bat 这类启动器会先退出，不能只靠子进程或镜像名判断）。
+        // 端口被其他软件占用时绝不能误杀对方，只在状态里提示并记录 PID。
         let mut foreign_port_owner = false;
+        let mut killed_logs: Vec<String> = Vec::new();
+        let mut foreign_owners: Vec<(u32, String)> = Vec::new();
         if let Some(port) = port {
             for _ in 0..12 {
                 let owners = proc::port_owner_pids(port);
@@ -520,11 +532,23 @@ impl ServiceRunner {
                 }
                 let mut killed_any = false;
                 for pid in owners {
-                    if pid_owned_by_def(&def, pid) {
+                    let owned = pid_owned_by_def(&def, pid)
+                        || (!was_adopted && tracked_port_pids.contains(&pid));
+                    if owned {
+                        let image = proc::process_image(pid).unwrap_or_default();
+                        let short = image.rsplit('\\').next().unwrap_or(&image).to_string();
                         proc::kill_pid(pid);
+                        killed_logs.push(crate::tf!(
+                            "[停止] 结束端口占用进程 PID={pid} {short}"
+                        ));
                         killed_any = true;
                     } else {
                         foreign_port_owner = true;
+                        let image = proc::process_image(pid).unwrap_or_default();
+                        let short = image.rsplit('\\').next().unwrap_or(&image).to_string();
+                        if !foreign_owners.iter().any(|(p, _)| *p == pid) {
+                            foreign_owners.push((pid, short));
+                        }
                     }
                 }
                 if !killed_any {
@@ -540,7 +564,23 @@ impl ServiceRunner {
             entry.state = SvcState::Stopped;
             entry.adopted = false;
             entry.started = None;
+            entry.port_pids.clear();
+            if killed_logs.is_empty() && !tracked_port_pids.is_empty() {
+                for pid in &tracked_port_pids {
+                    killed_logs.push(crate::tf!(
+                        "[停止] 结束端口监听进程 PID={pid}"
+                    ));
+                }
+            }
+            for line in killed_logs {
+                entry.log(line);
+            }
             if foreign_port_owner && port.map(proc::is_port_listening).unwrap_or(false) {
+                for (pid, short) in foreign_owners {
+                    entry.log(crate::tf!(
+                        "[停止] 端口仍被其他进程占用 PID={pid} {short}，未结束该进程"
+                    ));
+                }
                 entry.message = Some(crate::i18n::tr("端口仍被其他进程占用，未结束该进程").into());
                 entry.log(crate::i18n::tr("[已停止] 端口仍被其他进程占用，未结束该进程"));
             } else {
@@ -619,6 +659,12 @@ impl ServiceRunner {
                 });
             }
 
+            let port_mode = entry
+                .def
+                .status
+                .as_ref()
+                .filter(|s| s.kind == "port" && s.port > 0)
+                .map(|s| s.port as u16);
             let detected = match entry.def.status.as_ref() {
                 None => alive,
                 Some(st) => match st.kind.as_str() {
@@ -645,9 +691,53 @@ impl ServiceRunner {
                 },
             };
 
+            // 记录端口型服务实际监听进程（winstart.bat 等启动器退出后，eqmx 仍在监听）。
+            if let Some(port) = port_mode {
+                if detected {
+                    let mut newly = Vec::new();
+                    for pid in proc::port_owner_pids(port) {
+                        if !entry.port_pids.contains(&pid) {
+                            entry.port_pids.push(pid);
+                            let image = proc::process_image(pid).unwrap_or_default();
+                            let short = image.rsplit('\\').next().unwrap_or(&image).to_string();
+                            newly.push((pid, short));
+                        }
+                    }
+                    for (pid, short) in newly {
+                        entry.log(crate::tf!(
+                            "[运行] 端口 {port} 由 PID={pid} {short} 监听"
+                        ));
+                    }
+                }
+            }
+
             match entry.state {
                 SvcState::Starting => {
-                    if !alive {
+                    if port_mode.is_some() {
+                        // 端口型：启动器（bat/cmd）退出不代表服务失败，以端口监听为准；
+                        // 启动器已退出时保留宽限期，等待实际服务进程完成端口绑定。
+                        if detected {
+                            entry.state = SvcState::Running;
+                            entry.message = None;
+                        } else if entry
+                            .started
+                            .map(|t| t.elapsed() >= PORT_START_GRACE)
+                            .unwrap_or(true)
+                        {
+                            entry.port_pids.clear();
+                            if let Some(code) = primary_code.filter(|c| *c != 0) {
+                                entry.state = SvcState::Error;
+                                entry.message = Some(crate::tf!("进程退出，code={code}"));
+                            } else {
+                                entry.state = SvcState::Stopped;
+                                entry.message =
+                                    Some(crate::i18n::tr("启动超时：端口未监听").into());
+                                entry.log(crate::i18n::tr("[已停止] 启动超时：端口未监听"));
+                            }
+                            entry.started = None;
+                            entry.close_log();
+                        }
+                    } else if !alive {
                         match primary_code {
                             Some(code) if code != 0 => {
                                 entry.state = SvcState::Error;
@@ -671,6 +761,7 @@ impl ServiceRunner {
                         entry.adopted = false;
                         entry.started = None;
                         entry.message = None;
+                        entry.port_pids.clear();
                         entry.log(crate::i18n::tr("[已停止] 未检测到运行状态"));
                         entry.close_log();
                     }
@@ -716,7 +807,15 @@ impl ServiceRunner {
                     state: e.map(|x| x.state).unwrap_or(SvcState::Stopped),
                     message: e.and_then(|x| x.message.clone()),
                     pids: e
-                        .map(|x| x.procs.iter().map(|p| p.pid).collect())
+                        .map(|x| {
+                            let mut v: Vec<u32> = x.procs.iter().map(|p| p.pid).collect();
+                            for pid in &x.port_pids {
+                                if !v.contains(pid) {
+                                    v.push(*pid);
+                                }
+                            }
+                            v
+                        })
                         .unwrap_or_default(),
                     uptime_secs: e
                         .and_then(|x| x.started)

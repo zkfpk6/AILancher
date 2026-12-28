@@ -1214,6 +1214,55 @@ fn runner_multiprocess_primary_exit_fails_fast_without_launching_secondary() {
 }
 
 #[test]
+fn runner_bat_launcher_exit_keeps_port_service_running_and_stop_kills_listener() {
+    let tmp = Tmp::new("runner-bat-port");
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let port = listener.local_addr().unwrap().port();
+    drop(listener);
+    let bat = tmp.root.join("winstart.bat");
+    let cmd = format!(
+        "@echo off\r\nstart \"\" /B powershell -NoProfile -WindowStyle Hidden -Command \"$l = New-Object System.Net.Sockets.TcpListener([System.Net.IPAddress]::Loopback, {port}); $l.Start(); Start-Sleep -Seconds 30\"\r\nexit /b 0\r\n"
+    );
+    // bat 以 OEM/ANSI 执行，这里内容纯 ASCII，直接写入即可。
+    write(&bat, &cmd);
+    let runner = ServiceRunner::new(tmp.paths.clone(), None);
+    let mut def = ServiceDef { id: "batport".into(), name: "Bat Port".into(), ..Default::default() };
+    def.processes.push(proc("cmd.exe", &["/C", &bat.to_string_lossy()]));
+    def.status = Some(StatusSpec {
+        kind: "port".into(),
+        port: port as i32,
+        process_name: None,
+        cmd_match: None,
+    });
+    runner.sync_defs(vec![def]);
+    runner.start("batport").unwrap();
+
+    let deadline = Instant::now() + Duration::from_secs(10);
+    loop {
+        runner.poll();
+        let state = runner.state("batport");
+        let (_, logs) = runner.logs("batport", 0);
+        assert_ne!(state, SvcState::Stopped, "启动器退出后端口仍在监听，不应误判停止：{logs:?}");
+        if state == SvcState::Running && ail_core::proc::is_port_listening(port) {
+            break;
+        }
+        assert!(Instant::now() < deadline, "服务未在宽限期内进入 Running：{state:?} {logs:?}");
+        thread::sleep(Duration::from_millis(100));
+    }
+    let owners = ail_core::proc::port_owner_pids(port);
+    assert!(!owners.is_empty(), "端口应有监听 PID");
+    let status = runner.statuses().into_iter().find(|s| s.id == "batport").unwrap();
+    assert!(owners.iter().all(|pid| status.pids.contains(pid)), "状态应包含实际监听 PID: {status:?}");
+    runner.stop("batport").unwrap();
+    assert_eq!(runner.state("batport"), SvcState::Stopped);
+    let stop_deadline = Instant::now() + Duration::from_secs(5);
+    while ail_core::proc::is_port_listening(port) {
+        assert!(Instant::now() < stop_deadline, "停止后端口仍未释放");
+        thread::sleep(Duration::from_millis(100));
+    }
+}
+
+#[test]
 fn logs_purge_counts_only_old_files_and_ignores_invalid_dir() {
     assert_eq!(logs::purge(Path::new(r"Z:\definitely\missing\dir"), 30), 0);
     let tmp = Tmp::new("logs");
