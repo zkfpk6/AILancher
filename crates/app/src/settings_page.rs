@@ -325,6 +325,7 @@ fn toggle_draft(owner: &WeakEntity<Root>, key: &'static str) -> impl Fn(&ClickEv
                 "confirmQuit" => r.settings_draft.confirm_quit = !r.settings_draft.confirm_quit,
                 "trafficOverlay" => r.toggle_traffic_float_draft(cx),
                 "autoStart" => r.settings_draft.auto_start = !r.settings_draft.auto_start,
+                "autoCheckSelfUpdate" => r.settings_draft.auto_check_self_update = !r.settings_draft.auto_check_self_update,
                 "sampleHistoryEnabled" => r.settings_draft.sample_history_enabled = !r.settings_draft.sample_history_enabled,
                 _ => {}
             }
@@ -1151,19 +1152,31 @@ fn tab_network(
                 }
             },
         ));
+    let mut token_status = div()
+        .mt(px(6.0))
+        .flex()
+        .flex_col()
+        .gap(px(2.0));
+    let lines_src = if tok.1.is_empty() {
+        "保存或点击「测试 Token」后显示有效性".to_string()
+    } else {
+        tok.1.clone()
+    };
+    for line in lines_src.lines() {
+        token_status = token_status.child(
+            div()
+                .text_size(px(11.5))
+                .text_color(tok_col)
+                .child(line.to_string()),
+        );
+    }
     let token_block = div()
         .w_full()
         .mb(px(18.0))
         .child(uf::label_row(pal, "GitHub Token", vec![uf::arg_badge(pal, "githubToken · Authorization: Bearer")], None))
         .child(div().mt(px(7.0)).child(gh_row))
-        .child(
-            div()
-                .mt(px(6.0))
-                .text_size(px(11.5))
-                .text_color(tok_col)
-                .child(if tok.1.is_empty() { "保存或点击「测试 Token」后显示有效性".to_string() } else { tok.1.clone() }),
-        )
-        .child(uf::desc_text(pal, "用于检查更新、下载 Release、在线查询仓库文档；只发往 api.github.com。可显著提高匿名访问的 60 次/小时限额。"));
+        .child(token_status)
+        .child(uf::desc_text(pal, "用于检查更新、下载 Release、在线查询仓库文档；只发往 api.github.com。未填写时匿名限额 60 次/小时，填写后为 5000 次/小时（搜索 30 次/分钟、GraphQL 5000 次/小时）。"));
 
     div()
         .child(uf::field_block(
@@ -1712,6 +1725,15 @@ fn tab_about(root: &Root, pal: &Palette, owner: &WeakEntity<Root>) -> AnyElement
         .child(path_card(pal, "当前版本", &format!("v{VERSION}"), "Rust（GPUI）原生正式版；自 v1.6.0 起独立演进，C# 版仅保留纯源码存档不再运行。"))
         .child(path_card(pal, "运行模式", "Windows · Rust + GPUI（原生 D3D 渲染）", "无 WebView2 运行时开销；配置目录、服务 JSON 与覆盖文件与 C# 版格式一致。"))
         .child(path_card(pal, "服务数量", &format!("{} 个服务定义", root.defs.len()), &format!("运行中的服务：{} 个", root.statuses.iter().filter(|s| matches!(s.state, ail_core::runner::SvcState::Running)).count())))
+        .child(uf::switch_card(
+            pal,
+            "set-sw-autoselfupdate",
+            "启动时自动检查 AILancher 更新",
+            vec![uf::arg_badge(pal, "autoCheckSelfUpdate")],
+            "每次打开主界面时在后台查询 GitHub 上的最新正式版，发现新版本会弹窗提示并支持一键更新；关闭后仍可在本页点击「检查更新」手动检查。",
+            root.settings_draft.auto_check_self_update,
+            toggle_draft(owner, "autoCheckSelfUpdate"),
+        ))
         .into_any_element()
 }
 

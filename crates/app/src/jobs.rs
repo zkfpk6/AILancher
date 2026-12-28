@@ -34,6 +34,10 @@ pub enum BgMsg {
     SvcActionDone { id: String, action: String, ok: bool, msg: String },
     /// 关于页「检查更新」：GitHub 上 AILancher 最新 Release 的查询结果。
     SelfUpdateDone(Result<ail_core::updates::SelfUpdateInfo, String>),
+    /// 启动时自动检查 AILancher 自身更新（发现新版本后弹窗，失败静默）。
+    SelfUpdateAutoDone(Result<ail_core::updates::SelfUpdateInfo, String>),
+    /// 一键下载并就地安装 AILancher 自身更新。
+    SelfUpdateInstallDone(Result<ail_core::updates::SelfUpdateInstallResult, String>),
 }
 
 impl Root {
@@ -83,8 +87,7 @@ impl Root {
     pub fn open_self_update_check(&mut self, cx: &mut Context<Root>) {
         self.modal = Some(Modal::SelfUpdate(crate::modals::SelfUpdateModalState {
             checking: true,
-            info: None,
-            error: None,
+            ..Default::default()
         }));
         let settings = self.settings.clone();
         let cur = crate::shell::VERSION.to_string();
@@ -93,6 +96,107 @@ impl Root {
         });
         cx.notify();
     }
+
+    /// 启动时自动检查自身更新：仅在开启开关且允许联网时调用；失败静默，有新版时弹窗。
+    pub fn start_startup_self_update_check(&mut self, cx: &mut Context<Root>) {
+        if !self.settings.auto_check_self_update {
+            return;
+        }
+        let settings = self.settings.clone();
+        let cur = crate::shell::VERSION.to_string();
+        spawn_bg(cx, move || {
+            BgMsg::SelfUpdateAutoDone(ail_core::updates::check_self_update(&settings, &cur))
+        });
+    }
+
+    /// 一键更新：下载当前 Release 资产、替换当前 exe 与内置模板，完成后自动重启应用。
+    pub fn start_self_update_install(&mut self, cx: &mut Context<Root>) {
+        let Some(Modal::SelfUpdate(st)) = self.modal.as_mut() else { return };
+        if st.installing || st.install_done {
+            return;
+        }
+        let Some(info) = st.info.clone().filter(|i| i.has_update) else { return };
+        if info.asset_url.as_deref().map(|u| u.trim().is_empty()).unwrap_or(true) {
+            self.toast("该版本没有可下载的发布附件，请前往发布页手动下载", ToastLevel::Error, cx);
+            return;
+        }
+        st.installing = true;
+        st.install_msg = format!("正在下载并安装 v{}，请勿关闭应用…", info.latest);
+        st.install_error = None;
+        st.install_done = false;
+        let settings = self.settings.clone();
+        let exe = std::env::current_exe().unwrap_or_else(|_| PathBuf::from("ailauncher.exe"));
+        spawn_bg(cx, move || {
+            let res = ail_core::updates::install_self_update(&settings, &info, &exe, &|_, _| {});
+            BgMsg::SelfUpdateInstallDone(res)
+        });
+        cx.notify();
+    }
+}
+
+/// 把 Token 检测结果整理成多行展示文本（不再把“匿名 60 次/小时”混进有效 Token 结果里）。
+pub fn format_token_result(res: &ai::TokenCheckResult) -> String {
+    if !res.ok {
+        return res.message.clone();
+    }
+    let mut lines: Vec<String> = Vec::new();
+    if res.has_token {
+        let who = if res.login.is_empty() {
+            "Token 有效".to_string()
+        } else if res.display_name.is_empty() {
+            format!("Token 有效 · 账号 @{}", res.login)
+        } else {
+            format!("Token 有效 · 账号 @{}（{}）", res.login, res.display_name)
+        };
+        lines.push(who);
+        if !res.token_type.is_empty() {
+            let scopes = res.scopes.trim();
+            let items: Vec<&str> = scopes.split(',').map(str::trim).filter(|s| !s.is_empty()).collect();
+            let scope_text = if !items.is_empty() {
+                if items.len() > 6 {
+                    format!("{} 等 {} 项", items[..4].join(", "), items.len())
+                } else {
+                    items.join(", ")
+                }
+            } else if res.token_type.contains("Fine-grained") {
+                "细粒度 Token（权限按仓库配置）".to_string()
+            } else {
+                "未返回 scope 列表".to_string()
+            };
+            lines.push(format!("类型：{} · 权限：{}", res.token_type, scope_text));
+        }
+    } else {
+        lines.push("未填写 Token · 当前按匿名访问".to_string());
+    }
+    let reset = if res.reset > 0 { format!(" · 重置于 {}", fmt_ts_local((res.reset as u64) * 1000)) } else { String::new() };
+    lines.push(format!("Core 额度：{}/{} 次/小时{}", res.remaining, res.limit, reset));
+    if res.search_limit > 0 {
+        lines.push(format!("Search 额度：{}/{} 次/分钟", res.search_remaining, res.search_limit));
+    }
+    if res.graphql_limit > 0 {
+        lines.push(format!("GraphQL 额度：{}/{} 次/小时", res.graphql_remaining, res.graphql_limit));
+    }
+    lines.join("\n")
+}
+
+fn spawn_restart_after_update(exe_path: &str) -> Result<(), String> {
+    use std::os::windows::process::CommandExt;
+    const CREATE_NO_WINDOW: u32 = 0x08000000;
+    let exe = exe_path.trim().replace('"', "");
+    if exe.is_empty() {
+        return Err("可执行文件路径为空".into());
+    }
+    // 当前进程退出后再启动新 exe（ping 作为 1~2 秒延迟，不依赖 timeout.exe 的控制台输入）。
+    let cmdline = format!("ping -n 3 127.0.0.1 >nul & start \"\" \"{exe}\"");
+    Command::new("cmd.exe")
+        .args(["/D", "/C", &cmdline])
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .creation_flags(CREATE_NO_WINDOW)
+        .spawn()
+        .map(|_| ())
+        .map_err(|e| e.to_string())
 }
 
 pub fn spawn_bg<F>(cx: &mut Context<Root>, work: F)
@@ -797,11 +901,7 @@ impl Root {
                 BgMsg::TokenDone(res) => {
                     self.token_test = (
                         if res.ok { "ok".into() } else { "err".into() },
-                        if res.has_token {
-                            format!("{}（剩余 {}/{}）", res.message, res.remaining, res.limit)
-                        } else {
-                            res.message
-                        },
+                        format_token_result(&res),
                     );
                 }
                 BgMsg::BasaltDone(res) => {
@@ -907,6 +1007,10 @@ impl Root {
                 BgMsg::SelfUpdateDone(res) => {
                     if let Some(Modal::SelfUpdate(st)) = self.modal.as_mut() {
                         st.checking = false;
+                        st.installing = false;
+                        st.install_done = false;
+                        st.install_msg.clear();
+                        st.install_error = None;
                         match res {
                             Ok(info) => {
                                 st.info = Some(info);
@@ -915,6 +1019,59 @@ impl Root {
                             Err(e) => {
                                 st.info = None;
                                 st.error = Some(e);
+                            }
+                        }
+                    }
+                }
+                BgMsg::SelfUpdateAutoDone(res) => {
+                    if self.settings.auto_check_self_update {
+                        if let Ok(info) = res {
+                            if info.has_update {
+                                if self.modal.is_none() && !self.settings_open {
+                                    self.modal = Some(Modal::SelfUpdate(crate::modals::SelfUpdateModalState {
+                                        checking: false,
+                                        info: Some(info),
+                                        ..Default::default()
+                                    }));
+                                } else {
+                                    self.pending_self_update = Some(info);
+                                }
+                            }
+                        }
+                    }
+                    // 启动自动检查失败不打扰用户（可在关于页手动检查）。
+                }
+                BgMsg::SelfUpdateInstallDone(res) => {
+                    match res {
+                        Ok(done) => {
+                            if let Some(Modal::SelfUpdate(st)) = self.modal.as_mut() {
+                                st.installing = false;
+                                st.install_done = true;
+                                st.install_error = None;
+                                st.install_msg = format!("v{} 已安装，正在自动重启…", done.version);
+                            }
+                            self.toast(format!("已更新到 v{}，正在重启…", done.version), ToastLevel::Ok, cx);
+                            match spawn_restart_after_update(&done.exe_path) {
+                                Ok(()) => {
+                                    cx.spawn(async move |this, cx| {
+                                        cx.background_executor().timer(Duration::from_millis(900)).await;
+                                        this.update(cx, |r, rcx| r.request_exit(rcx)).ok();
+                                    })
+                                    .detach();
+                                }
+                                Err(e) => {
+                                    if let Some(Modal::SelfUpdate(st)) = self.modal.as_mut() {
+                                        st.install_done = false;
+                                        st.install_error = Some(format!("程序已替换为新版本，但自动重启失败：{e}。请手动重新打开 AILancher。"));
+                                    }
+                                }
+                            }
+                        }
+                        Err(e) => {
+                            if let Some(Modal::SelfUpdate(st)) = self.modal.as_mut() {
+                                st.installing = false;
+                                st.install_done = false;
+                                st.install_error = Some(e);
                             }
                         }
                     }
@@ -1199,6 +1356,42 @@ mod tests {
         .unwrap_err();
         assert!(err.contains("超时"), "{err}");
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn token_result_lines_include_account_and_quotas() {
+        let res = ail_core::ai::TokenCheckResult {
+            ok: true,
+            has_token: true,
+            limit: 5000,
+            remaining: 4999,
+            reset: 1_700_000_000,
+            login: "tester".into(),
+            display_name: "Tester".into(),
+            token_type: "Classic PAT".into(),
+            scopes: "repo, workflow, gist, read:org, user, project, notifications, codespace, copilot".into(),
+            search_limit: 30,
+            search_remaining: 30,
+            graphql_limit: 5000,
+            graphql_remaining: 4999,
+            message: "Token 有效 · @tester".into(),
+        };
+        let text = format_token_result(&res);
+        assert!(text.contains("@tester"), "{text}");
+        assert!(text.contains("Tester"), "{text}");
+        assert!(text.contains("Classic PAT"), "{text}");
+        assert!(text.contains("等 9 项"), "{text}");
+        assert!(text.contains("4999/5000"), "{text}");
+        assert!(text.contains("30/30"), "{text}");
+        assert!(!text.contains("60 次/小时"), "{text}");
+    }
+
+    #[test]
+    fn settings_auto_self_update_defaults_true() {
+        let s: ail_core::models::AppSettings = serde_json::from_str("{}").unwrap();
+        assert!(s.auto_check_self_update);
+        let s2: ail_core::models::AppSettings = serde_json::from_str(r#"{"autoCheckSelfUpdate":false}"#).unwrap();
+        assert!(!s2.auto_check_self_update);
     }
 }
 

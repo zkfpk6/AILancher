@@ -155,7 +155,12 @@ pub struct Root {
     pub settings_draft: AppSettings,
     pub settings_backup: Option<AppSettings>,
     pub settings_inputs_loaded: bool,
+    /// kind: "ok" | "err" | "busy"。0 = 单行滚动条。
     pub token_test: (String, String),
+    /// 启动自动检查到新版本但当时有其他弹窗/设置页打开，待界面空闲时弹出。
+    pub pending_self_update: Option<ail_core::updates::SelfUpdateInfo>,
+    /// GitHub 未配置 Token 限流后，等当前弹窗关闭就自动跳到「设置 → 网络与启动」。
+    pub pending_open_network: bool,
     pub basalt_busy: bool,
     pub basalt_msg: Option<(bool, String)>,
     pub ai_models: Vec<ail_core::ai::AiModelInfo>,
@@ -265,6 +270,8 @@ impl Root {
             settings_backup: None,
             settings_inputs_loaded: false,
             token_test: (String::new(), String::new()),
+            pending_self_update: None,
+            pending_open_network: false,
             basalt_busy: false,
             basalt_msg: None,
             ai_models: Vec::new(),
@@ -288,6 +295,14 @@ impl Root {
         };
         this.statuses = this.runner.statuses();
         this.start_ticker(cx);
+        let no_net = std::env::var("AIL_NO_NET").map(|v| v == "1").unwrap_or(false);
+        let hidden = std::env::var("AIL_START_HIDDEN").map(|v| v == "1").unwrap_or(false)
+            || std::env::args().any(|a| a == "--tray" || a == "--hidden");
+        let offscreen = std::env::var("AIL_OFFSCREEN").map(|v| v == "1").unwrap_or(false);
+        let auto_check = this.settings.auto_check_self_update;
+        if auto_check && !no_net && !hidden && !offscreen {
+            this.start_startup_self_update_check(cx);
+        }
         this
     }
 
@@ -322,6 +337,55 @@ impl Root {
 
         self.clock = Clock::now();
         self.statuses = self.runner.statuses();
+
+        // GitHub 请求因未配置 Token 触发匿名限流：全局引导到设置网络页填写 Token。
+        if ail_core::http::take_github_token_guidance() {
+            let has_token = self
+                .settings
+                .github_token
+                .as_deref()
+                .map(|t| !t.trim().is_empty())
+                .unwrap_or(false);
+            if !has_token {
+                self.toast(
+                    "GitHub 请求失败：当前未配置 GitHub Token（匿名仅 60 次/小时），请在「设置 → 网络与启动」填写 Token",
+                    ToastLevel::Error,
+                    cx,
+                );
+                if self.modal.is_none() {
+                    if !(self.settings_open && self.settings_tab == "network") {
+                        self.open_settings_tab("network", cx);
+                    }
+                } else {
+                    self.pending_open_network = true;
+                }
+            }
+        }
+        if self.pending_open_network && self.modal.is_none() {
+            self.pending_open_network = false;
+            let has_token = self
+                .settings
+                .github_token
+                .as_deref()
+                .map(|t| !t.trim().is_empty())
+                .unwrap_or(false);
+            if !has_token && !(self.settings_open && self.settings_tab == "network") {
+                self.open_settings_tab("network", cx);
+            }
+        }
+        // 启动自动检查发现的新版本：若之前有其他弹窗/设置页打开，等空闲后补弹。
+        if self.modal.is_none() && !self.settings_open {
+            if let Some(info) = self.pending_self_update.take() {
+                if self.settings.auto_check_self_update && info.has_update {
+                    self.modal = Some(crate::modals::Modal::SelfUpdate(crate::modals::SelfUpdateModalState {
+                        checking: false,
+                        info: Some(info),
+                        ..Default::default()
+                    }));
+                    cx.notify();
+                }
+            }
+        }
 
         let id = self.selected.clone().unwrap_or_default();
         let on_res = rail::is_res_id(&id);

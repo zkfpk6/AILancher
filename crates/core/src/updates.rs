@@ -883,8 +883,8 @@ impl CheckOneResult {
 
 fn friendly_error(msg: &str) -> String {
     let lower = msg.to_lowercase();
-    if (lower.contains("403") && lower.contains("rate limit")) || lower.contains("403") && lower.contains("限流") {
-        return "GitHub API 限流（匿名每小时 60 次），稍后再试；在「设置 → 网络与启动」填写 GitHub Token 可提升到 5000 次/小时".into();
+    if (lower.contains("403") && lower.contains("rate limit")) || lower.contains("403") && lower.contains("限流") || lower.contains("429") {
+        return "GitHub API 限流（HTTP 403/429）：请稍后重试；在「设置 → 网络与启动」填写 GitHub Token 可提升到 5000 次/小时".into();
     }
     if lower.contains("401") {
         return "GitHub Token 无效或已过期（401），请到设置里检查".into();
@@ -1565,6 +1565,180 @@ pub struct SelfUpdateInfo {
     pub asset_size: i64,
 }
 
+/// 应用内自动更新结果（用于重启前向用户展示）。
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SelfUpdateInstallResult {
+    pub version: String,
+    pub exe_path: String,
+    pub backup_path: String,
+    pub copied_files: Vec<String>,
+    pub warnings: Vec<String>,
+}
+
+fn find_named_file(dir: &Path, name: &str, depth: usize) -> Option<PathBuf> {
+    if depth > 5 || !dir.is_dir() {
+        return None;
+    }
+    if let Ok(rd) = std::fs::read_dir(dir) {
+        for e in rd.flatten() {
+            let p = e.path();
+            if p.is_file() && e.file_name().to_string_lossy().eq_ignore_ascii_case(name) {
+                return Some(p);
+            }
+        }
+        for e in std::fs::read_dir(dir).into_iter().flatten().flatten() {
+            let p = e.path();
+            if p.is_dir() {
+                if let Some(found) = find_named_file(&p, name, depth + 1) {
+                    return Some(found);
+                }
+            }
+        }
+    }
+    None
+}
+
+fn find_extracted_root(extract_dir: &Path) -> PathBuf {
+    // 发布 zip 一般把文件包在 `AILancher/` 目录内；若只有单个目录则作为包根。
+    if let Ok(rd) = std::fs::read_dir(extract_dir) {
+        let entries: Vec<PathBuf> = rd.flatten().map(|e| e.path()).collect();
+        if entries.len() == 1 && entries[0].is_dir() {
+            return entries[0].clone();
+        }
+    }
+    extract_dir.to_path_buf()
+}
+
+fn update_backup_path(target: &Path, current: &str) -> PathBuf {
+    let fname = target
+        .file_name()
+        .map(|s| s.to_string_lossy().to_string())
+        .unwrap_or_else(|| "ailauncher.exe".into());
+    let base = target.with_file_name(format!("{fname}.old-{current}"));
+    if !base.exists() {
+        return base;
+    }
+    let _ = std::fs::remove_file(&base);
+    if !base.exists() {
+        return base;
+    }
+    target.with_file_name(format!("{fname}.old-{current}-{}", now_unix_ms()))
+}
+
+/// 下载并就地安装启动器自身的更新：替换当前 exe，并把发布包里的内置模板与更新记录同步到程序目录。
+/// 调用方负责退出当前进程并拉起新 exe。
+pub fn install_self_update(
+    settings: &AppSettings,
+    info: &SelfUpdateInfo,
+    current_exe: &Path,
+    progress: &dyn Fn(u64, Option<u64>),
+) -> Result<SelfUpdateInstallResult, String> {
+    if !info.has_update {
+        return Err("当前已经是最新版本".into());
+    }
+    let url = info
+        .asset_url
+        .as_deref()
+        .map(str::trim)
+        .filter(|u| !u.is_empty())
+        .ok_or_else(|| "该版本没有提供可下载的发布附件，请前往发布页手动下载".to_string())?;
+    if !current_exe.is_file() {
+        return Err(format!("找不到当前程序文件：{}", current_exe.display()));
+    }
+    let suffix = if url.to_ascii_lowercase().contains(".zip") { ".zip" } else if url.to_ascii_lowercase().contains(".exe") { ".exe" } else { "" };
+    let tmp_root = std::env::temp_dir().join(format!("AILancher-update-{}-{}", info.latest, std::process::id()));
+    let _ = std::fs::remove_dir_all(&tmp_root);
+    std::fs::create_dir_all(&tmp_root).map_err(|e| format!("创建更新缓存目录失败：{e}"))?;
+    let cleanup = |dir: &Path| { let _ = std::fs::remove_dir_all(dir); };
+    let asset_name = info
+        .asset_name
+        .clone()
+        .filter(|s| !s.trim().is_empty())
+        .unwrap_or_else(|| format!("AILancher-v{}-win64{}", info.latest, if suffix.is_empty() { ".zip" } else { suffix }));
+    let dl_path = tmp_root.join(&asset_name);
+    let client = HttpClient::new(settings);
+    let cancel = AtomicBool::new(false);
+    if let Err(e) = client.download(url, &dl_path, 120_000, &cancel, progress) {
+        cleanup(&tmp_root);
+        return Err(format!("下载更新失败：{e}"));
+    }
+    let meta = std::fs::metadata(&dl_path).map_err(|e| format!("读取更新包失败：{e}"))?;
+    if meta.len() < 16 * 1024 {
+        cleanup(&tmp_root);
+        return Err("下载的更新包异常（文件过小）".into());
+    }
+    let (new_exe, pkg_root, extracted) = if suffix == ".exe" {
+        (dl_path.clone(), None, false)
+    } else {
+        let extract_dir = tmp_root.join("extract");
+        if let Err(e) = extract_archive(&dl_path, &extract_dir, false) {
+            cleanup(&tmp_root);
+            return Err(format!("解压更新包失败：{e}"));
+        }
+        let root = find_extracted_root(&extract_dir);
+        let Some(exe) = find_named_file(&root, "ailauncher.exe", 0) else {
+            cleanup(&tmp_root);
+            return Err("更新包中未找到 ailauncher.exe".into());
+        };
+        (exe, Some(root), true)
+    };
+    if std::fs::metadata(&new_exe).map(|m| m.len()).unwrap_or(0) < 128 * 1024 {
+        cleanup(&tmp_root);
+        return Err("更新包中的 ailauncher.exe 异常（文件过小）".into());
+    }
+
+    // 替换当前正在运行的 exe：Windows 允许把正在运行的 exe 改名，再把新文件写到原路径。
+    let backup = update_backup_path(current_exe, &info.current);
+    if let Err(e) = std::fs::rename(current_exe, &backup) {
+        cleanup(&tmp_root);
+        return Err(format!("备份当前程序失败（可能被其他进程占用）：{e}"));
+    }
+    if let Err(e) = std::fs::copy(&new_exe, current_exe) {
+        let _ = std::fs::rename(&backup, current_exe);
+        cleanup(&tmp_root);
+        return Err(format!("写入新版本程序失败：{e}"));
+    }
+
+    let mut copied_files = Vec::new();
+    let mut warnings = Vec::new();
+    let install_dir = current_exe.parent().unwrap_or_else(|| Path::new("."));
+    if let Some(root) = pkg_root {
+        // 只同步内置资源；不触碰用户的 config/services、data 与设置。
+        let schema_src = root.join("config").join("schemas");
+        if schema_src.is_dir() {
+            let schema_dst = install_dir.join("config").join("schemas");
+            if let Err(e) = copy_dir_contents(&schema_src, &schema_dst) {
+                warnings.push(format!("同步内置模板失败：{e}"));
+            } else {
+                copied_files.push("config/schemas".into());
+            }
+        }
+        for rel in ["config/release-notes.json", "config/hardware-db.json", "README.md"] {
+            let src = root.join(rel);
+            if src.is_file() {
+                let dst = install_dir.join(rel);
+                if let Some(parent) = dst.parent() {
+                    let _ = std::fs::create_dir_all(parent);
+                }
+                match std::fs::copy(&src, &dst) {
+                    Ok(_) => copied_files.push(rel.to_string()),
+                    Err(e) => warnings.push(format!("同步 {rel} 失败：{e}")),
+                }
+            }
+        }
+    }
+    let _ = extracted;
+    cleanup(&tmp_root);
+    Ok(SelfUpdateInstallResult {
+        version: info.latest.clone(),
+        exe_path: current_exe.to_string_lossy().to_string(),
+        backup_path: backup.to_string_lossy().to_string(),
+        copied_files,
+        warnings,
+    })
+}
+
 /// 查询 GitHub 上 AILancher 的最新正式 Release，并与当前版本比较。
 pub fn check_self_update(settings: &AppSettings, current: &str) -> Result<SelfUpdateInfo, String> {
     let client = HttpClient::new(settings);
@@ -1572,6 +1746,14 @@ pub fn check_self_update(settings: &AppSettings, current: &str) -> Result<SelfUp
     let resp = client.github(&url, "application/vnd.github+json", 15_000)?;
     if resp.status == 404 {
         return Err(format!("GitHub 仓库 {SELF_REPO} 还没有发布 Release"));
+    }
+    if resp.status == 403 || resp.status == 429 {
+        let has_token = settings.github_token.as_deref().map(|t| !t.trim().is_empty()).unwrap_or(false);
+        return Err(if has_token {
+            format!("GitHub API 限流或 Token 权限不足（HTTP {}），请稍后重试或检查 GitHub Token", resp.status)
+        } else {
+            format!("GitHub API 限流（HTTP {}）：未配置 GitHub Token，匿名访问每小时仅 60 次。请前往「设置 → 网络与启动」填写 Token 后重试", resp.status)
+        });
     }
     if !resp.ok() {
         return Err(format!("GitHub API 返回 HTTP {}", resp.status));

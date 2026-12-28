@@ -866,7 +866,62 @@ pub struct TokenCheckResult {
     pub limit: i64,
     pub remaining: i64,
     pub reset: i64,
+    /// 登录名（如 `zkfpk6`）。
+    pub login: String,
+    /// 显示名称（GitHub 个人资料里的 Name，可为空）。
+    pub display_name: String,
+    /// Token 形态（Classic PAT / Fine-grained PAT / OAuth / GitHub App 等）。
+    pub token_type: String,
+    /// Classic Token 的 `X-OAuth-Scopes` 权限列表。
+    pub scopes: String,
+    pub search_limit: i64,
+    pub search_remaining: i64,
+    pub graphql_limit: i64,
+    pub graphql_remaining: i64,
     pub message: String,
+}
+
+/// 根据前缀判断 GitHub Token 类型（不涉及密钥内容展示）。
+pub fn github_token_kind(token: &str) -> String {
+    let t = token.trim();
+    if t.starts_with("github_pat_") {
+        "Fine-grained PAT".into()
+    } else if t.starts_with("ghp_") {
+        "Classic PAT".into()
+    } else if t.starts_with("gho_") {
+        "OAuth Token".into()
+    } else if t.starts_with("ghs_") {
+        "GitHub App Token".into()
+    } else if t.starts_with("ghu_") {
+        "GitHub App User Token".into()
+    } else if t.is_empty() {
+        "匿名访问".into()
+    } else {
+        "未识别类型 Token".into()
+    }
+}
+
+fn parse_rate_resources(v: &Value) -> (i64, i64, i64, i64, i64, i64, i64) {
+    let resource = |name: &str| {
+        v.get("resources")
+            .and_then(|x| x.get(name))
+            .or_else(|| v.get(name))
+    };
+    let pick = |r: Option<&Value>, key: &str| {
+        r.and_then(|c| c.get(key)).and_then(|x| x.as_i64()).unwrap_or(0)
+    };
+    let core = resource("core");
+    let search = resource("search");
+    let graphql = resource("graphql");
+    (
+        pick(core, "limit"),
+        pick(core, "remaining"),
+        pick(core, "reset"),
+        pick(search, "limit"),
+        pick(search, "remaining"),
+        pick(graphql, "limit"),
+        pick(graphql, "remaining"),
+    )
 }
 
 pub fn check_github_token(settings: &AppSettings, token: &str) -> TokenCheckResult {
@@ -882,23 +937,73 @@ pub fn check_github_token(settings: &AppSettings, token: &str) -> TokenCheckResu
     if !t.is_empty() {
         extra.push(("Authorization".into(), format!("Bearer {t}")));
     }
+    let mut login = String::new();
+    let mut display_name = String::new();
+    if !t.is_empty() {
+        // 先取账号信息（失败不阻断额度检查；权限不足的细粒度 Token 仍可只显示额度）。
+        if let Ok(u) = client.github("https://api.github.com/user", "application/vnd.github+json", 15_000) {
+            if u.ok() {
+                if let Ok(uv) = serde_json::from_str::<Value>(&u.text()) {
+                    login = uv.get("login").and_then(|x| x.as_str()).unwrap_or("").trim().to_string();
+                    display_name = uv.get("name").and_then(|x| x.as_str()).unwrap_or("").trim().to_string();
+                }
+            }
+        }
+    }
     let res = client.request("GET", "https://api.github.com/rate_limit", 15_000, &extra, None);
+    let has_token = !t.is_empty();
     match res {
-        Err(e) => TokenCheckResult { ok: false, has_token: !t.is_empty(), message: format!("无法连接 GitHub：{e}"), ..Default::default() },
-        Ok(r) if r.status == 401 => TokenCheckResult { ok: false, has_token: !t.is_empty(), message: "Token 无效或已过期（401），请重新生成后再粘贴".into(), ..Default::default() },
-        Ok(r) if !r.ok() => TokenCheckResult { ok: false, has_token: !t.is_empty(), message: format!("GitHub API 返回 {}", r.status), ..Default::default() },
+        Err(e) => TokenCheckResult { ok: false, has_token, message: format!("无法连接 GitHub：{e}"), ..Default::default() },
+        Ok(r) if r.status == 401 => TokenCheckResult { ok: false, has_token, message: "Token 无效或已过期（401），请重新生成后再粘贴".into(), ..Default::default() },
+        Ok(r) if !r.ok() => TokenCheckResult { ok: false, has_token, message: format!("GitHub API 返回 {}", r.status), ..Default::default() },
         Ok(r) => {
             let v: Value = serde_json::from_str(&r.text()).unwrap_or(Value::Null);
-            let core = v.get("resources").and_then(|x| x.get("core"));
-            let limit = core.and_then(|c| c.get("limit")).and_then(|x| x.as_i64()).unwrap_or(0);
-            let remaining = core.and_then(|c| c.get("remaining")).and_then(|x| x.as_i64()).unwrap_or(0);
-            let reset = core.and_then(|c| c.get("reset")).and_then(|x| x.as_i64()).unwrap_or(0);
-            let text = if !t.is_empty() {
-                format!("Token 有效 · API 额度 {remaining}/{limit} 次/小时（匿名仅 60 次/小时）")
+            let (limit, remaining, reset, search_limit, search_remaining, graphql_limit, graphql_remaining) = parse_rate_resources(&v);
+            let token_type = github_token_kind(t);
+            let scopes = r.oauth_scopes.trim().to_string();
+            if has_token && limit > 0 && limit <= 60 {
+                return TokenCheckResult {
+                    ok: false,
+                    has_token,
+                    limit,
+                    remaining,
+                    reset,
+                    login,
+                    display_name,
+                    token_type,
+                    scopes,
+                    search_limit,
+                    search_remaining,
+                    graphql_limit,
+                    graphql_remaining,
+                    message: "GitHub 仍按匿名身份返回 60 次/小时额度：Token 未被识别，请检查是否粘贴了完整字符串或已过期".into(),
+                };
+            }
+            let text = if has_token {
+                if login.is_empty() {
+                    "Token 有效".to_string()
+                } else {
+                    format!("Token 有效 · @{login}")
+                }
             } else {
                 format!("未填写 Token，当前匿名额度 {remaining}/{limit} 次/小时")
             };
-            TokenCheckResult { ok: true, has_token: !t.is_empty(), limit, remaining, reset, message: text }
+            TokenCheckResult {
+                ok: true,
+                has_token,
+                limit,
+                remaining,
+                reset,
+                login,
+                display_name,
+                token_type,
+                scopes,
+                search_limit,
+                search_remaining,
+                graphql_limit,
+                graphql_remaining,
+                message: text,
+            }
         }
     }
 }
@@ -1057,3 +1162,31 @@ pub fn basalt_ai_config(settings: &AppSettings, defs: &[ServiceDef], ovs: &Overr
 }
 
 
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn token_kind_detects_common_prefixes() {
+        assert_eq!(github_token_kind("ghp_abc"), "Classic PAT");
+        assert_eq!(github_token_kind("github_pat_abc"), "Fine-grained PAT");
+        assert_eq!(github_token_kind("gho_abc"), "OAuth Token");
+        assert_eq!(github_token_kind("ghs_abc"), "GitHub App Token");
+        assert_eq!(github_token_kind("ghu_abc"), "GitHub App User Token");
+        assert_eq!(github_token_kind(""), "匿名访问");
+        assert_eq!(github_token_kind("custom"), "未识别类型 Token");
+    }
+
+    #[test]
+    fn rate_resources_parses_all_buckets() {
+        let v: Value = serde_json::from_str(r#"{
+            "resources": {
+                "core": {"limit": 5000, "remaining": 4999, "reset": 1700000000},
+                "search": {"limit": 30, "remaining": 29, "reset": 1700000001},
+                "graphql": {"limit": 5000, "remaining": 4998, "reset": 1700000002}
+            }
+        }"#).unwrap();
+        assert_eq!(parse_rate_resources(&v), (5000, 4999, 1700000000, 30, 29, 5000, 4998));
+    }
+}

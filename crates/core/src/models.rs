@@ -407,6 +407,8 @@ pub struct AppSettings {
     pub traffic_theme: String,
     /// 自定义悬浮窗样式参数（仅 trafficTheme = custom 时生效）。
     pub traffic_custom: TrafficCustom,
+    /// 每次打开应用时自动检查 AILancher 自身新版本并弹窗提示（默认开启）。
+    pub auto_check_self_update: bool,
 }
 
 /// 流量悬浮窗「自定义主题」参数：布局、配色、不透明度、字号、圆角、尺寸均可调。
@@ -545,6 +547,7 @@ impl Default for AppSettings {
             traffic_custom: TrafficCustom::default(),
             traffic_x: None,
             traffic_y: None,
+            auto_check_self_update: true,
         }
     }
 }

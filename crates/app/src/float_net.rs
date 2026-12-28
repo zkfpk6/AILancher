@@ -137,6 +137,12 @@ fn dbg_log(msg: &str) {
 unsafe fn handle_down(hwnd: HWND, lparam: LPARAM) {
     let cur = cursor_from_lparam(hwnd, lparam);
     let win = window_pos(hwnd);
+    // 悬停详情窗弹出时按住悬浮窗：立即隐藏详情窗并请求关闭，避免遮挡/抢走拖动。
+    let hover = HOVER_HWND.load(AtomicOrdering::SeqCst);
+    if hover != 0 {
+        HOVER_HIDE_REQ.store(true, AtomicOrdering::SeqCst);
+        let _ = ShowWindow(HWND(hover as *mut std::ffi::c_void), SW_HIDE);
+    }
     if let Ok(mut g) = tracker().lock() {
         g.hwnd = hwnd.0 as isize;
         g.active = true;
@@ -302,6 +308,62 @@ fn install_float_subclass(hwnd: isize, scale: f32) {
         }
         // 触发一次重绘，刷新尺寸缓存
         let _ = PostMessageW(Some(h), WM_SETTINGCHANGE, WPARAM(1), LPARAM(0));
+    }
+}
+
+// ---------------------------------------------------------------------------
+// 悬停详情窗：透明阴影区域鼠标穿透
+// ---------------------------------------------------------------------------
+
+unsafe extern "system" fn hover_wnd_proc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
+    if msg == windows::Win32::UI::WindowsAndMessaging::WM_NCHITTEST {
+        let v = lparam.0 as i32;
+        let x = (v & 0xFFFF) as i16 as i32;
+        let y = ((v >> 16) & 0xFFFF) as i16 as i32;
+        let mut r = RECT::default();
+        if GetWindowRect(hwnd, &mut r).is_ok() {
+            let dpi = GetDpiForWindow(hwnd) as f32 / 96.0;
+            let scale = if dpi.is_finite() && dpi >= 0.8 { dpi } else { 1.0 };
+            let m = (HOVER_MARGIN * scale).round() as i32 + 1;
+            let lx = x - r.left;
+            let ly = y - r.top;
+            let w = r.right - r.left;
+            let h = r.bottom - r.top;
+            if lx >= m && lx < w - m && ly >= m && ly < h - m {
+                return LRESULT(1); // HTCLIENT：卡片本体可点击 / 显示手型
+            }
+            return LRESULT(-1); // HTTRANSPARENT：透明阴影区穿透到下层悬浮窗
+        }
+    }
+    let prev_ptr = HOVER_PREV_PROC.load(AtomicOrdering::SeqCst);
+    if prev_ptr != 0 {
+        let prev_opt: WNDPROC = std::mem::transmute(prev_ptr);
+        return CallWindowProcW(prev_opt, hwnd, msg, wparam, lparam);
+    }
+    DefWindowProcW(hwnd, msg, wparam, lparam)
+}
+
+fn install_hover_subclass(hwnd: isize) {
+    if hwnd == 0 {
+        return;
+    }
+    unsafe {
+        let h = HWND(hwnd as *mut std::ffi::c_void);
+        if IsWindow(Some(h)).0 == 0 {
+            return;
+        }
+        if HOVER_SUBCLASS_HWND.load(AtomicOrdering::SeqCst) == hwnd {
+            return;
+        }
+        let old_ptr = GetWindowLongPtrW(h, GWLP_WNDPROC);
+        if old_ptr == 0 {
+            return;
+        }
+        let new_ptr = SetWindowLongPtrW(h, GWLP_WNDPROC, hover_wnd_proc as *const () as isize);
+        if new_ptr != 0 {
+            HOVER_PREV_PROC.store(old_ptr, AtomicOrdering::SeqCst);
+            HOVER_SUBCLASS_HWND.store(hwnd, AtomicOrdering::SeqCst);
+        }
     }
 }
 
@@ -482,6 +544,13 @@ unsafe extern "system" fn enum_find_float_cb(h: HWND, l: LPARAM) -> windows::cor
 
 static FLOAT_HWND: AtomicIsize = AtomicIsize::new(0);
 static HOVER_HWND: AtomicIsize = AtomicIsize::new(0);
+/// 悬停详情窗用 WndProc 子类处理 `WM_NCHITTEST`：
+/// 窗口四周有 48dp 的透明阴影留白；这块区域必须返回 `HTTRANSPARENT` 穿透给下层悬浮窗，
+/// 否则详情窗弹出时会盖住悬浮窗大半区域，导致按住悬浮窗无法拖动。
+static HOVER_PREV_PROC: AtomicIsize = AtomicIsize::new(0);
+static HOVER_SUBCLASS_HWND: AtomicIsize = AtomicIsize::new(0);
+/// 在悬浮窗上按下左键时请求 UI 层立即关闭悬停详情窗。
+static HOVER_HIDE_REQ: AtomicBool = AtomicBool::new(false);
 /// 因前台全屏应用而临时隐藏悬浮窗；退出全屏后恢复。
 static FLOAT_HIDDEN_FULLSCREEN: AtomicBool = AtomicBool::new(false);
 
@@ -1420,21 +1489,37 @@ fn rect_of(hwnd: isize) -> Option<RECT> {
     }
 }
 
+/// 悬停详情窗的可见卡片区域（排除四周 48dp 透明阴影留白）。
+fn hover_contains_cursor(hwnd: isize, p: (i32, i32)) -> bool {
+    let Some(r) = rect_of(hwnd) else { return false };
+    let dpi = unsafe { GetDpiForWindow(HWND(hwnd as *mut std::ffi::c_void)) } as f32 / 96.0;
+    let scale = if dpi.is_finite() && dpi >= 0.8 { dpi } else { 1.0 };
+    let m = (HOVER_MARGIN * scale).round() as i32;
+    p.0 >= r.left + m && p.0 < r.right - m && p.1 >= r.top + m && p.1 < r.bottom - m
+}
+
 fn hover_origin_logical(float_hwnd: isize) -> (f32, f32, f32) {
     use windows::Win32::Graphics::Gdi::{GetMonitorInfoW, MonitorFromWindow, MONITORINFO, MONITOR_DEFAULTTONEAREST};
     unsafe {
         let h = HWND(float_hwnd as *mut std::ffi::c_void);
         let mut fr = RECT::default();
+        let _ = GetWindowRect(h, &mut fr);
+        let mut dwm_fr = RECT::default();
         // 用 DWM 可见边框（不含 Win11 隐形缩放边框）定位，悬停卡片才能与浮窗真正的右/下沿贴合。
         let got = DwmGetWindowAttribute(
             h,
             DWMWA_EXTENDED_FRAME_BOUNDS,
-            &mut fr as *mut RECT as *mut std::ffi::c_void,
+            &mut dwm_fr as *mut RECT as *mut std::ffi::c_void,
             std::mem::size_of::<RECT>() as u32,
         )
         .is_ok();
-        if !got {
-            let _ = GetWindowRect(h, &mut fr);
+        // 窗口刚创建/移动时 DWM 偶发返回异常的大矩形，尺寸和窗口矩形差太多就退回 GetWindowRect。
+        let near = |a: i32, b: i32| (a - b).abs() <= 128;
+        if got
+            && near(dwm_fr.right - dwm_fr.left, fr.right - fr.left)
+            && near(dwm_fr.bottom - dwm_fr.top, fr.bottom - fr.top)
+        {
+            fr = dwm_fr;
         }
         let dpi = GetDpiForWindow(h) as f32 / 96.0;
         let scale = if dpi.is_finite() && dpi >= 0.8 { dpi } else { 1.0 };
@@ -1526,6 +1611,7 @@ fn open_hover_window(root: &mut Root, float_hwnd: isize, cx: &mut Context<Root>)
                 strip_frame(raw);
                 resize_client_hwnd(raw, HOVER_W, HOVER_H);
                 apply_round_region(raw, 0.0, scale);
+                install_hover_subclass(raw);
                 let px_x = (hx * scale).round() as i32;
                 let px_y = (hy * scale).round() as i32;
                 unsafe {
@@ -1567,12 +1653,16 @@ pub fn close_hover_window(root: &mut Root, cx: &mut Context<Root>) {
     }
     root.hover_hwnd = 0;
     HOVER_HWND.store(0, AtomicOrdering::SeqCst);
+    HOVER_SUBCLASS_HWND.store(0, AtomicOrdering::SeqCst);
     root.hover_inside_since = None;
     root.hover_outside_since = None;
 }
 
 /// 由独立 90ms 小任务调用：判断鼠标是否停在悬浮窗/详情窗上，控制延迟弹出与收起。
 pub fn poll_float_hover(root: &mut Root, cx: &mut Context<Root>) {
+    if HOVER_HIDE_REQ.swap(false, AtomicOrdering::SeqCst) && root.hover_win.is_some() {
+        close_hover_window(root, cx);
+    }
     // 拖动悬浮窗时立即隐藏悬停详情窗，避免详情窗停留在旧位置跟随/穿帮。
     let dragging = tracker().lock().map(|g| g.active && g.moved).unwrap_or(false);
     if dragging {
@@ -1641,7 +1731,7 @@ pub fn poll_float_hover(root: &mut Root, cx: &mut Context<Root>) {
     let Some(fr) = rect_of(fh) else { return };
     let cur = unsafe { cursor_pos() };
     let in_float = inside_rect(&fr, cur);
-    let in_hover = root.hover_hwnd != 0 && rect_of(root.hover_hwnd).map(|r| inside_rect(&r, cur)).unwrap_or(false);
+    let in_hover = root.hover_hwnd != 0 && hover_contains_cursor(root.hover_hwnd, cur);
     let now = Instant::now();
     if in_float || in_hover {
         root.hover_outside_since = None;
@@ -1889,7 +1979,6 @@ pub fn open_float(root: &mut Root, cx: &mut Context<Root>) {
     } else {
         (ox, oy)
     };
-
     let options = WindowOptions {
         titlebar: None,
         kind: WindowKind::PopUp,
@@ -1980,7 +2069,10 @@ use windows::Win32::UI::WindowsAndMessaging::{
         )
         .is_ok()
         {
-            let dpi = GetDpiForWindow(HWND(std::ptr::null_mut()));
+            let mut dpi = GetDpiForWindow(HWND(std::ptr::null_mut()));
+            if dpi == 0 {
+                dpi = GetDpiForSystem();
+            }
             let sc = if dpi > 0 { dpi as f32 / 96.0 } else { 1.0 };
             return (
                 r.left as f32 / sc,

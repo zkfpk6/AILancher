@@ -91,6 +91,10 @@ pub struct SelfUpdateModalState {
     pub checking: bool,
     pub info: Option<ail_core::updates::SelfUpdateInfo>,
     pub error: Option<String>,
+    pub installing: bool,
+    pub install_msg: String,
+    pub install_error: Option<String>,
+    pub install_done: bool,
 }
 
 #[derive(Clone)]
@@ -1878,7 +1882,7 @@ fn render_self_update(
                 "warn",
                 &format!("发现新版本 v{}", info.latest),
                 &format!(
-                    "当前版本 v{}，GitHub 上最新正式版为 v{}，可前往发布页下载。",
+                    "当前版本 v{}，GitHub 上最新正式版为 v{}，可点击「立即更新」下载并安装。",
                     info.current, info.latest
                 ),
             ));
@@ -1936,28 +1940,83 @@ fn render_self_update(
     } else {
         body = body.child(uf::desc_text(pal, "尚未检查。"));
     }
+    if st.installing {
+        let msg = if st.install_msg.is_empty() { "正在下载并安装新版本，请勿关闭应用…" } else { &st.install_msg };
+        body = body.child(uf::alert(pal, "info", "正在更新", msg));
+    }
+    if st.install_done {
+        let msg = if st.install_msg.is_empty() { "更新已安装，即将自动重启 AILancher…" } else { &st.install_msg };
+        body = body.child(uf::alert(pal, "ok", "更新完成", msg));
+    }
+    if let Some(err) = &st.install_error {
+        body = body.child(uf::alert(pal, "err", "自动更新失败", err));
+        body = body.child(uf::desc_text(
+            pal,
+            "程序文件未被改动或已回滚；可点「重新检查」重试，或点「前往下载」手动下载发布包覆盖 ailauncher.exe。",
+        ));
+    }
 
+    let busy = st.checking || st.installing || st.install_done;
     let mut btns: Vec<AnyElement> = Vec::new();
     if let Some(info) = st.info.as_ref().filter(|i| i.has_update && !st.checking) {
-        if !info.html_url.is_empty() {
-            let url = info.html_url.clone();
+        let can_install = info.asset_url.as_deref().map(|u| !u.trim().is_empty()).unwrap_or(false);
+        if can_install {
+            let installing = st.installing;
+            let enabled = !busy;
             btns.push(
-                widgets::btn_id(pal, "su-releases", BtnKind::Text, Some("external"), "打开发布页", false, true, {
+                widgets::btn_id(
+                    pal,
+                    "su-install",
+                    BtnKind::Filled,
+                    Some("download"),
+                    if installing { "更新中…" } else { "立即更新" },
+                    installing,
+                    enabled,
+                    {
+                        let ow = owner.clone();
+                        move |_ev, _w, cx| {
+                            ow.update(cx, |r, rcx| r.start_self_update_install(rcx)).ok();
+                        }
+                    },
+                )
+                .into_any_element(),
+            );
+        } else {
+            let dl = info.html_url.clone();
+            if !dl.is_empty() {
+                let enabled = !busy;
+                btns.push(
+                    widgets::btn_id(pal, "su-download", BtnKind::Filled, Some("download"), "前往下载", false, enabled, {
+                        let ow = owner.clone();
+                        move |_ev, _w, cx| {
+                            ow.update(cx, |r, rcx| r.open_web(&dl, rcx)).ok();
+                        }
+                    })
+                    .into_any_element(),
+                );
+            }
+        }
+        let dl = info.asset_url.clone().filter(|u| !u.is_empty()).unwrap_or_else(|| info.html_url.clone());
+        if can_install && !dl.is_empty() {
+            let enabled = !busy;
+            btns.push(
+                widgets::btn_id(pal, "su-download", BtnKind::Outlined, Some("download"), "手动下载", false, enabled, {
                     let ow = owner.clone();
                     move |_ev, _w, cx| {
-                        ow.update(cx, |r, rcx| r.open_web(&url, rcx)).ok();
+                        ow.update(cx, |r, rcx| r.open_web(&dl, rcx)).ok();
                     }
                 })
                 .into_any_element(),
             );
         }
-        let dl = info.asset_url.clone().filter(|u| !u.is_empty()).unwrap_or_else(|| info.html_url.clone());
-        if !dl.is_empty() {
+        if !info.html_url.is_empty() {
+            let url = info.html_url.clone();
+            let enabled = !busy;
             btns.push(
-                widgets::btn_id(pal, "su-download", BtnKind::Filled, Some("download"), "前往下载", false, true, {
+                widgets::btn_id(pal, "su-releases", BtnKind::Text, Some("external"), "打开发布页", false, enabled, {
                     let ow = owner.clone();
                     move |_ev, _w, cx| {
-                        ow.update(cx, |r, rcx| r.open_web(&dl, rcx)).ok();
+                        ow.update(cx, |r, rcx| r.open_web(&url, rcx)).ok();
                     }
                 })
                 .into_any_element(),
@@ -1972,18 +2031,22 @@ fn render_self_update(
             Some("refresh"),
             if st.checking { "检查中…" } else { "重新检查" },
             false,
-            !st.checking,
+            !busy,
             {
                 let ow = owner.clone();
                 move |_ev, _w, cx| {
-                    ow.update(cx, |r, rcx| r.open_self_update_check(rcx)).ok();
+                    ow.update(cx, |r, rcx| {
+                        // 若后台自动检查已弹出旧信息，手动重新检查直接刷新确认。
+                        r.open_self_update_check(rcx);
+                    })
+                    .ok();
                 }
             },
         )
         .into_any_element(),
     );
     btns.push(
-        widgets::btn_id(pal, "su-close-btn", BtnKind::Outlined, None, "关闭", false, true, {
+        widgets::btn_id(pal, "su-close-btn", BtnKind::Outlined, None, "关闭", false, !busy, {
             let ow = owner.clone();
             move |_ev, _w, cx| {
                 ow.update(cx, |r, cx| r.close_modal(cx)).ok();

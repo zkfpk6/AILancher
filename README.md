@@ -67,7 +67,8 @@
 
 - **多源服务更新**：GitHub Release、Tags、Commits、PyPI，支持批量检查（可中止）与逐服务版本列表、更新日志预览。
 - **多种安装方式**：`file`、`zip`、`targz`、`command`，支持预发布版本比较与版本固定；未部署的模板服务点击「安装」即自动克隆部署。
-- **自身更新检查**：「设置 → 关于 → 检查更新」直接查询 GitHub 上 AILancher 的最新 Release，展示版本、发布时间、附件大小与更新说明，并一键前往下载。
+- **应用内自身更新**：每次打开主界面自动检查 GitHub 上的最新正式版，有新版本即弹窗提示（可在「设置 → 关于」关闭）；检查到更新后可直接点「立即更新」下载替换程序、同步内置模板与更新记录并自动重启。
+- **GitHub Token 支持**：在「设置 → 网络与启动」填写 Token 后按 5000 次/小时额度访问，Token 测试展示 GitHub 账号、类型、权限摘要以及 Core / Search / GraphQL 剩余额度与重置时间；未配置 Token 导致 GitHub 请求失败时会自动引导前往填写。
 - **AI 辅助配置**：接入任意 OpenAI 兼容接口（也支持从 Basalt 一键填入地址、Key 与模型），根据本地探测与 GitHub 联网资料生成或优化服务 JSON，支持模型列表与连接测速。
 
 ## 快速开始
@@ -78,9 +79,9 @@
 
 | 资产 | 适合场景 | 内容 |
 |---|---|---|
-| `AILancher-v1.6.10-win64.zip` | 推荐，离线完整包 | `ailauncher.exe` + `config/schemas/*.json` + `config/release-notes.json` + `config/hardware-db.json` |
-| `AILancher-v1.6.10-win64.exe` | 只要主程序 | 单文件 exe，首次运行自动补齐模板与配置目录 |
-| `AILancher-v1.6.10-SHA256SUMS.txt` | 校验完整性 | 以上资产的 SHA-256 校验值 |
+| `AILancher-v1.6.11-win64.zip` | 推荐，离线完整包 | `ailauncher.exe` + `config/schemas/*.json` + `config/release-notes.json` + `config/hardware-db.json` |
+| `AILancher-v1.6.11-win64.exe` | 只要主程序 | 单文件 exe，首次运行自动补齐模板与配置目录 |
+| `AILancher-v1.6.11-SHA256SUMS.txt` | 校验完整性 | 以上资产的 SHA-256 校验值 |
 
 1. 解压 zip（或直接把 exe 放进一个空目录，例如 `D:\Tools\AILancher\`），双击 `ailauncher.exe` 运行。
 2. 首次启动会请求管理员权限（UAC），这是管理本地服务端口与进程所需的正常行为。
@@ -128,7 +129,7 @@ AILancher/
 │  ├─ release-notes.json       # 版本更新日志（编译期内置兜底）
 │  └─ hardware-db.json         # 硬件资料库
 ├─ docs/                       # 架构设计、机能文档（F-00 ~ F-23）、版本历史与预览图
-└─ Cargo.toml                  # Cargo workspace（version = 1.6.10）
+└─ Cargo.toml                  # Cargo workspace（version = 1.6.11）
 ```
 
 运行时数据全部位于 exe 同目录：
@@ -187,7 +188,7 @@ cargo build --release -p ail-app
 
 - [文档索引](docs/00_索引.md) — 机能 ID 对照与各阶段文档入口
 - [Rust 版架构设计](docs/架构设计-Rust版.md) — 工程结构、数据目录、模板分层、Web 门面、一键部署、自身更新
-- [更新日志](docs/CHANGELOG.md) · [v1.6.10 版本说明](docs/versions/v1.6.10.md)
+- [更新日志](docs/CHANGELOG.md) · [v1.6.11 版本说明](docs/versions/v1.6.11.md)
 - [机能文档](docs/02_要件定义/F-00_非功能与约束.md) — 需求、基本设计与详细设计
 
 ## 说明

@@ -5,7 +5,7 @@
 //! 自检内容：温度（磁盘 ioctl / CPU ACPI 热区）、每进程网速（内核 ETW + 本地回环收发对账）、
 //! 采样历史（读写现役 C# 版文件 + 自身往返）、开机自启状态（只读查询）。
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use ail_core::history::SampleHistoryStore;

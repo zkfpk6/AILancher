@@ -19,6 +19,19 @@ pub struct HttpResp {
     pub status: u32,
     pub body: Vec<u8>,
     pub content_type: String,
+    /// GitHub 响应头 `X-OAuth-Scopes`（Classic Token 的权限列表；细粒度 Token 通常为空）。
+    pub oauth_scopes: String,
+}
+
+/// 任意 GitHub API 请求在未配置 Token 时触发限流，UI 层据此引导用户去设置里填写 Token。
+static GITHUB_TOKEN_GUIDE: AtomicBool = AtomicBool::new(false);
+
+pub fn take_github_token_guidance() -> bool {
+    GITHUB_TOKEN_GUIDE.swap(false, Ordering::SeqCst)
+}
+
+fn mark_github_token_guidance() {
+    GITHUB_TOKEN_GUIDE.store(true, Ordering::SeqCst);
 }
 
 impl HttpResp {
@@ -196,10 +209,17 @@ impl HttpClient {
             ("X-GitHub-Api-Version".to_string(), "2022-11-28".to_string()),
         ];
         let token = self.settings.github_token.as_deref().unwrap_or("").trim();
-        if !token.is_empty() && url.to_lowercase().starts_with("https://api.github.com/") && !url.to_lowercase().starts_with("https://api.github.com/rate_limit") {
+        if !token.is_empty() && url.to_lowercase().starts_with("https://api.github.com/") {
             headers.push(("Authorization".to_string(), format!("Bearer {token}")));
         }
-        self.request("GET", url, timeout_ms, &headers, None)
+        let resp = self.request("GET", url, timeout_ms, &headers, None)?;
+        if token.is_empty()
+            && url.to_lowercase().starts_with("https://api.github.com/")
+            && matches!(resp.status, 403 | 429)
+        {
+            mark_github_token_guidance();
+        }
+        Ok(resp)
     }
 
     pub fn get(&self, url: &str, timeout_ms: u32) -> Result<HttpResp, String> {
@@ -265,18 +285,14 @@ impl HttpClient {
                 return Err(format!("WinHttpOpenRequest 失败：{}", std::io::Error::last_os_error()));
             }
             let req = WinHandle(hreq);
-            let mut hdr_lines = String::new();
-            let has_ua = headers.iter().any(|(k, _)| k.eq_ignore_ascii_case("user-agent"));
-            let _ = has_ua;
             for (k, v) in headers {
-                hdr_lines.push_str(k);
-                hdr_lines.push_str(": ");
-                hdr_lines.push_str(v);
-                hdr_lines.push_str("\r\n");
-            }
-            let whdr = wide_null(&hdr_lines);
-            if !headers.is_empty() {
-                let _ = WinHttpAddRequestHeaders(hreq, &whdr, WINHTTP_ADDREQ_FLAG_ADD | WINHTTP_ADDREQ_FLAG_REPLACE);
+                // 必须逐条添加：WinHTTP 对一次传入的多行头文本用 ADD|REPLACE 时，
+                // 后面的 Authorization 等字段可能被丢弃，导致带 Token 请求仍以匿名身份发出（只剩 60 次/小时）。
+                let line = format!("{k}: {v}\r\n");
+                let wline = wide_null(&line);
+                // windows crate 的封装会把切片长度原样传给 WinHTTP；若把末尾 NUL 也计入长度，
+                // WinHTTP 会认为头字段非法并静默忽略（Authorization / Accept 全部丢失）。
+                let _ = WinHttpAddRequestHeaders(hreq, &wline[..wline.len() - 1], WINHTTP_ADDREQ_FLAG_ADD | WINHTTP_ADDREQ_FLAG_REPLACE);
             }
             let body_len = body.map(|b| b.len()).unwrap_or(0);
             let body_ptr = body.map(|b| b.as_ptr() as *const std::ffi::c_void);
@@ -298,6 +314,7 @@ impl HttpClient {
             )
             .ok();
             let content_type = query_string_header(hreq, WINHTTP_QUERY_CONTENT_TYPE);
+            let oauth_scopes = query_named_header(hreq, "X-OAuth-Scopes");
             let mut out = Vec::with_capacity(64 * 1024);
             loop {
                 let mut avail = 0u32;
@@ -322,7 +339,7 @@ impl HttpClient {
             }
             drop(session);
             drop(conn);
-            Ok(HttpResp { status, body: out, content_type })
+            Ok(HttpResp { status, body: out, content_type, oauth_scopes })
         }
     }
 
@@ -459,4 +476,35 @@ unsafe fn query_string_header(hreq: *mut std::ffi::c_void, info: u32) -> String 
         return String::new();
     }
     header_str(buf)
+}
+
+unsafe fn query_named_header(hreq: *mut std::ffi::c_void, name: &str) -> String {
+    unsafe {
+        let wname = wide_null(name);
+        let mut len = 0u32;
+        let _ = WinHttpQueryHeaders(
+            hreq,
+            WINHTTP_QUERY_CUSTOM,
+            PCWSTR(wname.as_ptr()),
+            None,
+            &mut len,
+            std::ptr::null_mut(),
+        );
+        if len < 2 || len > 8192 {
+            return String::new();
+        }
+        let mut buf = vec![0u8; len as usize];
+        let ok = WinHttpQueryHeaders(
+            hreq,
+            WINHTTP_QUERY_CUSTOM,
+            PCWSTR(wname.as_ptr()),
+            Some(buf.as_mut_ptr() as *mut _),
+            &mut len,
+            std::ptr::null_mut(),
+        );
+        if ok.is_err() {
+            return String::new();
+        }
+        header_str(buf)
+    }
 }
