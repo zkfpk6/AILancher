@@ -37,6 +37,10 @@ windows = { version = "0.62", features = [
   "Win32_Networking_WinHttp",
 ] }
 
+# 开发/测试构建不生成完整调试符号，避免每个测试/示例二进制产生数百 MB 的 PDB，导致 target 目录膨胀到数十 GB。
+[profile.dev]
+debug = 0
+
 [profile.release]
 opt-level = "s"
 lto = "thin"
