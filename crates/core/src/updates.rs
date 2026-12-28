@@ -130,6 +130,107 @@ fn now_unix_sec() -> f64 {
         .as_secs_f64()
 }
 
+fn resolve_exe_candidate(raw: &str, base_cwd: Option<&str>) -> Option<PathBuf> {
+    let expanded = expand_env(raw);
+    let trimmed = expanded.trim();
+    if trimmed.is_empty() {
+        return None;
+    }
+    let p = PathBuf::from(trimmed);
+    if p.is_absolute() {
+        return Some(p);
+    }
+    let nested = trimmed.contains('\\') || trimmed.contains('/');
+    if !nested {
+        // 裸命令名（如 `node.exe` / `uv`）无法据此推导安装目录。
+        return None;
+    }
+    if let Some(cwd) = base_cwd.map(|s| expand_env(s).trim().to_string()).filter(|s| !s.is_empty()) {
+        let base = PathBuf::from(cwd);
+        let base = if base.is_absolute() {
+            base
+        } else {
+            std::env::current_dir().unwrap_or_else(|_| PathBuf::from(".")).join(base)
+        };
+        return Some(base.join(p));
+    }
+    Some(std::env::current_dir().unwrap_or_else(|_| PathBuf::from(".")).join(p))
+}
+
+/// 更新包解压目录：优先 `install.toDir`；老实例未配置时从 currentPath / 进程路径 / 工作目录推导。
+fn effective_install_dir(spec: &UpdateSpec, def: &ServiceDef) -> (String, bool) {
+    if let Some(d) = spec.to_dir.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
+        let abs = abs_path(d);
+        if !abs.is_empty() {
+            return (abs, false);
+        }
+    }
+    let base_cwd = def
+        .cwd
+        .as_deref()
+        .or_else(|| def.processes.first().and_then(|p| p.cwd.as_deref()));
+    let mut exe_candidates: Vec<&str> = Vec::new();
+    if let Some(cp) = spec.current_path.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
+        exe_candidates.push(cp);
+    }
+    for proc in &def.processes {
+        let e = proc.exe.trim();
+        if !e.is_empty() {
+            exe_candidates.push(e);
+        }
+    }
+    for cand in exe_candidates {
+        if let Some(p) = resolve_exe_candidate(cand, base_cwd) {
+            let dir = if p.is_dir() {
+                Some(p)
+            } else {
+                p.parent()
+                    .filter(|d| !d.as_os_str().is_empty())
+                    .map(Path::to_path_buf)
+            };
+            if let Some(d) = dir {
+                return (d.to_string_lossy().to_string(), true);
+            }
+        }
+    }
+    if let Some(cwd) = base_cwd.map(str::trim).filter(|s| !s.is_empty()) {
+        let abs = abs_path(cwd);
+        if !abs.is_empty() {
+            return (abs, true);
+        }
+    }
+    (String::new(), false)
+}
+
+/// 单文件更新目标：优先 `install.toPath`；未配置时回退到 currentPath 或主进程可执行文件路径。
+fn effective_install_file(spec: &UpdateSpec, def: &ServiceDef) -> (String, bool) {
+    if let Some(p) = spec.to_path.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
+        let abs = abs_path(p);
+        if !abs.is_empty() {
+            return (abs, false);
+        }
+    }
+    let base_cwd = def
+        .cwd
+        .as_deref()
+        .or_else(|| def.processes.first().and_then(|p| p.cwd.as_deref()));
+    if let Some(cp) = spec.current_path.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
+        if let Some(p) = resolve_exe_candidate(cp, base_cwd).filter(|p| !p.is_dir()) {
+            return (p.to_string_lossy().to_string(), true);
+        }
+    }
+    for proc in &def.processes {
+        let e = proc.exe.trim();
+        if e.is_empty() {
+            continue;
+        }
+        if let Some(p) = resolve_exe_candidate(e, base_cwd).filter(|p| !p.is_dir()) {
+            return (p.to_string_lossy().to_string(), true);
+        }
+    }
+    (String::new(), false)
+}
+
 impl UpdateManager {
     pub fn new(
         paths: AppPaths,
@@ -760,37 +861,70 @@ impl UpdateManager {
                 let fname = rel.asset_name.clone().filter(|s| !s.is_empty()).unwrap_or_else(|| {
                     url.split('?').next().unwrap_or(url).rsplit('/').next().unwrap_or("asset.bin").to_string()
                 });
-                let dest = tmp_dir.join(&fname);
+                let size_s = rel.asset_size.to_string();
+                let cache_key = crate::cache::key(&[
+                    "service-update",
+                    url,
+                    &rel.version,
+                    &rel.tag,
+                    &fname,
+                    &size_s,
+                ]);
+                let dest = crate::cache::cache_path(self.paths.exe_dir(), &cache_key, &fname);
                 self.set_prog(id, "download", 0, &crate::tf!("下载 {fname}"));
                 self.log_line(id, &format!("$ GET {url} -> {}", dest.display()));
                 let id_c = id.to_string();
                 let fname_c = fname.clone();
                 let me_cb = Arc::clone(self);
                 let last_cb = std::cell::Cell::new(0u128);
-                let r = http.download(url, &dest, 30 * 60 * 1000, cancel, &move |done, total| {
-                    let total_n = total.unwrap_or(0);
-                    let pct = if total_n > 0 { (done * 100 / total_n) as i32 } else { 0 };
-                    let now = now_unix_ms() as u128;
-                    if last_cb.get() == 0 || now.saturating_sub(last_cb.get()) >= 120 || total == Some(done) {
-                        last_cb.set(now);
-                        let msg = crate::tf!("正在下载 {fname_c}（{pct}%）");
-                        me_cb.set_download(&id_c, "download", done, total_n, pct, &msg);
-                    }
-                });
+                let r = crate::cache::download_cached(
+                    &http,
+                    self.paths.exe_dir(),
+                    &cache_key,
+                    &fname,
+                    url,
+                    rel.asset_size.max(0) as u64,
+                    30 * 60 * 1000,
+                    cancel,
+                    &move |done, total| {
+                        let total_n = total.unwrap_or(0);
+                        let pct = if total_n > 0 { (done * 100 / total_n) as i32 } else { 0 };
+                        let now = now_unix_ms() as u128;
+                        if last_cb.get() == 0 || now.saturating_sub(last_cb.get()) >= 120 || total == Some(done) {
+                            last_cb.set(now);
+                            let msg = crate::tf!("正在下载 {fname_c}（{pct}%）");
+                            me_cb.set_download(&id_c, "download", done, total_n, pct, &msg);
+                        }
+                    },
+                );
                 if cancel.load(Ordering::Relaxed) {
                     self.log_line(id, &crate::i18n::tr("安装已被用户取消"));
                     let _ = std::fs::remove_dir_all(&tmp_dir);
                     return (false, crate::i18n::tr("已中止安装").into());
                 }
-                if let Err(e) = r {
-                    let _ = std::fs::remove_dir_all(&tmp_dir);
-                    return (false, crate::tf!("下载失败：{e}"));
+                let dl = match r {
+                    Ok(v) => v,
+                    Err(e) => {
+                        let _ = std::fs::remove_dir_all(&tmp_dir);
+                        return (false, crate::tf!("下载失败：{e}"));
+                    }
+                };
+                let dest = dl.path;
+                if dl.from_cache {
+                    self.log_line(
+                        id,
+                        &crate::tf!(
+                            "命中下载缓存：{}（{:.2} MB）",
+                            dest.display(),
+                            dl.size as f64 / 1_048_576.0
+                        ),
+                    );
+                } else {
+                    self.log_line(
+                        id,
+                        &crate::tf!("下载完成：{}（{:.2} MB）", fname, dl.size as f64 / 1_048_576.0),
+                    );
                 }
-                let dl_len = std::fs::metadata(&dest).map(|m| m.len()).unwrap_or(0);
-                self.log_line(
-                    id,
-                    &crate::tf!("下载完成：{}（{:.2} MB）", fname, dl_len as f64 / 1_048_576.0),
-                );
                 asset_path = Some(dest);
             }
             _ => {}
@@ -798,9 +932,12 @@ impl UpdateManager {
         self.set_prog(id, "install", -1, &crate::tf!("正在应用 {}", rel.version));
         let apply_res: Result<(), String> = (|| match inst_type.to_lowercase().as_str() {
             "file" => {
-                let to = abs_path(spec.to_path.as_deref().unwrap_or(""));
+                let (to, fallback) = effective_install_file(spec, &def);
                 if to.is_empty() {
-                    return Err(crate::i18n::tr("未配置 install.toPath").into());
+                    return Err(crate::i18n::tr("未配置 install.toPath，且无法从 currentPath 或进程路径推导目标文件").into());
+                }
+                if fallback {
+                    self.log_line(id, &crate::tf!("未配置 install.toPath，自动使用 {}", to));
                 }
                 if let Some(parent) = Path::new(&to).parent() {
                     let _ = std::fs::create_dir_all(parent);
@@ -809,9 +946,12 @@ impl UpdateManager {
                 replace_file_with_backup(asset_path.as_ref().unwrap(), Path::new(&to))
             }
             "zip" => {
-                let dir = abs_path(spec.to_dir.as_deref().unwrap_or(""));
+                let (dir, fallback) = effective_install_dir(spec, &def);
                 if dir.is_empty() {
-                    return Err(crate::i18n::tr("未配置 install.toDir").into());
+                    return Err(crate::i18n::tr("未配置 install.toDir，且无法从 currentPath、进程路径或工作目录推导安装目录").into());
+                }
+                if fallback {
+                    self.log_line(id, &crate::tf!("未配置 install.toDir，自动使用 {}", dir));
                 }
                 std::fs::create_dir_all(&dir).ok();
                 let archive = asset_path.as_ref().unwrap();
@@ -845,9 +985,12 @@ impl UpdateManager {
                 Ok(())
             }
             "targz" => {
-                let dir = abs_path(spec.to_dir.as_deref().unwrap_or(""));
+                let (dir, fallback) = effective_install_dir(spec, &def);
                 if dir.is_empty() {
-                    return Err(crate::i18n::tr("未配置 install.toDir").into());
+                    return Err(crate::i18n::tr("未配置 install.toDir，且无法从 currentPath、进程路径或工作目录推导安装目录").into());
+                }
+                if fallback {
+                    self.log_line(id, &crate::tf!("未配置 install.toDir，自动使用 {}", dir));
                 }
                 std::fs::create_dir_all(&dir).ok();
                 let archive = asset_path.as_ref().unwrap();
@@ -940,6 +1083,10 @@ impl UpdateManager {
         }
         self.set_prog(id, "done", 100, &crate::tf!("已安装 {}", rel.version));
         self.log_line(id, &crate::tf!("已安装 {}，清理临时目录", rel.version));
+        if let Some(p) = asset_path.as_ref() {
+            crate::cache::remove_cached(p);
+            self.log_line(id, &crate::tf!("已删除下载缓存：{}", p.display()));
+        }
         let _ = std::fs::remove_dir_all(&tmp_dir);
         self.save_cache();
         (true, crate::tf!("已安装 {}", rel.version))
@@ -2034,6 +2181,7 @@ pub fn install_self_update(
         return Err(crate::tf!("找不到当前程序文件：{}", current_exe.display()));
     }
     let suffix = if url.to_ascii_lowercase().contains(".zip") { ".zip" } else if url.to_ascii_lowercase().contains(".exe") { ".exe" } else { "" };
+    let install_dir = current_exe.parent().unwrap_or_else(|| Path::new("."));
     let tmp_root = std::env::temp_dir().join(format!("AILancher-update-{}-{}", info.latest, std::process::id()));
     let _ = std::fs::remove_dir_all(&tmp_root);
     std::fs::create_dir_all(&tmp_root).map_err(|e| crate::tf!("创建更新缓存目录失败：{e}"))?;
@@ -2043,25 +2191,56 @@ pub fn install_self_update(
         .clone()
         .filter(|s| !s.trim().is_empty())
         .unwrap_or_else(|| format!("AILancher-v{}-win64{}", info.latest, if suffix.is_empty() { ".zip" } else { suffix }));
-    let dl_path = tmp_root.join(&asset_name);
+    let size_s = info.asset_size.to_string();
+    let cache_key = crate::cache::key(&[
+        "self-update",
+        url,
+        &info.latest,
+        &asset_name,
+        &size_s,
+    ]);
+    let dl_path = crate::cache::cache_path(install_dir, &cache_key, &asset_name);
     log(&crate::tf!("当前版本 v{}，目标版本 v{}", info.current, info.latest));
     log(&format!("$ GET {url} -> {}", dl_path.display()));
     let client = HttpClient::new(settings);
     let cancel = AtomicBool::new(false);
-    if let Err(e) = client.download(url, &dl_path, 120_000, &cancel, progress) {
-        cleanup(&tmp_root);
-        return Err(crate::tf!("下载更新失败：{e}"));
+    let dl = match crate::cache::download_cached(
+        &client,
+        install_dir,
+        &cache_key,
+        &asset_name,
+        url,
+        info.asset_size.max(0) as u64,
+        120_000,
+        &cancel,
+        progress,
+    ) {
+        Ok(v) => v,
+        Err(e) => {
+            cleanup(&tmp_root);
+            return Err(crate::tf!("下载更新失败：{e}"));
+        }
+    };
+    let dl_path = dl.path;
+    if dl.from_cache {
+        log(&crate::tf!(
+            "命中下载缓存：{}（{:.2} MB）",
+            dl_path.display(),
+            dl.size as f64 / 1_048_576.0
+        ));
+    } else {
+        log(&crate::tf!(
+            "下载完成：{}（{:.2} MB）",
+            asset_name,
+            dl.size as f64 / 1_048_576.0
+        ));
     }
-    let meta = std::fs::metadata(&dl_path).map_err(|e| crate::tf!("读取更新包失败：{e}"))?;
-    if meta.len() < 16 * 1024 {
+    let meta_len = dl.size;
+    if meta_len < 16 * 1024 {
+        crate::cache::remove_cached(&dl_path);
         cleanup(&tmp_root);
         return Err(crate::i18n::tr("下载的更新包异常（文件过小）").into());
     }
-    log(&crate::tf!(
-        "下载完成：{}（{:.2} MB）",
-        asset_name,
-        meta.len() as f64 / 1_048_576.0
-    ));
     let (new_exe, pkg_root, extracted) = if suffix == ".exe" {
         (dl_path.clone(), None, false)
     } else {
@@ -2110,7 +2289,6 @@ pub fn install_self_update(
 
     let mut copied_files = Vec::new();
     let mut warnings = Vec::new();
-    let install_dir = current_exe.parent().unwrap_or_else(|| Path::new("."));
     if let Some(root) = pkg_root {
         // 只同步内置资源；不触碰用户的 config/services、data 与设置。
         let schema_src = root.join("config").join("schemas");
@@ -2147,6 +2325,8 @@ pub fn install_self_update(
     let _ = extracted;
     cleanup(&tmp_root);
     log(crate::i18n::tr("已清理临时更新文件"));
+    crate::cache::remove_cached(&dl_path);
+    log(&crate::tf!("已删除下载缓存：{}", dl_path.display()));
     stage("done");
     log(&crate::tf!("v{} 安装完成", info.latest));
     Ok(SelfUpdateInstallResult {
@@ -2373,3 +2553,151 @@ mod tests {
 
 
 
+
+#[cfg(test)]
+mod cache_and_dir_fallback_tests {
+    use super::*;
+    use std::io::{Read, Write};
+    use std::net::TcpListener;
+    use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+
+    #[test]
+    fn effective_install_dir_falls_back_to_current_path_parent() {
+        let dir = std::env::temp_dir().join(format!("ail-alma-dir-{}", now_unix_ms()));
+        let exe = dir.join("app").join("Alma.exe");
+        let def = ServiceDef {
+            id: "alma".into(),
+            name: "Alma".into(),
+            processes: vec![ProcSpec { exe: exe.to_string_lossy().to_string(), ..Default::default() }],
+            update: Some(UpdateSpec {
+                kind: "feed".into(),
+                install_type: Some("zip".into()),
+                current_type: "exe".into(),
+                current_path: Some(exe.to_string_lossy().to_string()),
+                ..Default::default()
+            }),
+            ..Default::default()
+        };
+        let spec = def.update.as_ref().unwrap();
+        let (resolved, fallback) = effective_install_dir(spec, &def);
+        assert!(fallback);
+        assert_eq!(PathBuf::from(&resolved), exe.parent().unwrap().to_path_buf());
+
+        // 单文件更新同理从 currentPath 回退。
+        let mut spec_file = spec.clone();
+        spec_file.install_type = Some("file".into());
+        let (file, fb) = effective_install_file(&spec_file, &def);
+        assert!(fb);
+        assert_eq!(PathBuf::from(file), exe);
+    }
+
+    #[test]
+    fn service_zip_update_uses_dir_fallback_download_cache_and_deletes_cache_on_success() {
+        let base = std::env::temp_dir().join(format!("ail-alma-upd-{}", now_unix_ms()));
+        let install_dir = base.join("install").join("app");
+        std::fs::create_dir_all(&install_dir).unwrap();
+        let exe_path = install_dir.join("Alma.exe");
+        std::fs::write(&exe_path, b"old-exe").unwrap();
+
+        let stage = base.join("stage");
+        std::fs::create_dir_all(&stage).unwrap();
+        std::fs::write(stage.join("Alma.exe"), b"new-exe-from-update").unwrap();
+        std::fs::write(stage.join("version.txt"), b"2.0.0").unwrap();
+        let zip = base.join("Alma-2.0.0-win-x64.zip");
+        let out = Command::new("tar")
+            .args(["-a", "-cf"])
+            .arg(&zip)
+            .arg("-C")
+            .arg(&stage)
+            .args(["Alma.exe", "version.txt"])
+            .output()
+            .expect("tar");
+        assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
+        let zip_bytes = std::fs::read(&zip).unwrap();
+
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let hits = std::sync::Arc::new(AtomicUsize::new(0));
+        let hits_c = std::sync::Arc::clone(&hits);
+        let stop = std::sync::Arc::new(AtomicBool::new(false));
+        let stop_c = std::sync::Arc::clone(&stop);
+        let payload = zip_bytes.clone();
+        let server = std::thread::spawn(move || {
+            listener.set_nonblocking(true).unwrap();
+            let deadline = std::time::Instant::now() + std::time::Duration::from_secs(15);
+            while !stop_c.load(Ordering::Relaxed) && std::time::Instant::now() < deadline {
+                let (mut stream, _) = match listener.accept() {
+                    Ok(v) => v,
+                    Err(e) if e.kind() == std::io::ErrorKind::WouldBlock => {
+                        std::thread::sleep(std::time::Duration::from_millis(15));
+                        continue;
+                    }
+                    Err(_) => break,
+                };
+                let mut buf = [0u8; 4096];
+                let _ = stream.read(&mut buf);
+                hits_c.fetch_add(1, Ordering::Relaxed);
+                let head = format!(
+                    "HTTP/1.1 200 OK\r\nContent-Type: application/zip\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+                    payload.len()
+                );
+                let _ = stream.write_all(head.as_bytes());
+                let _ = stream.write_all(&payload);
+                let _ = stream.flush();
+            }
+        });
+
+        let paths = AppPaths::with_dir(base.join("appdata"));
+        let def = ServiceDef {
+            id: "alma".into(),
+            name: "Alma".into(),
+            processes: vec![ProcSpec {
+                exe: exe_path.to_string_lossy().to_string(),
+                ..Default::default()
+            }],
+            update: Some(UpdateSpec {
+                kind: "feed".into(),
+                install_type: Some("zip".into()),
+                current_type: "exe".into(),
+                current_path: Some(exe_path.to_string_lossy().to_string()),
+                // 与线上老实例一致：没有 toDir。
+                ..Default::default()
+            }),
+            ..Default::default()
+        };
+        let runner = ServiceRunner::new(paths.clone(), None);
+        let mut settings = AppSettings::default();
+        settings.proxy_mode = "direct".into();
+        let mgr = Arc::new(UpdateManager::new(paths.clone(), runner, Arc::new(move || settings.clone())));
+        {
+            let mut g = mgr.inner.lock().unwrap();
+            g.defs.push(def.clone());
+            let mut st = UpdateStateDto { id: "alma".into(), current: Some("1.0.0".into()), ..Default::default() };
+            st.releases.push(UpdateReleaseDto {
+                tag: "v2.0.0".into(),
+                version: "2.0.0".into(),
+                installable: true,
+                asset_name: Some("Alma-2.0.0-win-x64.zip".into()),
+                asset_url: Some(format!("http://127.0.0.1:{port}/Alma-2.0.0-win-x64.zip")),
+                asset_size: zip_bytes.len() as i64,
+                ..Default::default()
+            });
+            g.states.insert("alma".into(), st);
+        }
+        let cancel = AtomicBool::new(false);
+        let (ok, msg) = mgr.do_install("alma", None, &cancel);
+        stop.store(true, Ordering::Relaxed);
+        let _ = server.join();
+        assert!(ok, "update failed: {msg}");
+        assert_eq!(std::fs::read(&exe_path).unwrap(), b"new-exe-from-update");
+        assert_eq!(hits.load(Ordering::Relaxed), 1);
+        let prog = mgr.progress("alma").unwrap();
+        assert!(prog.logs.iter().any(|l| l.contains("自动使用")), "logs: {:?}", prog.logs);
+        assert!(prog.logs.iter().any(|l| l.contains("已删除下载缓存")), "logs: {:?}", prog.logs);
+        let leftovers: Vec<PathBuf> = std::fs::read_dir(crate::cache::downloads_dir(paths.exe_dir()))
+            .map(|rd| rd.flatten().map(|e| e.path()).filter(|p| p.is_file()).collect())
+            .unwrap_or_default();
+        assert!(leftovers.is_empty(), "successful update must delete cache: {leftovers:?}");
+        let _ = std::fs::remove_dir_all(&base);
+    }
+}

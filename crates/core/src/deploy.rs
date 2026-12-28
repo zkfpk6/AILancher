@@ -562,10 +562,10 @@ fn ensure_uv(
         emit(TaskEvent::Log(format!("使用已有 uv：{}", exe.display())));
         return Ok(exe);
     }
-    let tmp = apps_root(paths).join(".deploy-tmp").join(format!("uv-{}", now_ms()));
-    let _ = fs::create_dir_all(&tmp);
-    let zip = tmp.join("uv.zip");
     let url = "https://github.com/astral-sh/uv/releases/latest/download/uv-x86_64-pc-windows-msvc.zip";
+    let uv_name = "uv-x86_64-pc-windows-msvc.zip";
+    let cache_key = crate::cache::key(&["uv", url]);
+    let zip = crate::cache::cache_path(paths.exe_dir(), &cache_key, uv_name);
     let http = HttpClient::new(settings);
     let cancel = AtomicBool::new(false);
     emit(TaskEvent::Stage {
@@ -573,29 +573,48 @@ fn ensure_uv(
         percent: Some(0.0),
     });
     emit(TaskEvent::Log(format!("$ GET {url} -> {}", zip.display())));
-    http.download(url, &zip, 300_000, &cancel, &|done, total| {
-        emit(TaskEvent::Progress { done, total });
-    })
+    let dl = crate::cache::download_cached(
+        &http,
+        paths.exe_dir(),
+        &cache_key,
+        uv_name,
+        url,
+        0,
+        300_000,
+        &cancel,
+        &|done, total| {
+            emit(TaskEvent::Progress { done, total });
+        },
+    )
     .map_err(|e| crate::tf!("下载 uv 失败：{e}"))?;
-    emit(TaskEvent::Log(format!(
-        "uv 工具链下载完成（{:.2} MB）",
-        fs::metadata(&zip).map(|m| m.len()).unwrap_or(0) as f64 / 1_048_576.0
-    )));
+    if dl.from_cache {
+        emit(TaskEvent::Log(crate::tf!(
+            "命中下载缓存：{}（{:.2} MB）",
+            dl.path.display(),
+            dl.size as f64 / 1_048_576.0
+        )));
+    } else {
+        emit(TaskEvent::Log(crate::tf!(
+            "uv 工具链下载完成（{:.2} MB）",
+            dl.size as f64 / 1_048_576.0
+        )));
+    }
     emit(TaskEvent::Stage {
         text: crate::i18n::tr("正在解压 uv 工具链").into(),
         percent: None,
     });
     emit(TaskEvent::Log(format!(
         "$ tar.exe -xf {} -C {}",
-        quote_arg(&zip.to_string_lossy()),
+        quote_arg(&dl.path.to_string_lossy()),
         quote_arg(&root.to_string_lossy())
     )));
     fs::create_dir_all(&root).map_err(|e| crate::tf!("创建 uv 目录失败：{e}"))?;
-    let r = crate::updates::extract_archive(&zip, &root, false);
-    let _ = fs::remove_dir_all(&tmp);
-    r?;
-    find_named_file_simple(&root, "uv.exe")
-        .ok_or_else(|| crate::i18n::tr("uv 压缩包中找不到 uv.exe").to_string())
+    crate::updates::extract_archive(&dl.path, &root, false)?;
+    let uv_exe = find_named_file_simple(&root, "uv.exe")
+        .ok_or_else(|| crate::i18n::tr("uv 压缩包中找不到 uv.exe").to_string())?;
+    crate::cache::remove_cached(&dl.path);
+    emit(TaskEvent::Log(crate::tf!("已删除下载缓存：{}", dl.path.display())));
+    Ok(uv_exe)
 }
 
 fn find_named_file_simple(dir: &Path, name: &str) -> Option<PathBuf> {
@@ -644,31 +663,60 @@ fn deploy_release(
     )));
     let tmp_root = apps_root(paths).join(".deploy-tmp").join(format!("{}-{}", def.id, now_ms()));
     fs::create_dir_all(&tmp_root).map_err(|e| crate::tf!("创建下载目录失败：{e}"))?;
-    let safe_asset = safe_rel_path(&asset_name, false).unwrap_or_else(|| format!("{}.bin", def.id));
-    let asset_path = tmp_root.join(safe_asset);
+    let size_s = rel.asset_size.to_string();
+    let cache_key = crate::cache::key(&[
+        "service-release",
+        asset_url,
+        &rel.version,
+        &rel.tag,
+        &asset_name,
+        &size_s,
+    ]);
     let http = HttpClient::new(settings);
     let cancel = AtomicBool::new(false);
     emit(TaskEvent::Stage {
         text: crate::tf!("正在下载 {}", asset_name),
         percent: Some(0.0),
     });
+    let cache_display = crate::cache::cache_path(paths.exe_dir(), &cache_key, &asset_name);
     emit(TaskEvent::Log(format!(
         "$ GET {} -> {}",
         asset_url,
-        asset_path.display()
+        cache_display.display()
     )));
-    if let Err(e) = http.download(asset_url, &asset_path, 900_000, &cancel, &|done, total| {
-        emit(TaskEvent::Progress { done, total });
-    }) {
-        let _ = fs::remove_dir_all(&tmp_root);
-        return Err(crate::tf!("下载发布包失败：{e}"));
+    let dl = match crate::cache::download_cached(
+        &http,
+        paths.exe_dir(),
+        &cache_key,
+        &asset_name,
+        asset_url,
+        rel.asset_size.max(0) as u64,
+        900_000,
+        &cancel,
+        &|done, total| {
+            emit(TaskEvent::Progress { done, total });
+        },
+    ) {
+        Ok(v) => v,
+        Err(e) => {
+            let _ = fs::remove_dir_all(&tmp_root);
+            return Err(crate::tf!("下载发布包失败：{e}"));
+        }
+    };
+    let asset_path = dl.path;
+    if dl.from_cache {
+        emit(TaskEvent::Log(crate::tf!(
+            "命中下载缓存：{}（{:.2} MB）",
+            asset_path.display(),
+            dl.size as f64 / 1_048_576.0
+        )));
+    } else {
+        emit(TaskEvent::Log(crate::tf!(
+            "已下载 {}（{:.2} MB）",
+            asset_name,
+            dl.size as f64 / 1_048_576.0
+        )));
     }
-    let dl_bytes = fs::metadata(&asset_path).map(|m| m.len()).unwrap_or(0);
-    emit(TaskEvent::Log(crate::tf!(
-        "已下载 {}（{:.2} MB）",
-        asset_name,
-        dl_bytes as f64 / 1_048_576.0
-    )));
     emit(TaskEvent::Stage {
         text: crate::i18n::tr("正在解压并安装发布包").into(),
         percent: None,
@@ -841,6 +889,11 @@ require('./server.js');\r\n",
     )
     .map_err(|e| crate::tf!("写入部署标记失败：{e}"))?;
     log_lines.push(crate::tf!("已安装发布包 {}", rel.version));
+    crate::cache::remove_cached(&asset_path);
+    emit(TaskEvent::Log(crate::tf!(
+        "已删除下载缓存：{}",
+        asset_path.display()
+    )));
     Ok(crate::tf!("已安装 {} 到 {}", rel.version, dir.display()))
 }
 
@@ -917,13 +970,29 @@ pub fn deploy_service_with_events(
                 return Err(crate::tf!("目标目录已存在且非空：{}", dir.display()));
             }
         }
-        let msg = deploy_release(def, paths, settings, &dir, upd, &mut log_lines, emit)?;
-        emit(TaskEvent::Stage {
-            text: crate::i18n::tr("部署完成").into(),
-            percent: Some(100.0),
-        });
-        emit(TaskEvent::Log(msg.clone()));
-        return Ok(msg);
+        let fresh_dir = !dir.is_dir()
+            || fs::read_dir(&dir).map(|mut it| it.next().is_none()).unwrap_or(true);
+        match deploy_release(def, paths, settings, &dir, upd, &mut log_lines, emit) {
+            Ok(msg) => {
+                emit(TaskEvent::Stage {
+                    text: crate::i18n::tr("部署完成").into(),
+                    percent: Some(100.0),
+                });
+                emit(TaskEvent::Log(msg.clone()));
+                return Ok(msg);
+            }
+            Err(e) => {
+                // 首次部署失败时清掉半成品目录，保留下载缓存，方便直接重试。
+                if fresh_dir {
+                    let _ = fs::remove_dir_all(&dir);
+                    emit(TaskEvent::Log(crate::tf!(
+                        "部署失败，已清理半成品目录：{}",
+                        dir.display()
+                    )));
+                }
+                return Err(e);
+            }
+        }
     }
 
     let repo = repo_of(def).ok_or_else(|| crate::i18n::tr("模板没有配置 Git 仓库地址，无法克隆部署").to_string())?;
@@ -1184,6 +1253,126 @@ mod tests {
         assert!(got.iter().any(|e| matches!(e, TaskEvent::Progress { done, total } if *done > 0 && total.unwrap_or(0) > 0)));
         assert!(got.iter().any(|e| matches!(e, TaskEvent::Log(l) if l.contains("$ GET http://127.0.0.1"))));
         assert!(got.iter().any(|e| matches!(e, TaskEvent::Stage { percent: Some(p), .. } if *p >= 100.0)));
+        let cached: Vec<PathBuf> = fs::read_dir(crate::cache::downloads_dir(paths.exe_dir()))
+            .map(|rd| rd.flatten().map(|e| e.path()).filter(|p| p.is_file()).collect())
+            .unwrap_or_default();
+        assert!(cached.is_empty(), "successful install must remove cached asset: {cached:?}");
+        let _ = fs::remove_dir_all(&base);
+    }
+
+    #[test]
+    fn deploy_release_reuses_cached_asset_after_failure_and_deletes_after_success() {
+        use std::io::{Read, Write};
+        use std::net::TcpListener;
+        use std::sync::atomic::{AtomicUsize, Ordering};
+        let base = std::env::temp_dir().join(format!("ail-deploy-cache-{}", now_ms()));
+        let make_zip = |name: &str, with_exe: bool| -> Vec<u8> {
+            let stage = base.join(format!("stage-{name}"));
+            let _ = fs::remove_dir_all(&stage);
+            fs::create_dir_all(&stage).unwrap();
+            fs::write(stage.join("index.html"), b"<h1>ok</h1>").unwrap();
+            if with_exe {
+                fs::write(stage.join("dummy.exe"), b"MZ dummy").unwrap();
+            }
+            let zip = base.join(format!("{name}.zip"));
+            let mut cmd = Command::new("tar");
+            cmd.args(["-a", "-cf"]).arg(&zip).arg("-C").arg(&stage).arg("index.html");
+            if with_exe {
+                cmd.arg("dummy.exe");
+            }
+            let out = cmd.output().expect("run tar");
+            assert!(out.status.success(), "create zip failed: {}", String::from_utf8_lossy(&out.stderr));
+            fs::read(&zip).unwrap()
+        };
+        let bad_zip = make_zip("bad", false);
+        let good_zip = make_zip("good", true);
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let asset_hits = std::sync::Arc::new(AtomicUsize::new(0));
+        let hits_c = std::sync::Arc::clone(&asset_hits);
+        let stop = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+        let stop_c = std::sync::Arc::clone(&stop);
+        let bad_c = bad_zip.clone();
+        let server = std::thread::spawn(move || {
+            listener.set_nonblocking(true).unwrap();
+            let deadline = std::time::Instant::now() + std::time::Duration::from_secs(15);
+            while !stop_c.load(Ordering::Relaxed) && std::time::Instant::now() < deadline {
+                let (mut stream, _) = match listener.accept() {
+                    Ok(v) => v,
+                    Err(e) if e.kind() == std::io::ErrorKind::WouldBlock => {
+                        std::thread::sleep(std::time::Duration::from_millis(20));
+                        continue;
+                    }
+                    Err(_) => break,
+                };
+                let mut buf = [0u8; 4096];
+                let n = stream.read(&mut buf).unwrap_or(0);
+                let req = String::from_utf8_lossy(&buf[..n]).to_string();
+                let path = req.split_whitespace().nth(1).unwrap_or("/").to_string();
+                let (ctype, body) = if path.starts_with("/latest.yml") {
+                    // 不写 size：允许测试在失败后替换为同键的有效 zip，验证命中缓存。
+                    ("application/yaml", b"version: 1.2.3\nfiles:\n  - url: asset.zip\n".to_vec())
+                } else {
+                    hits_c.fetch_add(1, Ordering::Relaxed);
+                    ("application/zip", bad_c.clone())
+                };
+                let head = format!(
+                    "HTTP/1.1 200 OK\r\nContent-Type: {}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+                    ctype,
+                    body.len()
+                );
+                let _ = stream.write_all(head.as_bytes());
+                let _ = stream.write_all(&body);
+                let _ = stream.flush();
+            }
+        });
+        let paths = AppPaths::with_dir(base.join("appdata"));
+        let def = ServiceDef {
+            id: "feedcache".into(),
+            name: "Feed Cache".into(),
+            deploy: Some(DeploySpec {
+                exe: Some("dummy.exe".into()),
+                ..Default::default()
+            }),
+            update: Some(crate::models::UpdateSpec {
+                kind: "feed".into(),
+                feed_url: Some(format!("http://127.0.0.1:{port}/latest.yml")),
+                install_type: Some("zip".into()),
+                ..Default::default()
+            }),
+            ..Default::default()
+        };
+        let mut settings = AppSettings::default();
+        settings.proxy_mode = "direct".into();
+        let noop = |_ev: TaskEvent| {};
+
+        // 第一次下载后安装失败：缓存保留。
+        let r1 = deploy_service_with_events(&def, &paths, &settings, &noop);
+        assert!(r1.is_err(), "bad zip without exe should fail");
+        assert_eq!(asset_hits.load(Ordering::Relaxed), 1);
+        let cache_files: Vec<PathBuf> = fs::read_dir(crate::cache::downloads_dir(paths.exe_dir()))
+            .unwrap()
+            .flatten()
+            .map(|e| e.path())
+            .filter(|p| p.is_file())
+            .collect();
+        assert_eq!(cache_files.len(), 1, "failed install keeps cached download: {cache_files:?}");
+        assert_eq!(fs::read(&cache_files[0]).unwrap(), bad_zip);
+
+        // 第二次同样失败：直接复用缓存，不再请求 asset。
+        let r2 = deploy_service_with_events(&def, &paths, &settings, &noop);
+        assert!(r2.is_err());
+        assert_eq!(asset_hits.load(Ordering::Relaxed), 1, "second deploy must hit cache");
+
+        // 替换缓存为有效包后再部署：继续命中缓存并安装成功，成功后删除缓存。
+        fs::write(&cache_files[0], &good_zip).unwrap();
+        let r3 = deploy_service_with_events(&def, &paths, &settings, &noop);
+        assert!(r3.is_ok(), "valid cached zip should deploy: {:?}", r3.err());
+        assert_eq!(asset_hits.load(Ordering::Relaxed), 1, "valid deploy must reuse cache");
+        assert!(apps_root(&paths).join("feedcache").join("dummy.exe").is_file());
+        assert!(!cache_files[0].exists(), "successful install must delete cache");
+        stop.store(true, Ordering::Relaxed);
+        let _ = server.join();
         let _ = fs::remove_dir_all(&base);
     }
 }

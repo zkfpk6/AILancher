@@ -1,6 +1,24 @@
 {
   "versions": [
     {
+      "version": "1.6.17",
+      "date": "2026-12-28",
+      "items": [
+        "所有下载统一缓存到程序自身目录 `cache/downloads/`：模板一键部署的发布包与 uv 工具链、服务更新发布包、应用自更新包在下载前都会先按「URL + 版本 + 资产名 + 大小」生成缓存键并检查本地缓存；命中缓存时跳过网络请求直接复用，缓存文件大小不符或为空时自动删除并重新下载。",
+        "下载先写入 `.part` 临时文件，完整校验大小后原子重命名为缓存文件，避免半成品被误用；安装成功后才删除对应缓存，安装失败或任务取消时保留缓存供重试。",
+        "修复更新安装目录兜底：旧实例未配置 `install.toDir`（如手动配置在 `E:\\alma\\app` 的 Alma）时，ZIP / tar.gz 更新会自动从 `currentPath` 父目录、主进程可执行文件路径或工作目录推导安装目录；单文件更新未配置 `install.toPath` 时同样从 `currentPath` 或进程路径回退，并在日志中提示自动使用的目录。",
+        "修复首次发布包部署失败后残留半成品目录导致无法直接重试的问题：首次部署失败时自动清理半成品目录，同时保留下载缓存，重试可直接命中缓存完成安装。",
+        "补齐新增缓存、目录回退与错误提示的英文翻译；新增下载缓存命中/大小校验/成功后删除、发布包失败重试复用缓存、旧 Alma 实例缺失 toDir 的服务更新端到端测试。"
+      ],
+      "itemsEn": [
+        "All downloads are now cached under the program directory `cache/downloads/`: template deployment packages and the uv toolchain, service update packages, and app self-update packages check for an existing local cache before downloading, keyed by URL, version, asset name and size. Cache hits skip the network request and reuse the file; empty or size-mismatched cache files are removed and downloaded again.",
+        "Downloads are written to a `.part` temp file first and atomically renamed into the cache after size validation, so partial files are never treated as valid cache. Cached files are deleted only after installation succeeds and kept for retry when installation fails or is cancelled.",
+        "Fixed install directory fallback for updates: when legacy instances lack `install.toDir` (such as a manually configured Alma at `E:\\alma\\app`), ZIP and tar.gz updates derive the target directory from the parent of `currentPath`, the main process executable path, or the working directory. Single-file updates without `install.toPath` similarly fall back to `currentPath` or the process path, with a log line showing the directory used.",
+        "Fixed failed first-time release deployments leaving a partial directory that blocked retry: the partial directory is now cleaned up on first-time failure while the download cache is kept, so retrying can hit the cache and finish installation.",
+        "Completed English translations for the new cache, directory fallback and error messages; added tests for cache hit/size validation/post-install deletion, failed deployment retry reusing the cache, and end-to-end service update for a legacy Alma instance missing toDir."
+      ]
+    },
+    {
       "version": "1.6.16",
       "date": "2026-12-28",
       "items": [

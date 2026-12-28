@@ -67,6 +67,7 @@
 
 ### 更新与 AI
 
+- **程序目录下载缓存**：每次下载前先检查程序目录下的 `cache/downloads/`，命中缓存直接复用不重复下载，校验文件大小，安装成功后才删除缓存，失败保留供重试。
 - **独立下载窗口**：模板部署、服务更新与应用自更新都会弹出单独的「下载与安装」窗口，展示进度条、百分比、已下载/总大小、实时速度、剩余时间以及命令与控制台输出；原弹窗不再显示进度与日志内容。
 - **多源服务更新**：GitHub Release、Tags、Commits、PyPI，支持批量检查（可中止）与逐服务版本列表、更新日志预览。
 - **多种安装方式**：`file`、`zip`、`targz`、`command`，支持预发布版本比较与版本固定；未部署的模板服务点击「安装」即自动克隆部署。
@@ -83,9 +84,9 @@
 
 | 资产 | 适合场景 | 内容 |
 |---|---|---|
-| `AILancher-v1.6.16-win64.zip` | 推荐，离线完整包 | `ailauncher.exe` + `README.md` + `README.zh-CN.md` + `config/schemas/*.json` + `config/release-notes.json` + `config/hardware-db.json` |
-| `AILancher-v1.6.16-win64.exe` | 只要主程序 | 单文件 exe，首次运行自动补齐模板与配置目录 |
-| `AILancher-v1.6.16-SHA256SUMS.txt` | 校验完整性 | 以上资产的 SHA-256 校验值 |
+| `AILancher-v1.6.17-win64.zip` | 推荐，离线完整包 | `ailauncher.exe` + `README.md` + `README.zh-CN.md` + `config/schemas/*.json` + `config/release-notes.json` + `config/hardware-db.json` |
+| `AILancher-v1.6.17-win64.exe` | 只要主程序 | 单文件 exe，首次运行自动补齐模板与配置目录 |
+| `AILancher-v1.6.17-SHA256SUMS.txt` | 校验完整性 | 以上资产的 SHA-256 校验值 |
 
 1. 解压 zip（或直接把 exe 放进一个空目录，例如 `D:\Tools\AILancher\`），双击 `ailauncher.exe` 运行。
 2. 首次启动会请求管理员权限（UAC），这是管理本地服务端口与进程所需的正常行为。
@@ -134,7 +135,7 @@ AILancher/
 │  ├─ release-notes.json       # 版本更新日志（中英双语，编译期内置兜底）
 │  └─ hardware-db.json         # 硬件资料库
 ├─ docs/                       # 架构设计、机能文档（F-00 ~ F-23）、版本历史与预览图
-└─ Cargo.toml                  # Cargo workspace（version = 1.6.16）
+└─ Cargo.toml                  # Cargo workspace（version = 1.6.17）
 ```
 
 运行时数据全部位于 exe 同目录：
@@ -194,7 +195,7 @@ cargo build --release -p ail-app
 
 - [文档索引](docs/00_索引.md) — 机能 ID 对照与各阶段文档入口
 - [Rust 版架构设计](docs/架构设计-Rust版.md) — 工程结构、数据目录、模板分层、Web 门面、一键部署、自身更新
-- [更新日志](docs/CHANGELOG.md) · [v1.6.16 版本说明](docs/versions/v1.6.16.md)
+- [更新日志](docs/CHANGELOG.md) · [v1.6.17 版本说明](docs/versions/v1.6.17.md)
 - [机能文档](docs/02_要件定义/F-00_非功能与约束.md) — 需求、基本设计与详细设计
 
 ## 说明
