@@ -86,6 +86,18 @@ pub fn target_dir(def: &ServiceDef, paths: &AppPaths) -> PathBuf {
 }
 
 pub fn repo_of(def: &ServiceDef) -> Option<String> {
+    // 仅用于版本检查、由包管理器/uvx 直接运行的模板（没有 deploy 配置且安装方式为 command，如 Open WebUI）
+    // 不需要也不能 git clone 部署；其 update.repo 仅供更新检查使用。
+    if def.deploy.is_none()
+        && def
+            .update
+            .as_ref()
+            .and_then(|u| u.install_type.as_deref())
+            .map(|t| t.eq_ignore_ascii_case("command"))
+            .unwrap_or(false)
+    {
+        return None;
+    }
     let raw = def
         .deploy
         .as_ref()
@@ -1154,6 +1166,30 @@ mod tests {
         assert!(target_dir(&def, &paths).starts_with(apps_root(&paths)));
     }
 
+    #[test]
+    fn command_only_template_uses_repo_for_update_check_but_not_git_deploy() {
+        let paths = AppPaths::with_dir(std::env::temp_dir().join("ail-deploy-command-only"));
+        let schema = ServiceDef {
+            id: "webui".into(),
+            update: Some(crate::models::UpdateSpec {
+                kind: "github-release".into(),
+                repo: Some("open-webui/open-webui".into()),
+                install_type: Some("command".into()),
+                ..Default::default()
+            }),
+            ..Default::default()
+        };
+        assert!(repo_of(&schema).is_none(), "没有 deploy 配方的 command 模板不能走 git clone");
+        assert!(!needs_deploy(&schema, &paths));
+        let cloned = ServiceDef {
+            id: "pansou".into(),
+            update: schema.update.clone(),
+            deploy: Some(DeploySpec { repo: Some("fish2018/pansou".into()), ..Default::default() }),
+            ..Default::default()
+        };
+        assert!(repo_of(&cloned).is_some());
+        assert!(needs_deploy(&cloned, &paths));
+    }
     #[test]
     fn deploy_emits_live_stage_command_and_output_events() {
         let base = std::env::temp_dir().join(format!("ail-deploy-events-{}", now_ms()));

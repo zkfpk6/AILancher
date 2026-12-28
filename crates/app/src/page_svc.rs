@@ -510,28 +510,6 @@ pub fn render(v: &View) -> AnyElement {
             p.to_string_lossy().to_string()
         });
 
-    let seg_btn = |mode: &'static str, label: &'static str| -> AnyElement {
-        let on = v.log_mode == mode;
-        let e = entity.clone();
-        div()
-            .id(SharedString::from(format!("logseg-{mode}")))
-            .h(px(26.0))
-            .px(px(13.0))
-            .flex()
-            .items_center()
-            .radius(tokens::R_FULL)
-            .text_size(px(12.0))
-            .font_weight(FontWeight::MEDIUM)
-            .text_color(if on { pal.on_surface } else { pal.on_surface_dim })
-            .bg(if on { pal.surface_4 } else { tokens::transparent() })
-            .cursor_pointer()
-            .hover(move |s| s.text_color(pal.on_surface))
-            .on_click(move |_, _, cx| {
-                e.update(cx, |root, cx| root.set_log_mode(mode, cx)).ok();
-            })
-            .child(label)
-            .into_any_element()
-    };
     let e_open = entity.clone();
     let id_open = id.clone();
     let loghead = div()
@@ -541,8 +519,8 @@ pub fn render(v: &View) -> AnyElement {
         .flex()
         .flex_row()
         .items_center()
-        .gap(px(6.0))
-        .pl(px(14.0))
+        .gap(px(10.0))
+        .pl(px(16.0))
         .pr(px(10.0))
         .bg(pal.surface_1)
         .radius_top(tokens::R_M - 1.0)
@@ -550,17 +528,11 @@ pub fn render(v: &View) -> AnyElement {
         .border_color(pal.outline_var)
         .child(
             div()
-                .flex()
-                .flex_row()
-                .items_center()
-                .gap(px(2.0))
-                .p(px(3.0))
-                .radius(tokens::R_FULL)
-                .bg(pal.surface_2)
-                .border_1()
-                .border_color(pal.outline_var)
-                .child(seg_btn("console", ail_core::i18n::tr("控制台")))
-                .child(seg_btn("file", ail_core::i18n::tr("日志文件"))),
+                .flex_none()
+                .text_size(px(12.5))
+                .font_weight(FontWeight::MEDIUM)
+                .text_color(pal.on_surface)
+                .child(ail_core::i18n::tr("控制台")),
         )
         .child(div().flex_1())
         .child(
@@ -569,9 +541,9 @@ pub fn render(v: &View) -> AnyElement {
                 .text_size(px(10.5))
                 .text_color(pal.on_surface_dim)
                 .whitespace_nowrap()
-                .max_w(px(520.0))
+                .max_w(px(560.0))
                 .truncate()
-                .child(if v.log_mode == "file" { log_path.clone() } else { String::new() }),
+                .child(log_path.clone()),
         )
         .child(widgets::icon_btn(
             &pal,
@@ -583,9 +555,9 @@ pub fn render(v: &View) -> AnyElement {
                 e_open.update(cx, |root, cx| root.open_log_folder(&id_open, cx)).ok();
             },
         ));
-
     let mut logbody = div()
         .id("log-scroll")
+        .track_scroll(v.log_scroll)
         .flex_1()
         .min_h(px(0.0))
         .overflow_y_scroll()
@@ -597,30 +569,7 @@ pub fn render(v: &View) -> AnyElement {
         .flex()
         .flex_col();
 
-    if v.log_mode == "file" {
-        logbody = logbody.child(
-            div()
-                .flex_none()
-                .px(px(18.0))
-                .py(px(14.0))
-                .font_family(tokens::FONT)
-                .text_size(px(12.5))
-                .line_height(px(21.9))
-                .text_color(pal.on_surface_dim)
-                .flex()
-                .flex_col()
-                .gap(px(2.0))
-                .child(ail_core::i18n::tr("当前显示的日志会同时写入磁盘："))
-                .child(
-                    div()
-                        .font_family(tokens::MONO)
-                        .text_size(px(11.0))
-                        .child(log_path.clone()),
-                )
-                .child(div().h(px(6.0)))
-                .child(ail_core::i18n::tr("点右上角文件夹图标可直接定位。两份内容一致，切换仅影响查看方式。")),
-        );
-    } else if v.log_lines.is_empty() {
+    if v.log_lines.is_empty() {
         let ph = if st == SvcState::Running {
             ail_core::tf!(
                 "这个进程不是由启动器拉起的，所以没有输出可看。\n停止后从启动器重新启动，输出就会出现在这里。"

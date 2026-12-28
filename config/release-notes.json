@@ -1,6 +1,24 @@
 {
   "versions": [
     {
+      "version": "1.6.20",
+      "date": "2026-12-28",
+      "items": [
+        "服务详情控制台：新日志到达时自动滚动到底部，打开服务默认展示最新一条；移除「控制台/日志文件」分段切换，只保留实时控制台，页头继续显示日志文件路径与打开所在位置按钮。",
+        "修复服务检查更新卡顿：uv 缓存版本检测不再递归包内目录，只扫描 archive-v0 第一层 dist-info（本机 29.6 秒 → 约 0.14 秒）。",
+        "Open WebUI 模板：版本检查改为 GitHub Release（open-webui/open-webui，支持镜像站，实测约 1.2 秒，不再请求超时的 PyPI JSON）；部署与更新仍走 uvx 安装官方 PyPI 包，更新时按所选版本精确安装 open-webui=={version}；无 deploy 配方的 command 模板不再被误判为需要 git clone 部署。",
+        "沙盒实测 Open WebUI 模板：新建实例成功（无需克隆）、检查更新 1.22 秒、更新安装 2.72 秒成功、离线启动 serve 后 /health 16.5 秒返回正常，测试进程与数据已清理，未触碰生产实例。",
+        "GitHub 仓库：新增 256px 应用图标 docs/assets/icon.png 并展示在中英文 README 顶部，同时生成 1280×640 社交预览图 docs/assets/social-preview.png。"
+      ],
+      "itemsEn": [
+        "Service console now auto-scrolls to the bottom when new log lines arrive, showing the latest line by default; removed the Console/Log file segment control, keeping the live console with log file path and open-folder button in the header.",
+        "Fixed slow update checks: uv cache version detection now scans only top-level dist-info entries under archive-v0 instead of recursing package trees (29.6s → ~0.14s on this machine).",
+        "Open WebUI template: version checks now use GitHub Releases (open-webui/open-webui, mirror-friendly, ~1.2s instead of timing-out PyPI JSON); deploy/update still installs the official PyPI package via uvx, pinned to the selected version with open-webui=={version}; command-only templates without a deploy recipe are no longer treated as git-clone deploys.",
+        "Sandbox-tested Open WebUI template: instance creation worked without cloning, update check took 1.22s, update install succeeded in 2.72s, offline serve reached healthy /health in 16.5s; sandbox process/data cleaned up without touching the production instance.",
+        "GitHub repository: added a 256px app icon at docs/assets/icon.png shown at the top of both READMEs, plus a 1280x640 social preview image at docs/assets/social-preview.png."
+      ]
+    },
+    {
       "version": "1.6.19",
       "date": "2026-12-28",
       "items": [

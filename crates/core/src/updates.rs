@@ -1584,45 +1584,25 @@ fn detect_uv_cache(pkg: &str) -> String {
     if !base.is_dir() {
         return String::new();
     }
-    let pat = format!("{}-", pkg.replace('-', "_"));
+    let needle = format!("{}-", pkg.replace('-', "_")).to_lowercase();
+    let dist_suffix = ".dist-info";
+    // uv 把 wheel 解包到 archive-v0/<hash>/，dist-info 通常就在第一层。
+    // 只扫每个 hash 目录的直接子项，避免递归进包内成千上万个源码/资源目录导致检查更新卡 30 秒。
     let mut best = String::new();
-    let mut dir_budget = 6000usize;
-    let mut best_done = false;
-    if let Ok(top) = std::fs::read_dir(&base) {
-        for entry in top.filter_map(|e| e.ok()).take(600) {
-            if best_done { break; }
-            if !entry.path().is_dir() {
-                continue;
-            }
-            // dist-info 可能在 archive-v0/<hash>/ 下或深一层目录
-            let mut stack = vec![(entry.path(), 0u8)];
-            while let Some((dir, depth)) = stack.pop() {
-                if depth > 2 || dir_budget == 0 {
-                    if dir_budget == 0 { best_done = true; break; }
-                    continue;
-                }
-                dir_budget -= 1;
-                let Ok(rd) = std::fs::read_dir(&dir) else { continue };
-                for child in rd.filter_map(|e| e.ok()) {
-                    let p = child.path();
-                    if !p.is_dir() {
-                        continue;
-                    }
-                    let name = p.file_name().map(|s| s.to_string_lossy().to_string()).unwrap_or_default();
-                    if name.to_lowercase().starts_with(&pat.to_lowercase()) && name.to_lowercase().ends_with(".dist-info") {
-                        let Some(rest) = name.get(pat.len()..) else { continue };
-                        let ver = rest.strip_suffix(".dist-info").or_else(|| {
-                            let idx = rest.to_lowercase().find(".dist-info")?;
-                            Some(&rest[..idx])
-                        }).unwrap_or(rest).to_string();
-                        if best.is_empty() || compare_versions(&ver, &best) > 0 {
-                            best = ver;
-                        }
-                    } else if name.ends_with(".dist-info") {
-                        continue;
-                    } else {
-                        stack.push((p, depth + 1));
-                    }
+    let Ok(top) = std::fs::read_dir(&base) else { return String::new() };
+    // uv 也会在同一 archive 目录放少量其他内容；数量上限放宽到 5000，正常只有几百个。
+    for entry in top.filter_map(|e| e.ok()).take(5000) {
+        if !entry.path().is_dir() {
+            continue;
+        }
+        let Ok(rd) = std::fs::read_dir(entry.path()) else { continue };
+        for child in rd.filter_map(|e| e.ok()) {
+            let name = child.file_name().to_string_lossy().to_string();
+            let lower = name.to_lowercase();
+            if lower.starts_with(&needle) && lower.ends_with(dist_suffix) {
+                let ver = &name[needle.len()..name.len() - dist_suffix.len()];
+                if !ver.is_empty() && (best.is_empty() || compare_versions(ver, &best) > 0) {
+                    best = ver.to_string();
                 }
             }
         }

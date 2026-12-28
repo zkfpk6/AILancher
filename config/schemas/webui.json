@@ -989,7 +989,7 @@
   "logoUrl": "https://raw.githubusercontent.com/open-webui/open-webui/main/static/static/favicon.png",
   "accentMode": "auto",
   "update": {
-    "kind": "pypi",
+    "kind": "github-release",
     "package": "open-webui",
     "currentType": "uvcache",
     "currentName": "open-webui",
@@ -1000,10 +1000,13 @@
       "open-webui",
       "--python",
       "3.12",
-      "open-webui",
+      "open-webui=={version}",
       "--help"
     ],
-    "stopBefore": true
+    "stopBefore": true,
+    "repo": "open-webui/open-webui",
+    "prerelease": false,
+    "note": "Open WebUI 的 GitHub Release 只有源码、没有 Windows 安装包；版本检查走 GitHub Release（比 PyPI 快且支持镜像站），运行与更新仍由 uvx 安装官方 PyPI 包（当前版本取 uv 缓存里的包版本；更新时按所选版本执行 --refresh-package open-webui，之后启动服务即用新版）。"
   },
   "webAccess": {
     "hostField": "host",

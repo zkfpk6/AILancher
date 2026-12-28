@@ -127,8 +127,8 @@ pub struct Root {
     pub proc_dir: i32,
 
     // ---- 服务详情页日志
-    pub log_mode: String,
     pub log_lines: Vec<LogLine>,
+    pub log_scroll: arc_gpui::gpui_kit::ScrollHandle,
     pub log_next: usize,
     pub log_base: usize,
 
@@ -254,8 +254,8 @@ impl Root {
             hw_error: String::new(),
             proc_sort: "cpu".into(),
             proc_dir: -1,
-            log_mode: "console".into(),
             log_lines: Vec::new(),
+            log_scroll: arc_gpui::gpui_kit::ScrollHandle::new(),
             log_next: 0,
             log_base: 0,
             settings_open: false,
@@ -490,7 +490,7 @@ impl Root {
         }
 
         // 服务详情页：控制台日志轮询（约 800ms～1s 一次）
-        if !on_res && !id.is_empty() && !self.settings_open && self.log_mode == "console" {
+        if !on_res && !id.is_empty() && !self.settings_open {
             self.poll_logs();
         }
 
@@ -933,16 +933,6 @@ impl Root {
 
     // ------------------------------------------------------------ 日志
 
-    pub fn set_log_mode(&mut self, mode: &str, cx: &mut Context<Self>) {
-        self.log_mode = mode.to_string();
-        self.log_lines.clear();
-        self.log_next = 0;
-        self.log_base = 0;
-        if mode == "console" {
-            self.poll_logs();
-        }
-        cx.notify();
-    }
 
     fn poll_logs(&mut self) {
         let Some(id) = self.selected.clone() else { return };
@@ -978,6 +968,8 @@ impl Root {
             self.log_lines.drain(0..over);
             self.log_base += over;
         }
+        // 新日志到达后始终滚动到底部，保证控制台默认展示最新一条。
+        self.log_scroll.scroll_to_bottom();
     }
 
     // ------------------------------------------------------------ 资源页
@@ -1398,8 +1390,8 @@ impl Render for Root {
                 proc_dir: self.proc_dir,
                 selected: self.selected.as_deref(),
                 entity: entity.clone(),
-                log_mode: &self.log_mode,
                 log_lines: &self.log_lines,
+                log_scroll: &self.log_scroll,
                 overrides: &self.overrides,
                 logo_paths: &logo_paths,
                 accents: &accents,

@@ -44,3 +44,9 @@
 - `schemas::tests::repo_schemas_are_sanitized_templates`：仓库 8 模板可解析且字段合法。
 - `full_suite::legacy_logos_migrate_into_schemas_icons_folder`：迁移与同名保留。
 - 实网验证：空沙盒启动后自动落盘 8 个模板与 16 个图标文件；镜像测试 4 项均通过。
+
+## 5. v1.6.20 补充：Open WebUI 模板与检查更新性能
+
+- Open WebUI 的 GitHub Release 只有源码、没有 Windows 安装包，因此 `config/schemas/webui.json` 的 `update.kind` 改为 `github-release`、`repo=open-webui/open-webui`：版本检查走 GitHub（可被镜像站加速，实测约 1.2s，不再请求会超时的 PyPI JSON）；运行与更新仍由 `installType=command` 的 `uvx --refresh-package open-webui --python 3.12 open-webui=={version} --help` 安装官方 PyPI 包，更新时按所选版本精确安装。`update.repo` 仅用于版本检查：`deploy::repo_of` 对「没有 deploy 配方且 installType=command」的模板返回 None，避免被误判成需要 git clone 部署。
+- `updates.rs::detect_uv_cache` 只扫描 `uv/cache/archive-v0/<hash>/` 的直接子项寻找 `<pkg>-*.dist-info`，不再递归包内目录；本机 573 个归档目录实测从 29.6s 降到 143ms。
+- 实网验证（沙盒）：新建 webui 实例无需部署克隆（`needs_deploy=false`，运行 exe=uvx.exe）；检查更新 1.22s 返回 current=latest=0.14.3；更新命令 2.72s 退出码 0；直接用离线 uvx 启动 serve 到 127.0.0.1:18080，16.5s 后 `/health` 返回 `{"status":true}`，测试后已结束该沙盒进程并清理。
