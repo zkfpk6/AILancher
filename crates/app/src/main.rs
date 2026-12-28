@@ -263,6 +263,31 @@ fn main() {
                         }
                         "check" => r.modal = Some(Modal::Check),
                         "history" => r.open_history(rcx),
+                        "selfupdate" => {
+                            let info = ail_core::updates::SelfUpdateInfo {
+                                current: env!("CARGO_PKG_VERSION").into(),
+                                latest: "1.6.14".into(),
+                                tag: "v1.6.14".into(),
+                                name: "AILancher v1.6.14".into(),
+                                html_url: "https://github.com/zkfpk6/AILancher/releases/tag/v1.6.14".into(),
+                                published_at: "2026-12-28T08:00:00Z".into(),
+                                notes: "修复若干问题并改进更新体验。".into(),
+                                has_update: true,
+                                asset_name: Some("AILancher-v1.6.14-win64.zip".into()),
+                                asset_url: Some("https://example.invalid/AILancher-v1.6.14-win64.zip".into()),
+                                asset_size: 11_325_416,
+                            };
+                            r.modal = Some(crate::modals::Modal::SelfUpdate(crate::modals::SelfUpdateModalState {
+                                info: Some(info),
+                                installing: true,
+                                phase: 1,
+                                downloaded: 6_800_000,
+                                total: 11_325_416,
+                                speed_bps: 2_450_000.0,
+                                install_msg: ail_core::tf!("正在下载并安装 v{}，请勿关闭应用…", "1.6.14"),
+                                ..Default::default()
+                            }));
+                        }
                         "release" => {
                             r.open_release(rcx);
                             if std::env::var("AIL_RELEASE_FAKE").map(|v| v == "1").unwrap_or(false) {

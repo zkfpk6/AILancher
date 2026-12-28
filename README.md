@@ -82,9 +82,9 @@ Download the latest release from **[Releases](https://github.com/zkfpk6/AILanche
 
 | Asset | Best for | Contents |
 |---|---|---|
-| `AILancher-v1.6.13-win64.zip` | Recommended, complete offline package | `ailauncher.exe` + `README.md` + `README.zh-CN.md` + `config/schemas/*.json` + `config/release-notes.json` + `config/hardware-db.json` |
-| `AILancher-v1.6.13-win64.exe` | Executable only | Single exe; templates and configuration files are created on first run |
-| `AILancher-v1.6.13-SHA256SUMS.txt` | Integrity verification | SHA-256 checksums for the assets above |
+| `AILancher-v1.6.14-win64.zip` | Recommended, complete offline package | `ailauncher.exe` + `README.md` + `README.zh-CN.md` + `config/schemas/*.json` + `config/release-notes.json` + `config/hardware-db.json` |
+| `AILancher-v1.6.14-win64.exe` | Executable only | Single exe; templates and configuration files are created on first run |
+| `AILancher-v1.6.14-SHA256SUMS.txt` | Integrity verification | SHA-256 checksums for the assets above |
 
 1. Extract the zip (or place the exe in an empty directory such as `D:\Tools\AILancher\`) and run `ailauncher.exe`.
 2. The app requests administrator privileges (UAC) on first launch, which is required to manage local service ports and processes.
@@ -133,7 +133,7 @@ AILancher/
 │  ├─ release-notes.json       # bilingual release notes (embedded fallback and shipped in releases)
 │  └─ hardware-db.json         # hardware reference database
 ├─ docs/                       # architecture, functional docs (F-00 ~ F-23), version history and preview images
-└─ Cargo.toml                  # Cargo workspace (version = 1.6.13)
+└─ Cargo.toml                  # Cargo workspace (version = 1.6.14)
 ```
 
 Runtime data lives next to the executable:
@@ -193,7 +193,7 @@ See [docs/架构设计-Rust版.md](docs/架构设计-Rust版.md) for design deta
 
 - [Documentation index](docs/00_索引.md) — functional ID map and stage documents
 - [Rust architecture](docs/架构设计-Rust版.md) — project structure, data directories, schema layers, web facade, deployment and self-update
-- [Changelog](docs/CHANGELOG.md) · [v1.6.13 release notes](docs/versions/v1.6.13.md)
+- [Changelog](docs/CHANGELOG.md) · [v1.6.14 release notes](docs/versions/v1.6.14.md)
 - [Functional documentation](docs/02_要件定义/F-00_非功能与约束.md) — requirements, basic design and detailed design
 
 ## Notes

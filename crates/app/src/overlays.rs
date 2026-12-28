@@ -117,6 +117,7 @@ pub fn toasts(pal: &Palette, items: &[Toast]) -> impl IntoElement {
         .left(px(0.0))
         .right(px(0.0))
         .bottom(px(26.0))
+        .px(px(24.0))
         .flex()
         .flex_col()
         .items_center()
@@ -143,10 +144,17 @@ fn toast(pal: &Palette, t: &Toast) -> impl IntoElement {
         .bg(bg)
         .text_color(fg)
         .text_size(px(12.5))
-        .max_w(px(460.0))
+        .max_w(px(560.0))
         .shadow(tokens::shadow(2, pal.dark))
-        .child(icons::icon(icon, 16.0, fg))
-        .child(div().child(t.text.clone()));
+        .child(div().flex_none().child(icons::icon(icon, 16.0, fg)))
+        .child(
+            div()
+                .flex_1()
+                .min_w(px(0.0))
+                .line_height(px(18.0))
+                .whitespace_normal()
+                .child(t.text.clone()),
+        );
 
     if t.dying {
         base.with_animation(

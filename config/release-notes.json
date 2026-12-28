@@ -1,6 +1,22 @@
 {
   "versions": [
     {
+      "version": "1.6.14",
+      "date": "2026-12-28",
+      "items": [
+        "自动更新进度可视化：更新弹窗新增进度条、百分比、已下载/总大小、实时下载速度与预计剩余时间，并区分「正在下载更新包 / 正在解压更新包 / 正在安装新版本文件 / 正在准备重启」阶段。",
+        "修复更新安装后自动重启报错：改为隐藏 PowerShell 等待旧进程完全退出并停止服务后再以原工作目录启动新 exe，不再通过 cmd.exe 传递带引号的启动命令，也不使用固定延迟导致新旧进程重叠。",
+        "悬浮窗圆角毛刺处理：移除 SetWindowRgn 整数像素硬裁剪，改由透明窗口 + GPUI 抗锯齿圆角绘制，圆角外透明区域按圆角命中穿透；悬停详情窗保持平滑圆角与完整阴影。",
+        "修复长文本 Toast 被截断：最大宽度提升至 560dp，文本区域允许换行，长错误与路径可完整显示。"
+      ],
+      "itemsEn": [
+        "Update progress UI: the update dialog now shows a progress bar, percentage, downloaded/total size, live download speed and estimated time remaining, with clear stages for downloading, extracting, installing and preparing to restart.",
+        "Fixed error after automatic restart following an update: a hidden PowerShell helper now waits for the old process to fully exit and stops managed services before starting the new executable from the same working directory, avoiding cmd.exe quoting pitfalls and fixed-delay overlap.",
+        "Floating window rounded corners: removed hard pixel clipping via SetWindowRgn and switched to transparent window + GPUI antialiased rounded rendering, with rounded hit-testing for click-through corners; hover detail window keeps smooth corners and full shadow.",
+        "Fixed long toast truncation: increased max width to 560dp and allowed text wrapping so long errors and paths are fully readable."
+      ]
+    },
+    {
       "version": "1.6.13",
       "date": "2026-12-28",
       "items": [

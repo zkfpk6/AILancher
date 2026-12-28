@@ -95,6 +95,12 @@ pub struct SelfUpdateModalState {
     pub install_msg: String,
     pub install_error: Option<String>,
     pub install_done: bool,
+    /// 更新进度快照（下载字节 / 总字节 / 实时速度 / 阶段）。
+    pub downloaded: u64,
+    pub total: u64,
+    pub speed_bps: f64,
+    /// 1 下载中，2 解压中，3 安装中，4 完成
+    pub phase: u8,
 }
 
 #[derive(Clone)]
@@ -1841,6 +1847,27 @@ fn render_release(_root: &Root, pal: &Palette, owner: &WeakEntity<Root>, st: Rel
 // =========================================================================
 // 关于 → 检查更新（查询 GitHub 上 AILancher 自身的最新 Release）
 // =========================================================================
+fn fmt_update_speed(bps: f64) -> String {
+    let v = bps.max(0.0);
+    if v >= 1024.0 * 1024.0 * 1024.0 {
+        format!("{:.2} GB/s", v / (1024.0 * 1024.0 * 1024.0))
+    } else if v >= 1024.0 * 1024.0 {
+        format!("{:.1} MB/s", v / (1024.0 * 1024.0))
+    } else if v >= 1024.0 {
+        format!("{:.0} KB/s", v / 1024.0)
+    } else {
+        format!("{:.0} B/s", v)
+    }
+}
+
+fn fmt_update_eta(secs: u64) -> String {
+    if secs >= 60 {
+        ail_core::tf!("剩余约 {} 分 {} 秒", secs / 60, secs % 60)
+    } else {
+        ail_core::tf!("剩余约 {} 秒", secs.max(1))
+    }
+}
+
 fn render_self_update(
     _root: &Root,
     pal: &Palette,
@@ -1943,6 +1970,89 @@ fn render_self_update(
     if st.installing {
         let msg = if st.install_msg.is_empty() { ail_core::i18n::tr("正在下载并安装新版本，请勿关闭应用…") } else { &st.install_msg };
         body = body.child(uf::alert(pal, "info", ail_core::i18n::tr("正在更新"), msg));
+        let (stage_label, pct) = match st.phase {
+            2 => (ail_core::i18n::tr("正在解压更新包…").to_string(), 100.0_f64),
+            3 => (ail_core::i18n::tr("正在安装新版本文件…").to_string(), 100.0_f64),
+            4 => (ail_core::i18n::tr("正在准备重启…").to_string(), 100.0_f64),
+            _ => {
+                let p = if st.total > 0 {
+                    (st.downloaded as f64 / st.total as f64 * 100.0).clamp(0.0, 100.0)
+                } else {
+                    // 服务器未返回 Content-Length 时用往返动画表示仍在下载。
+                    let ms = std::time::SystemTime::now()
+                        .duration_since(std::time::UNIX_EPOCH)
+                        .map(|d| d.as_millis() as f64)
+                        .unwrap_or(0.0);
+                    let t = ((ms % 1400.0) / 1400.0) as f64;
+                    10.0 + if t <= 0.5 { t * 2.0 } else { (1.0 - t) * 2.0 } * 78.0
+                };
+                (ail_core::i18n::tr("正在下载更新包…").to_string(), p)
+            }
+        };
+        let mut detail = if st.phase <= 1 {
+            let mut s = if st.total > 0 {
+                ail_core::tf!("已下载 {} / {}", fmt_bytes(st.downloaded), fmt_bytes(st.total))
+            } else {
+                ail_core::tf!("已下载 {}", fmt_bytes(st.downloaded))
+            };
+            if st.speed_bps > 0.5 {
+                s.push_str(" · ");
+                s.push_str(&ail_core::tf!("下载速度 {}", fmt_update_speed(st.speed_bps)));
+                if st.total > st.downloaded {
+                    let rem = ((st.total - st.downloaded) as f64 / st.speed_bps).ceil().max(1.0) as u64;
+                    s.push_str(" · ");
+                    s.push_str(&fmt_update_eta(rem));
+                }
+            }
+            s
+        } else {
+            match st.phase {
+                2 => ail_core::tf!("更新包下载完成（{}），正在校验并解压", fmt_bytes(st.downloaded)),
+                3 => ail_core::i18n::tr("文件已解压，正在写入程序目录并同步内置模板…").to_string(),
+                _ => ail_core::i18n::tr("更新已安装，即将自动重启 AILancher…").to_string(),
+            }
+        };
+        if st.phase <= 1 && detail.is_empty() {
+            detail = ail_core::i18n::tr("正在建立连接…").to_string();
+        }
+        let show_pct = st.phase > 1 || st.total > 0;
+        body = body.child(
+            div()
+                .w_full()
+                .p(px(14.0))
+                .radius(tokens::R_M)
+                .bg(pal.surface_1)
+                .border_1()
+                .border_color(pal.outline_var)
+                .flex()
+                .flex_col()
+                .gap(px(9.0))
+                .child(
+                    div()
+                        .w_full()
+                        .flex()
+                        .items_center()
+                        .justify_between()
+                        .gap(px(12.0))
+                        .child(div().text_size(px(12.5)).font_weight(FontWeight::SEMIBOLD).child(stage_label))
+                        .child(
+                            div()
+                                .font_family(tokens::MONO)
+                                .text_size(px(12.0))
+                                .text_color(pal.p)
+                                .child(if show_pct { format!("{:.0}%", pct) } else { String::new() }),
+                        ),
+                )
+                .child(widgets::FlexBar::render(pal.surface_3, pct, pal.p, 8.0, 99.0))
+                .child(
+                    div()
+                        .w_full()
+                        .text_size(px(11.5))
+                        .line_height(px(17.0))
+                        .text_color(pal.on_surface_dim)
+                        .child(detail),
+                ),
+        );
     }
     if st.install_done {
         let msg = if st.install_msg.is_empty() { ail_core::i18n::tr("更新已安装，即将自动重启 AILancher…") } else { &st.install_msg };

@@ -4,6 +4,8 @@ use std::collections::{BTreeMap, HashSet, VecDeque};
 use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
+use std::sync::atomic::{AtomicBool as ProgAtomicBool, AtomicU64, AtomicU8, Ordering as ProgOrdering};
+use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use ail_core::{ai, command, logos, lookup, memrel, models, svcgen};
@@ -124,14 +126,106 @@ impl Root {
         st.install_msg = ail_core::tf!("正在下载并安装 v{}，请勿关闭应用…", info.latest);
         st.install_error = None;
         st.install_done = false;
+        st.downloaded = 0;
+        st.total = info.asset_size.max(0) as u64;
+        st.speed_bps = 0.0;
+        st.phase = 1; // 下载中
         let settings = self.settings.clone();
         let exe = std::env::current_exe().unwrap_or_else(|_| PathBuf::from("ailauncher.exe"));
+        let prog = Arc::new(SelfUpdateProgressShared::default());
+        prog.active.store(true, ProgOrdering::Relaxed);
+        prog.phase.store(1, ProgOrdering::Relaxed);
+        if info.asset_size > 0 {
+            prog.total.store(info.asset_size as u64, ProgOrdering::Relaxed);
+        }
+        let prog_bg = prog.clone();
         spawn_bg(cx, move || {
-            let res = ail_core::updates::install_self_update(&settings, &info, &exe, &|_, _| {});
+            let progress_cb = |done: u64, total: Option<u64>| {
+                prog_bg.downloaded.store(done, ProgOrdering::Relaxed);
+                if let Some(t) = total {
+                    if t > 0 {
+                        prog_bg.total.store(t, ProgOrdering::Relaxed);
+                    }
+                }
+            };
+            let stage_cb = |stage: &'static str| {
+                let p = match stage {
+                    "extract" => 2u8,
+                    "install" => 3u8,
+                    "done" => 4u8,
+                    _ => 1u8,
+                };
+                prog_bg.phase.store(p, ProgOrdering::Relaxed);
+            };
+            let res = ail_core::updates::install_self_update(
+                &settings,
+                &info,
+                &exe,
+                &progress_cb,
+                &stage_cb,
+            );
+            prog_bg.active.store(false, ProgOrdering::Relaxed);
             BgMsg::SelfUpdateInstallDone(res)
         });
+        // 100ms 刷新一次进度条、速度与剩余时间，直到后台任务结束或弹窗关闭。
+        let prog_ui = prog.clone();
+        cx.spawn(async move |this, cx| {
+            let mut prev_bytes = 0u64;
+            let mut prev_at = Instant::now();
+            let mut speed = 0.0f64;
+            loop {
+                cx.background_executor()
+                    .timer(Duration::from_millis(100))
+                    .await;
+                let active = prog_ui.active.load(ProgOrdering::Relaxed);
+                let bytes = prog_ui.downloaded.load(ProgOrdering::Relaxed);
+                let total = prog_ui.total.load(ProgOrdering::Relaxed);
+                let phase = prog_ui.phase.load(ProgOrdering::Relaxed);
+                let now = Instant::now();
+                let dt = now.duration_since(prev_at).as_secs_f64().max(0.001);
+                let inst = if bytes >= prev_bytes {
+                    (bytes - prev_bytes) as f64 / dt
+                } else {
+                    0.0
+                };
+                speed = if speed <= 0.0 {
+                    inst
+                } else {
+                    speed * 0.65 + inst * 0.35
+                };
+                prev_bytes = bytes;
+                prev_at = now;
+                let alive = this.update(cx, |r, rcx| {
+                    if let Some(Modal::SelfUpdate(st)) = r.modal.as_mut() {
+                        if st.installing {
+                            st.downloaded = bytes;
+                            if total > 0 {
+                                st.total = total;
+                            }
+                            st.phase = phase;
+                            st.speed_bps = if phase <= 1 { speed } else { 0.0 };
+                            rcx.notify();
+                        }
+                    }
+                });
+                if alive.is_err() || !active {
+                    break;
+                }
+            }
+        })
+        .detach();
         cx.notify();
     }
+}
+
+/// 后台下载/安装阶段与 UI 共享的进度快照（原子变量，Worker 写、UI 100ms 读）。
+#[derive(Default)]
+pub struct SelfUpdateProgressShared {
+    pub downloaded: AtomicU64,
+    pub total: AtomicU64,
+    /// 1 下载中，2 解压中，3 安装中，4 完成
+    pub phase: AtomicU8,
+    pub active: ProgAtomicBool,
 }
 
 /// 把 Token 检测结果整理成多行展示文本（不再把“匿名 60 次/小时”混进有效 Token 结果里）。
@@ -179,6 +273,38 @@ pub fn format_token_result(res: &ai::TokenCheckResult) -> String {
     lines.join("\n")
 }
 
+fn encode_utf16le_base64(s: &str) -> String {
+    const TABLE: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    let bytes: Vec<u8> = s.encode_utf16().flat_map(|u| u.to_le_bytes()).collect();
+    let mut out = String::with_capacity((bytes.len() + 2) / 3 * 4);
+    for chunk in bytes.chunks(3) {
+        let b0 = chunk[0] as u32;
+        let b1 = *chunk.get(1).unwrap_or(&0) as u32;
+        let b2 = *chunk.get(2).unwrap_or(&0) as u32;
+        let n = (b0 << 16) | (b1 << 8) | b2;
+        out.push(TABLE[((n >> 18) & 63) as usize] as char);
+        out.push(TABLE[((n >> 12) & 63) as usize] as char);
+        out.push(if chunk.len() > 1 { TABLE[((n >> 6) & 63) as usize] as char } else { '=' });
+        out.push(if chunk.len() > 2 { TABLE[(n & 63) as usize] as char } else { '=' });
+    }
+    out
+}
+
+fn restart_after_update_script(exe: &str, dir: &str, old_pid: u32) -> String {
+    let exe_ps = exe.replace('\'', "''");
+    let dir_ps = dir.replace('\'', "''");
+    format!(
+        "$ErrorActionPreference = 'SilentlyContinue'; \
+         $old = Get-Process -Id {old_pid} -ErrorAction SilentlyContinue; \
+         if ($old) {{ [void]$old.WaitForExit(30000) }}; \
+         Start-Sleep -Milliseconds 500; \
+         Start-Process -FilePath '{exe_ps}' -WorkingDirectory '{dir_ps}'"
+    )
+}
+
+/// 更新完成后延迟拉起新版本：用独立的隐藏 PowerShell 等待旧进程完全退出（停止服务可能耗时数秒），
+/// 再以原工作目录启动新 exe。不经过 cmd.exe 的引号转义（Rust Command 会转义参数内引号，导致
+/// `start "" "路径"` 解析失败/报错），也不固定 ping 延迟，避免旧进程尚未退出时新进程提前启动。
 fn spawn_restart_after_update(exe_path: &str) -> Result<(), String> {
     use std::os::windows::process::CommandExt;
     const CREATE_NO_WINDOW: u32 = 0x08000000;
@@ -186,10 +312,22 @@ fn spawn_restart_after_update(exe_path: &str) -> Result<(), String> {
     if exe.is_empty() {
         return Err(ail_core::i18n::tr("可执行文件路径为空").into());
     }
-    // 当前进程退出后再启动新 exe（ping 作为 1~2 秒延迟，不依赖 timeout.exe 的控制台输入）。
-    let cmdline = format!("ping -n 3 127.0.0.1 >nul & start \"\" \"{exe}\"");
-    Command::new("cmd.exe")
-        .args(["/D", "/C", &cmdline])
+    let old_pid = std::process::id();
+    let dir = Path::new(&exe)
+        .parent()
+        .map(|p| p.to_string_lossy().to_string())
+        .unwrap_or_default();
+    let script = restart_after_update_script(&exe, &dir, old_pid);
+    let enc = encode_utf16le_base64(&script);
+    Command::new("powershell.exe")
+        .args([
+            "-NoProfile",
+            "-NonInteractive",
+            "-WindowStyle",
+            "Hidden",
+            "-EncodedCommand",
+            &enc,
+        ])
         .stdin(Stdio::null())
         .stdout(Stdio::null())
         .stderr(Stdio::null())
@@ -1393,6 +1531,22 @@ mod tests {
         assert!(s.auto_check_self_update);
         let s2: ail_core::models::AppSettings = serde_json::from_str(r#"{"autoCheckSelfUpdate":false}"#).unwrap();
         assert!(!s2.auto_check_self_update);
+    }
+
+    #[test]
+    fn update_restart_powershell_script_quotes_paths_and_waits_old_pid() {
+        let s = restart_after_update_script(
+            r"C:\Program Files\O'Brien\ailauncher.exe",
+            r"C:\Program Files\O'Brien",
+            4321,
+        );
+        assert!(s.contains(r"'C:\Program Files\O''Brien\ailauncher.exe'"), "{s}");
+        assert!(s.contains(r"-WorkingDirectory 'C:\Program Files\O''Brien'"), "{s}");
+        assert!(s.contains("Get-Process -Id 4321"), "{s}");
+        assert!(s.contains("WaitForExit(30000)"), "{s}");
+        assert!(s.contains("Start-Process -FilePath"), "{s}");
+        assert_eq!(encode_utf16le_base64("A"), "QQA=");
+        assert_eq!(encode_utf16le_base64("AB"), "QQBCAA==");
     }
 }
 

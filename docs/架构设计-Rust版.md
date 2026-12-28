@@ -1,6 +1,6 @@
 # AILancher Rust 版（GPUI）架构设计
 
-> 适用版本：v1.6.13 起。Rust 版以本文档与 `CHANGELOG.md`、`versions/` 为准。
+> 适用版本：v1.6.14 起。Rust 版以本文档与 `CHANGELOG.md`、`versions/` 为准。
 
 ## 1. 工程结构
 

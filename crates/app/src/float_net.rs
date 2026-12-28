@@ -6,13 +6,14 @@
 //!   抬起时间判定，鼠标移出窗口外继续移动也不会中断拖动，双击必达。
 //! - 右键：悬浮窗自身完全不处理右键（无菜单、无尺寸变化、不弹任何东西）；关闭/开关悬浮窗走
 //!   设置开关或托盘图标右键菜单。
-//! - 圆角裁剪：`SetWindowRgn(CreateRoundRectRgn)` 硬裁剪窗口区域 + DWM 关闭系统自动圆角，
-//!   根容器背景透明，四角真正透出下方桌面，绝无方形底色残留。
+//! - 圆角裁剪：不再用 `SetWindowRgn(CreateRoundRectRgn)` 硬裁剪（会产生阶梯毛刺），改为
+//!   透明窗口 + GPUI 抗锯齿圆角绘制，并在 WM_NCHITTEST 按圆角命中区域让四角透明像素穿透；
+//!   DWM 关闭系统自动圆角，避免叠加第二层圆角。
 //! - 布局主题：`default`（圆角曲线卡片）、`huorong`（1:1 经典小黑块/白块 + 金/绿字，跟随明暗模式）、
 //!   `custom`（自定义背景/不透明度/颜色/字号/圆角/尺寸/布局）。
 
 use std::path::PathBuf;
-use std::sync::atomic::{AtomicBool, AtomicIsize, Ordering as AtomicOrdering};
+use std::sync::atomic::{AtomicBool, AtomicI32, AtomicIsize, Ordering as AtomicOrdering};
 use std::time::{Duration, Instant};
 
 use ail_core::monitor::ProcSnap;
@@ -29,7 +30,7 @@ use windows::Win32::Graphics::Dwm::{
     DWMWA_WINDOW_CORNER_PREFERENCE,
 };
 use windows::Win32::Graphics::Gdi::{
-    CreateRoundRectRgn, GetMonitorInfoW, MonitorFromWindow, SetWindowRgn, MONITORINFO,
+    GetMonitorInfoW, MonitorFromWindow, SetWindowRgn, MONITORINFO,
     MONITOR_DEFAULTTONEAREST,
 };
 use windows::Win32::UI::Input::KeyboardAndMouse::{SetCapture, ReleaseCapture};
@@ -50,6 +51,9 @@ use crate::tray;
 const DEF_W: f32 = 184.0;
 const DEF_H: f32 = 74.0;
 const DEF_RADIUS: f32 = 12.0;
+
+/// 当前悬浮窗圆角半径（物理像素），供 WM_NCHITTEST 在透明圆角外返回 HTTRANSPARENT。
+static FLOAT_CORNER_RADIUS_PX: AtomicI32 = AtomicI32::new(-1);
 
 pub(crate) static FLOAT_UI_STEP: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
 
@@ -259,7 +263,20 @@ unsafe extern "system" fn float_wnd_proc(hwnd: HWND, msg: u32, wparam: WPARAM, l
             return LRESULT(0);
         }
         windows::Win32::UI::WindowsAndMessaging::WM_NCHITTEST => {
-            // 强制客户区命中，防止窄窗边框命中计算或非客户区吞掉左键拖动
+            // 窗口为逐像素透明无边框窗口：矩形内但落在圆角外的透明区域返回 HTTRANSPARENT 穿透，
+            // 其余区域强制 HTCLIENT，防止窄窗边框命中计算或非客户区吞掉左键拖动。
+            let v = lparam.0 as i32;
+            let mut p = POINT {
+                x: (v & 0xFFFF) as i16 as i32,
+                y: ((v >> 16) & 0xFFFF) as i16 as i32,
+            };
+            let _ = windows::Win32::Graphics::Gdi::ScreenToClient(hwnd, &mut p);
+            let mut cr = RECT::default();
+            let _ = windows::Win32::UI::WindowsAndMessaging::GetClientRect(hwnd, &mut cr);
+            let rad = FLOAT_CORNER_RADIUS_PX.load(AtomicOrdering::Relaxed).max(0);
+            if rad > 0 && !point_inside_round_rect(p.x, p.y, cr.right, cr.bottom, rad) {
+                return LRESULT(-1); // HTTRANSPARENT
+            }
             return LRESULT(1); // HTCLIENT
         }
         _ => {}
@@ -443,10 +460,30 @@ unsafe extern "system" {
     fn GetDpiForSystem() -> u32;
 }
 
+fn point_inside_round_rect(x: i32, y: i32, w: i32, h: i32, radius: i32) -> bool {
+    if x < 0 || y < 0 || x >= w || y >= h {
+        return false;
+    }
+    let r = radius.min(w / 2).min(h / 2).max(0);
+    if r <= 0 {
+        return true;
+    }
+    let (cx, cy) = if x < r {
+        (r, if y < r { r } else if y >= h - r { h - r } else { return true })
+    } else if x >= w - r {
+        (w - r, if y < r { r } else if y >= h - r { h - r } else { return true })
+    } else {
+        return true;
+    };
+    let dx = x - cx;
+    let dy = y - cy;
+    dx * dx + dy * dy <= r * r
+}
+
 fn apply_round_region(hwnd: isize, radius_logical: f32, scale: f32) {
     unsafe {
         let h = HWND(hwnd as *mut std::ffi::c_void);
-        // DWM 不自动圆角（避免 Win11 在外层再叠 8px 圆角盖掉我们的裁剪）
+        // DWM 不自动圆角（避免 Win11 在外层再叠 8px 圆角盖掉我们的绘制）
         let pref: u32 = 1; // DWMWCP_DONOTROUND
         let _ = DwmSetWindowAttribute(
             h,
@@ -454,21 +491,19 @@ fn apply_round_region(hwnd: isize, radius_logical: f32, scale: f32) {
             &pref as *const u32 as *const std::ffi::c_void,
             4,
         );
-        if radius_logical <= 0.05 {
-            SetWindowRgn(h, None, true);
-            return;
-        }
-        let mut r = RECT::default();
-        if GetWindowRect(h, &mut r).is_err() {
-            return;
-        }
-        let pw = (r.right - r.left).max(1);
-        let ph = (r.bottom - r.top).max(1);
-        let diam = ((radius_logical as f64 * 2.0 * scale as f64).round() as i32).clamp(2, pw.min(ph));
-        let rgn = CreateRoundRectRgn(0, 0, pw + 1, ph + 1, diam, diam);
-        if !rgn.0.is_null() {
-            // SetWindowRgn 成功后 HRGN 所有权移交系统，不要 DeleteObject
-            SetWindowRgn(h, Some(rgn), true);
+        // 清除任何历史硬裁剪区域：SetWindowRgn 的整数像素台阶是四角毛刺的根因；
+        // 现在由透明窗口 + GPUI 抗锯齿圆角绘制，圆角外点击穿透交给 WM_NCHITTEST。
+        // 仅半径变化/首次应用时清理一次，避免 400ms 轮询反复 SetWindowRgn 触发重绘。
+        let rpx = if radius_logical <= 0.05 {
+            0
+        } else {
+            (radius_logical * scale).round().clamp(1.0, 4096.0) as i32
+        };
+        // 悬停详情窗调用本函数（radius=0）时不能覆盖悬浮窗自身的命中圆角。
+        if hwnd == FLOAT_HWND.load(AtomicOrdering::SeqCst)
+            && FLOAT_CORNER_RADIUS_PX.swap(rpx, AtomicOrdering::Relaxed) != rpx
+        {
+            let _ = SetWindowRgn(h, None, true);
         }
     }
 }
@@ -2082,6 +2117,26 @@ use windows::Win32::UI::WindowsAndMessaging::{
             );
         }
         (0.0, 0.0, 1706.0, 960.0)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn rounded_rect_hit_test_passes_corners_and_keeps_inner_area() {
+        // 100x50、圆角 12：外接矩形角点穿透，内缩圆弧内命中，边中点命中。
+        assert!(!point_inside_round_rect(0, 0, 100, 50, 12));
+        assert!(!point_inside_round_rect(99, 0, 100, 50, 12));
+        assert!(!point_inside_round_rect(0, 49, 100, 50, 12));
+        assert!(!point_inside_round_rect(99, 49, 100, 50, 12));
+        assert!(point_inside_round_rect(12, 12, 100, 50, 12));
+        assert!(point_inside_round_rect(50, 0, 100, 50, 12));
+        assert!(point_inside_round_rect(50, 25, 100, 50, 12));
+        assert!(!point_inside_round_rect(-1, 25, 100, 50, 12));
+        assert!(!point_inside_round_rect(100, 25, 100, 50, 12));
+        assert!(point_inside_round_rect(1, 25, 100, 50, 0));
     }
 }
 

@@ -1633,7 +1633,9 @@ pub fn install_self_update(
     info: &SelfUpdateInfo,
     current_exe: &Path,
     progress: &dyn Fn(u64, Option<u64>),
+    stage: &dyn Fn(&'static str),
 ) -> Result<SelfUpdateInstallResult, String> {
+    stage("download");
     if !info.has_update {
         return Err(crate::i18n::tr("当前已经是最新版本").into());
     }
@@ -1671,6 +1673,7 @@ pub fn install_self_update(
     let (new_exe, pkg_root, extracted) = if suffix == ".exe" {
         (dl_path.clone(), None, false)
     } else {
+        stage("extract");
         let extract_dir = tmp_root.join("extract");
         if let Err(e) = extract_archive(&dl_path, &extract_dir, false) {
             cleanup(&tmp_root);
@@ -1688,6 +1691,7 @@ pub fn install_self_update(
         return Err(crate::i18n::tr("更新包中的 ailauncher.exe 异常（文件过小）").into());
     }
 
+    stage("install");
     // 替换当前正在运行的 exe：Windows 允许把正在运行的 exe 改名，再把新文件写到原路径。
     let backup = update_backup_path(current_exe, &info.current);
     if let Err(e) = std::fs::rename(current_exe, &backup) {
@@ -1730,6 +1734,7 @@ pub fn install_self_update(
     }
     let _ = extracted;
     cleanup(&tmp_root);
+    stage("done");
     Ok(SelfUpdateInstallResult {
         version: info.latest.clone(),
         exe_path: current_exe.to_string_lossy().to_string(),
