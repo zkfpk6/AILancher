@@ -1,6 +1,24 @@
 {
   "versions": [
     {
+      "version": "1.6.12",
+      "date": "2026-12-28",
+      "items": [
+        "全应用中英双语：所有页面、设置项、弹窗、托盘菜单、服务表单与提示信息均支持简体中文 / English。可在「设置 → 外观 → 界面语言」切换，点击后立即预览，保存设置时写入配置，取消则恢复原语言。",
+        "新增语言持久化设置：`settings.json` 增加 `language` 字段（默认 `zh`，支持 `en`，旧配置自动兼容）；启动时也支持通过环境变量 `AIL_LANG=en` 临时覆盖语言。",
+        "版本更新日志支持中英双语：更新条目新增英文列表 `itemsEn`，英文界面显示英文条目，历史版本缺少英文时自动回退中文，不再出现空白。",
+        "README 与 GitHub Release 说明改为英文默认并提供简体中文版本：仓库新增 `README.zh-CN.md`，两份文档顶部均带语言切换链接；Release 附件 zip 同步收录中英文 README。",
+        "内置翻译表覆盖应用层 937 条、核心层 336 条文案，支持含占位符的动态格式化消息与带参数模板的运行时翻译。"
+      ],
+      "itemsEn": [
+        "Full bilingual interface (Simplified Chinese / English): all pages, settings, dialogs, tray menus, service forms and prompts are localized. Switch the language under Settings → Appearance → Interface Language; the preview applies immediately, Save persists the choice, and Cancel restores the previous language.",
+        "Added a persisted language setting: `settings.json` now stores `language` (`zh` by default, `en` supported, older configurations load safely); startup also accepts `AIL_LANG=en` as a temporary override.",
+        "Release notes are now bilingual: each entry can include an English list (`itemsEn`). English UI shows English entries and automatically falls back to Chinese when older history has no translation.",
+        "README and GitHub Release notes are now English by default with a Simplified Chinese version: added `README.zh-CN.md` with language links at the top of both documents, and the release zip includes both README files.",
+        "Built-in translation tables cover 937 app strings and 336 core strings, including placeholder-aware formatting for dynamic messages and parameterized templates at runtime."
+      ]
+    },
+    {
       "version": "1.6.11",
       "date": "2026-12-28",
       "items": [
@@ -11,6 +29,15 @@
         "「设置 → 关于 → 检查更新」支持直接更新：检测到新版本后可点「立即更新」，自动下载 Release zip、校验并替换当前 ailauncher.exe，同时同步内置模板、更新记录、硬件库与 README，旧程序备份为 ailauncher.exe.old-版本，安装完成后自动重启。",
         "每次打开主界面自动检查 GitHub 上 AILancher 的最新正式版，发现新版本自动弹窗提示；可在「设置 → 关于」关闭「启动时自动检查更新」（autoCheckSelfUpdate，默认开启，旧配置自动兼容）。",
         "修复示例 probe 缺少 PathBuf 导入，cargo test --workspace 全量通过。"
+      ],
+      "itemsEn": [
+        "Fixed the traffic floating window being undraggable while the hover detail window was visible: the 48dp transparent shadow around the detail window now passes mouse input through (HTTRANSPARENT), so only the visible card receives clicks. Holding the floating window immediately hides the detail window and starts dragging without being blocked. Hover detection now also uses the visible card area to avoid false triggers in the shadow.",
+        "Fixed first-run default position of the floating window and detail window placement under high DPI: the default top-right position now uses the real system DPI, and detail window placement validates the DWM frame, falling back to the actual window rect when a freshly created window reports an abnormally large rect.",
+        "Fixed GitHub custom request headers being ignored and causing tokens to be dropped: WinHTTP headers are now sent individually without a trailing NUL, so authenticated requests use the 5,000 requests/hour quota. Any GitHub API failure (HTTP 403/429) without a configured token now shows a prompt and guides you to Settings → Network & Startup.",
+        "Expanded GitHub token test output: shows the GitHub account, token type, permission scope summary, and Core / Search / GraphQL quotas with reset times; fixed valid tokens still showing a 60 requests/hour limit.",
+        "Settings → About → Check for Updates now supports direct updates: when a new version is found, click Update Now to download the release zip, verify and replace the current ailauncher.exe, sync built-in templates, release notes, hardware database and README, back up the old binary as ailauncher.exe.old-<version>, and restart automatically.",
+        "Each time the main window opens, AILancher checks the latest stable GitHub release in the background and shows an update pop-up when available. Startup checking can be disabled in Settings → About (autoCheckSelfUpdate, enabled by default, compatible with older configs).",
+        "Fixed a missing PathBuf import in the example probe; cargo test --workspace passes completely."
       ]
     },
     {
@@ -21,6 +48,12 @@
         "更新日志内嵌兜底：即使把 ailauncher.exe 单独拷贝运行、缺少 config/release-notes.json，程序也会回退读取编译期内置的更新记录，不再出现空白更新日志。",
         "服务模板随源码与发布包分发：8 个内置模板统一存放在仓库 config/schemas/，随 Release zip 包一并提供（exe + config/schemas/*.json + config/release-notes.json + config/hardware-db.json），离线解压即可使用。",
         "仓库与文档整理：README 重写并优化排版与下载说明；公开文档聚焦架构设计与版本记录。"
+      ],
+      "itemsEn": [
+        "Settings → About → Check for Updates now checks the latest stable release of AILancher itself on GitHub: it requests the latest release of zkfpk6/AILancher in the background and shows current version, latest version, publish time, asset size and release notes; when a newer version exists you can open the download link or release page and re-check at any time.",
+        "Embedded release-notes fallback: even when ailauncher.exe runs alone without config/release-notes.json, the app falls back to built-in release notes compiled into the binary instead of showing an empty log.",
+        "Service templates ship with the source and release package: all 8 built-in templates live in config/schemas/ and are included in the release zip (exe + config/schemas/*.json + config/release-notes.json + config/hardware-db.json), ready to use after extracting offline.",
+        "Repository and documentation cleanup: rewrote the README with clearer layout and download instructions; public docs focus on architecture and release history."
       ]
     },
     {

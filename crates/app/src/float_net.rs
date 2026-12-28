@@ -867,8 +867,8 @@ pub fn custom_card(
                 )
         };
         root = root
-            .child(row("上行", fmt_default_rate(up), text_c))
-            .child(row("下行", fmt_default_rate(down), down_c));
+            .child(row(ail_core::i18n::tr("上行"), fmt_default_rate(up), text_c))
+            .child(row(ail_core::i18n::tr("下行"), fmt_default_rate(down), down_c));
     } else {
         let line = |s: String, col: Hsla| {
             div()
@@ -1411,7 +1411,7 @@ fn hover_card(data: &HoverData, owner: &WeakEntity<Root>) -> arc_gpui::gpui_kit:
                 .text_size(px(14.0))
                 .font_family("Microsoft YaHei UI")
                 .text_color(link_accent)
-                .child("查看详情"),
+                .child(ail_core::i18n::tr("查看详情")),
         );
 
     div()
@@ -1446,8 +1446,8 @@ fn hover_card(data: &HoverData, owner: &WeakEntity<Root>) -> arc_gpui::gpui_kit:
                         .child("AILancher"),
                 ),
         )
-        .child(section("实时上传", data.uploads.clone(), true))
-        .child(section("实时下载", data.downloads.clone(), false))
+        .child(section(ail_core::i18n::tr("实时上传"), data.uploads.clone(), true))
+        .child(section(ail_core::i18n::tr("实时下载"), data.downloads.clone(), false))
         .child(footer)
         .into_any_element()
 }
@@ -1808,7 +1808,7 @@ pub fn default_card(
                         .items_center()
                         .gap(px(6.0))
                         .child(div().w(px(6.0)).h(px(6.0)).rounded_full().bg(up_col))
-                        .child(div().text_size(px(11.0)).text_color(pal.on_surface_var).child("上行")),
+                        .child(div().text_size(px(11.0)).text_color(pal.on_surface_var).child(ail_core::i18n::tr("上行"))),
                 )
                 .child(
                     div()
@@ -1832,7 +1832,7 @@ pub fn default_card(
                         .items_center()
                         .gap(px(6.0))
                         .child(div().w(px(6.0)).h(px(6.0)).rounded_full().bg(down_col))
-                        .child(div().text_size(px(11.0)).text_color(pal.on_surface_var).child("下行")),
+                        .child(div().text_size(px(11.0)).text_color(pal.on_surface_var).child(ail_core::i18n::tr("下行"))),
                 )
                 .child(
                     div()

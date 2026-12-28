@@ -527,7 +527,7 @@ impl UpdateManager {
         cancel: &AtomicBool,
     ) -> CheckOneResult {
         let Some(spec) = &def.update else {
-            return CheckOneResult::err("该服务没有 update 配置");
+            return CheckOneResult::err(crate::i18n::tr("该服务没有 update 配置"));
         };
         let mut current = self.detect_current(def);
         let mut source = None;
@@ -548,7 +548,7 @@ impl UpdateManager {
                 source = Some(format!("https://pypi.org/project/{}/", spec.package.as_deref().unwrap_or("")));
                 fetch_pypi(http, spec)
             }
-            _ => Err("未知的 update.kind".into()),
+            _ => Err(crate::i18n::tr("未知的 update.kind").into()),
         };
         match fetched {
             Ok(releases) => {
@@ -628,10 +628,10 @@ impl UpdateManager {
 
     fn do_install(&self, id: &str, tag: Option<String>, cancel: &AtomicBool) -> (bool, String) {
         let def = self.runner.def(id).or_else(|| self.inner.lock().unwrap().defs.iter().find(|d| d.id.eq_ignore_ascii_case(id)).cloned());
-        let Some(def) = def else { return (false, "未找到服务".into()) };
-        let Some(spec) = &def.update else { return (false, "该服务没有配置更新信息".into()) };
+        let Some(def) = def else { return (false, crate::i18n::tr("未找到服务").into()) };
+        let Some(spec) = &def.update else { return (false, crate::i18n::tr("该服务没有配置更新信息").into()) };
         let Some(inst_type) = spec.install_type.as_deref().filter(|s| !s.is_empty()) else {
-            return (false, "该服务只支持检查版本，没有配置自动安装方式".into());
+            return (false, crate::i18n::tr("该服务只支持检查版本，没有配置自动安装方式").into());
         };
         let st = self.get(id);
         let rel = match tag.as_deref().map(|t| t.trim()).filter(|t| !t.is_empty()) {
@@ -642,9 +642,9 @@ impl UpdateManager {
                 .cloned(),
             None => st.releases.first().cloned(),
         };
-        let Some(rel) = rel else { return (false, "没有找到可安装的版本，请先检查更新".into()) };
+        let Some(rel) = rel else { return (false, crate::i18n::tr("没有找到可安装的版本，请先检查更新").into()) };
         if !rel.installable {
-            return (false, "该版本没有可用的安装资产".into());
+            return (false, crate::i18n::tr("该版本没有可用的安装资产").into());
         }
 
         let mut settings = (self.settings_fn)();
@@ -660,7 +660,7 @@ impl UpdateManager {
         ));
         let _ = std::fs::create_dir_all(&tmp_dir);
 
-        self.set_prog(id, "prepare", 0, &format!("准备安装 {}", rel.version));
+        self.set_prog(id, "prepare", 0, &crate::tf!("准备安装 {}", rel.version));
         if spec.stop_before {
             let running = matches!(self.runner.state(id), SvcState::Running | SvcState::Starting);
             if running {
@@ -674,13 +674,13 @@ impl UpdateManager {
             "file" | "zip" | "targz" => {
                 let Some(url) = rel.asset_url.as_deref().filter(|u| !u.is_empty()) else {
                     let _ = std::fs::remove_dir_all(&tmp_dir);
-                    return (false, "该版本没有匹配的下载资产".into());
+                    return (false, crate::i18n::tr("该版本没有匹配的下载资产").into());
                 };
                 let fname = rel.asset_name.clone().filter(|s| !s.is_empty()).unwrap_or_else(|| {
                     url.split('?').next().unwrap_or(url).rsplit('/').next().unwrap_or("asset.bin").to_string()
                 });
                 let dest = tmp_dir.join(&fname);
-                self.set_prog(id, "download", 0, &format!("下载 {fname}"));
+                self.set_prog(id, "download", 0, &crate::tf!("下载 {fname}"));
                 let id_c = id.to_string();
                 let fname_c = fname.clone();
                 let r = http.download(url, &dest, 30 * 60 * 1000, cancel, &move |done, total| {
@@ -689,22 +689,22 @@ impl UpdateManager {
                 });
                 if cancel.load(Ordering::Relaxed) {
                     let _ = std::fs::remove_dir_all(&tmp_dir);
-                    return (false, "已中止安装".into());
+                    return (false, crate::i18n::tr("已中止安装").into());
                 }
                 if let Err(e) = r {
                     let _ = std::fs::remove_dir_all(&tmp_dir);
-                    return (false, format!("下载失败：{e}"));
+                    return (false, crate::tf!("下载失败：{e}"));
                 }
                 asset_path = Some(dest);
             }
             _ => {}
         }
-        self.set_prog(id, "install", -1, &format!("正在应用 {}", rel.version));
+        self.set_prog(id, "install", -1, &crate::tf!("正在应用 {}", rel.version));
         let apply_res: Result<(), String> = (|| match inst_type.to_lowercase().as_str() {
             "file" => {
                 let to = abs_path(spec.to_path.as_deref().unwrap_or(""));
                 if to.is_empty() {
-                    return Err("未配置 install.toPath".into());
+                    return Err(crate::i18n::tr("未配置 install.toPath").into());
                 }
                 if let Some(parent) = Path::new(&to).parent() {
                     let _ = std::fs::create_dir_all(parent);
@@ -714,7 +714,7 @@ impl UpdateManager {
             "zip" => {
                 let dir = abs_path(spec.to_dir.as_deref().unwrap_or(""));
                 if dir.is_empty() {
-                    return Err("未配置 install.toDir".into());
+                    return Err(crate::i18n::tr("未配置 install.toDir").into());
                 }
                 std::fs::create_dir_all(&dir).ok();
                 let archive = asset_path.as_ref().unwrap();
@@ -740,7 +740,7 @@ impl UpdateManager {
             "targz" => {
                 let dir = abs_path(spec.to_dir.as_deref().unwrap_or(""));
                 if dir.is_empty() {
-                    return Err("未配置 install.toDir".into());
+                    return Err(crate::i18n::tr("未配置 install.toDir").into());
                 }
                 std::fs::create_dir_all(&dir).ok();
                 extract_archive(asset_path.as_ref().unwrap(), Path::new(&dir), true)
@@ -748,7 +748,7 @@ impl UpdateManager {
             "command" => {
                 let exe = abs_path(spec.command_exe.as_deref().unwrap_or(""));
                 if exe.is_empty() {
-                    return Err("未配置 install.commandExe".into());
+                    return Err(crate::i18n::tr("未配置 install.commandExe").into());
                 }
                 let args: Vec<String> = spec
                     .command_args
@@ -764,11 +764,11 @@ impl UpdateManager {
                     .collect();
                 let (code, out) = run_command(&exe, &args, 1_200_000, None);
                 if code != 0 {
-                    return Err(format!("更新命令失败（退出码 {code}）：{}", tail_chars(&out, 400)));
+                    return Err(crate::tf!("更新命令失败（退出码 {code}）：{}", tail_chars(&out, 400)));
                 }
                 Ok(())
             }
-            other => Err(format!("未知的安装方式：{other}")),
+            other => Err(crate::tf!("未知的安装方式：{other}")),
         })();
 
         if let Err(e) = apply_res {
@@ -808,10 +808,10 @@ impl UpdateManager {
                 );
             }
         }
-        self.set_prog(id, "done", 100, &format!("已安装 {}", rel.version));
+        self.set_prog(id, "done", 100, &crate::tf!("已安装 {}", rel.version));
         let _ = std::fs::remove_dir_all(&tmp_dir);
         self.save_cache();
-        (true, format!("已安装 {}", rel.version))
+        (true, crate::tf!("已安装 {}", rel.version))
     }
 
     fn id_prog(&self, id: &str) -> UpdateProgress {
@@ -884,10 +884,10 @@ impl CheckOneResult {
 fn friendly_error(msg: &str) -> String {
     let lower = msg.to_lowercase();
     if (lower.contains("403") && lower.contains("rate limit")) || lower.contains("403") && lower.contains("限流") || lower.contains("429") {
-        return "GitHub API 限流（HTTP 403/429）：请稍后重试；在「设置 → 网络与启动」填写 GitHub Token 可提升到 5000 次/小时".into();
+        return crate::i18n::tr("GitHub API 限流（HTTP 403/429）：请稍后重试；在「设置 → 网络与启动」填写 GitHub Token 可提升到 5000 次/小时").into();
     }
     if lower.contains("401") {
-        return "GitHub Token 无效或已过期（401），请到设置里检查".into();
+        return crate::i18n::tr("GitHub Token 无效或已过期（401），请到设置里检查").into();
     }
     msg.chars().take(300).collect()
 }
@@ -953,8 +953,8 @@ fn fetch_github_releases(
     if !resp.ok() {
         return Err(format!("GitHub API {}: {}", resp.status, short_body(&resp.text(), 120)));
     }
-    let v: Value = serde_json::from_slice(&resp.body).map_err(|e| format!("JSON 解析失败：{e}"))?;
-    let Some(arr) = v.as_array() else { return Err("GitHub API 返回格式异常".into()) };
+    let v: Value = serde_json::from_slice(&resp.body).map_err(|e| crate::tf!("JSON 解析失败：{e}"))?;
+    let Some(arr) = v.as_array() else { return Err(crate::i18n::tr("GitHub API 返回格式异常").into()) };
     let asset_re = spec.asset_regex.as_deref().and_then(|s| regex::RegexBuilder::new(s).case_insensitive(true).build().ok());
     let mut list = Vec::new();
     for r in arr {
@@ -1015,8 +1015,8 @@ fn fetch_github_commits(http: &HttpClient, bad_token: &Mutex<String>, spec: &Upd
     if !resp.ok() {
         return Err(format!("GitHub API {}: {}", resp.status, short_body(&resp.text(), 120)));
     }
-    let v: Value = serde_json::from_slice(&resp.body).map_err(|e| format!("JSON 解析失败：{e}"))?;
-    let Some(arr) = v.as_array() else { return Err("GitHub API 返回格式异常".into()) };
+    let v: Value = serde_json::from_slice(&resp.body).map_err(|e| crate::tf!("JSON 解析失败：{e}"))?;
+    let Some(arr) = v.as_array() else { return Err(crate::i18n::tr("GitHub API 返回格式异常").into()) };
     let installable = spec.install_type.as_deref().map(|s| !s.is_empty()).unwrap_or(false);
     let mut list = Vec::new();
     for c in arr {
@@ -1045,7 +1045,7 @@ fn fetch_github_commits(http: &HttpClient, bad_token: &Mutex<String>, spec: &Upd
         }
     }
     if list.is_empty() {
-        return Err("GitHub API 返回的提交列表为空".into());
+        return Err(crate::i18n::tr("GitHub API 返回的提交列表为空").into());
     }
     Ok(list)
 }
@@ -1057,8 +1057,8 @@ fn fetch_github_tags(http: &HttpClient, bad_token: &Mutex<String>, spec: &Update
     if !resp.ok() {
         return Err(format!("GitHub API {}: {}", resp.status, short_body(&resp.text(), 120)));
     }
-    let v: Value = serde_json::from_slice(&resp.body).map_err(|e| format!("JSON 解析失败：{e}"))?;
-    let Some(arr) = v.as_array() else { return Err("GitHub API 返回格式异常".into()) };
+    let v: Value = serde_json::from_slice(&resp.body).map_err(|e| crate::tf!("JSON 解析失败：{e}"))?;
+    let Some(arr) = v.as_array() else { return Err(crate::i18n::tr("GitHub API 返回格式异常").into()) };
     let mut list = Vec::new();
     let mut seen = std::collections::HashSet::new();
     for t in arr {
@@ -1097,7 +1097,7 @@ fn fetch_pypi(http: &HttpClient, spec: &UpdateSpec) -> Result<Vec<UpdateReleaseD
     if !resp.ok() {
         return Err(format!("PyPI {}", resp.status));
     }
-    let v: Value = serde_json::from_slice(&resp.body).map_err(|e| format!("JSON 解析失败：{e}"))?;
+    let v: Value = serde_json::from_slice(&resp.body).map_err(|e| crate::tf!("JSON 解析失败：{e}"))?;
     let latest = v.get("info").and_then(|i| i.get("version")).and_then(|x| x.as_str()).unwrap_or("").to_string();
     let summary = v.get("info").and_then(|i| i.get("summary")).and_then(|x| x.as_str()).map(|s| s.to_string());
     let mut versions: Vec<String> = Vec::new();
@@ -1289,7 +1289,7 @@ fn run_command(exe: &str, args: &[String], timeout_ms: u64, _prog_cb: Option<&dy
     }
     let mut child = match cmd.spawn() {
         Ok(c) => c,
-        Err(e) => return (-1, format!("启动失败：{e}")),
+        Err(e) => return (-1, crate::tf!("启动失败：{e}")),
     };
     let mut so = child.stdout.take().map(std::io::BufReader::new);
     let mut se = child.stderr.take().map(std::io::BufReader::new);
@@ -1318,7 +1318,7 @@ fn run_command(exe: &str, args: &[String], timeout_ms: u64, _prog_cb: Option<&dy
                 if t0.elapsed().as_millis() as u64 > timeout_ms {
                     let _ = child.kill();
                     let _ = child.wait();
-                    return (-1, "命令超时".into());
+                    return (-1, crate::i18n::tr("命令超时").into());
                 }
                 std::thread::sleep(Duration::from_millis(100));
             }
@@ -1350,7 +1350,7 @@ pub fn extract_archive(archive: &Path, dest: &Path, targz: bool) -> Result<(), S
             for entry in text.lines() {
                 let e = entry.trim();
                 if e.starts_with('/') || e.starts_with('\\') || e.contains("..") || e.contains(':') {
-                    return Err(format!("压缩包含不安全路径：{e}"));
+                    return Err(crate::tf!("压缩包含不安全路径：{e}"));
                 }
             }
         }
@@ -1367,9 +1367,9 @@ pub fn extract_archive(archive: &Path, dest: &Path, targz: bool) -> Result<(), S
         use std::os::windows::process::CommandExt;
         cmd.creation_flags(CREATE_NO_WINDOW);
     }
-    let out = cmd.output().map_err(|e| format!("调用 tar.exe 失败：{e}"))?;
+    let out = cmd.output().map_err(|e| crate::tf!("调用 tar.exe 失败：{e}"))?;
     if !out.status.success() {
-        return Err(format!("解压失败：{}", String::from_utf8_lossy(&out.stderr).trim()));
+        return Err(crate::tf!("解压失败：{}", String::from_utf8_lossy(&out.stderr).trim()));
     }
     Ok(())
 }
@@ -1383,7 +1383,7 @@ fn copy_dir_contents(src: &Path, dst: &Path) -> Result<(), String> {
         if from.is_dir() {
             copy_dir_contents(&from, &to)?;
         } else {
-            std::fs::copy(&from, &to).map_err(|e| format!("写入 {} 失败：{e}", to.display()))?;
+            std::fs::copy(&from, &to).map_err(|e| crate::tf!("写入 {} 失败：{e}", to.display()))?;
         }
     }
     Ok(())
@@ -1393,15 +1393,15 @@ fn copy_dir_contents(src: &Path, dst: &Path) -> Result<(), String> {
 /// 因此先把旧文件改名为 `.bak`，替换失败时回滚旧文件，成功则保留 `.bak`。
 fn replace_file_with_backup(asset: &Path, to: &Path) -> Result<(), String> {
     if matches!(std::fs::symlink_metadata(to), Ok(m) if m.is_dir()) {
-        return Err(format!("目标路径是目录，无法作为文件替换：{}", to.display()));
+        return Err(crate::tf!("目标路径是目录，无法作为文件替换：{}", to.display()));
     }
     let bak = PathBuf::from(format!("{}.bak", to.to_string_lossy()));
     let existed = to.is_file();
     if existed {
         if bak.exists() {
-            std::fs::remove_file(&bak).map_err(|e| format!("清理旧备份失败：{e}"))?;
+            std::fs::remove_file(&bak).map_err(|e| crate::tf!("清理旧备份失败：{e}"))?;
         }
-        std::fs::rename(to, &bak).map_err(|e| format!("备份旧文件失败（可能正被占用）：{e}"))?;
+        std::fs::rename(to, &bak).map_err(|e| crate::tf!("备份旧文件失败（可能正被占用）：{e}"))?;
     }
     match std::fs::rename(asset, to) {
         Ok(()) => Ok(()),
@@ -1409,7 +1409,7 @@ fn replace_file_with_backup(asset: &Path, to: &Path) -> Result<(), String> {
             if existed {
                 let _ = std::fs::rename(&bak, to);
             }
-            Err(format!("替换文件失败：{e}"))
+            Err(crate::tf!("替换文件失败：{e}"))
         }
     }
 }
@@ -1635,21 +1635,21 @@ pub fn install_self_update(
     progress: &dyn Fn(u64, Option<u64>),
 ) -> Result<SelfUpdateInstallResult, String> {
     if !info.has_update {
-        return Err("当前已经是最新版本".into());
+        return Err(crate::i18n::tr("当前已经是最新版本").into());
     }
     let url = info
         .asset_url
         .as_deref()
         .map(str::trim)
         .filter(|u| !u.is_empty())
-        .ok_or_else(|| "该版本没有提供可下载的发布附件，请前往发布页手动下载".to_string())?;
+        .ok_or_else(|| crate::i18n::tr("该版本没有提供可下载的发布附件，请前往发布页手动下载").to_string())?;
     if !current_exe.is_file() {
-        return Err(format!("找不到当前程序文件：{}", current_exe.display()));
+        return Err(crate::tf!("找不到当前程序文件：{}", current_exe.display()));
     }
     let suffix = if url.to_ascii_lowercase().contains(".zip") { ".zip" } else if url.to_ascii_lowercase().contains(".exe") { ".exe" } else { "" };
     let tmp_root = std::env::temp_dir().join(format!("AILancher-update-{}-{}", info.latest, std::process::id()));
     let _ = std::fs::remove_dir_all(&tmp_root);
-    std::fs::create_dir_all(&tmp_root).map_err(|e| format!("创建更新缓存目录失败：{e}"))?;
+    std::fs::create_dir_all(&tmp_root).map_err(|e| crate::tf!("创建更新缓存目录失败：{e}"))?;
     let cleanup = |dir: &Path| { let _ = std::fs::remove_dir_all(dir); };
     let asset_name = info
         .asset_name
@@ -1661,12 +1661,12 @@ pub fn install_self_update(
     let cancel = AtomicBool::new(false);
     if let Err(e) = client.download(url, &dl_path, 120_000, &cancel, progress) {
         cleanup(&tmp_root);
-        return Err(format!("下载更新失败：{e}"));
+        return Err(crate::tf!("下载更新失败：{e}"));
     }
-    let meta = std::fs::metadata(&dl_path).map_err(|e| format!("读取更新包失败：{e}"))?;
+    let meta = std::fs::metadata(&dl_path).map_err(|e| crate::tf!("读取更新包失败：{e}"))?;
     if meta.len() < 16 * 1024 {
         cleanup(&tmp_root);
-        return Err("下载的更新包异常（文件过小）".into());
+        return Err(crate::i18n::tr("下载的更新包异常（文件过小）").into());
     }
     let (new_exe, pkg_root, extracted) = if suffix == ".exe" {
         (dl_path.clone(), None, false)
@@ -1674,30 +1674,30 @@ pub fn install_self_update(
         let extract_dir = tmp_root.join("extract");
         if let Err(e) = extract_archive(&dl_path, &extract_dir, false) {
             cleanup(&tmp_root);
-            return Err(format!("解压更新包失败：{e}"));
+            return Err(crate::tf!("解压更新包失败：{e}"));
         }
         let root = find_extracted_root(&extract_dir);
         let Some(exe) = find_named_file(&root, "ailauncher.exe", 0) else {
             cleanup(&tmp_root);
-            return Err("更新包中未找到 ailauncher.exe".into());
+            return Err(crate::i18n::tr("更新包中未找到 ailauncher.exe").into());
         };
         (exe, Some(root), true)
     };
     if std::fs::metadata(&new_exe).map(|m| m.len()).unwrap_or(0) < 128 * 1024 {
         cleanup(&tmp_root);
-        return Err("更新包中的 ailauncher.exe 异常（文件过小）".into());
+        return Err(crate::i18n::tr("更新包中的 ailauncher.exe 异常（文件过小）").into());
     }
 
     // 替换当前正在运行的 exe：Windows 允许把正在运行的 exe 改名，再把新文件写到原路径。
     let backup = update_backup_path(current_exe, &info.current);
     if let Err(e) = std::fs::rename(current_exe, &backup) {
         cleanup(&tmp_root);
-        return Err(format!("备份当前程序失败（可能被其他进程占用）：{e}"));
+        return Err(crate::tf!("备份当前程序失败（可能被其他进程占用）：{e}"));
     }
     if let Err(e) = std::fs::copy(&new_exe, current_exe) {
         let _ = std::fs::rename(&backup, current_exe);
         cleanup(&tmp_root);
-        return Err(format!("写入新版本程序失败：{e}"));
+        return Err(crate::tf!("写入新版本程序失败：{e}"));
     }
 
     let mut copied_files = Vec::new();
@@ -1709,12 +1709,12 @@ pub fn install_self_update(
         if schema_src.is_dir() {
             let schema_dst = install_dir.join("config").join("schemas");
             if let Err(e) = copy_dir_contents(&schema_src, &schema_dst) {
-                warnings.push(format!("同步内置模板失败：{e}"));
+                warnings.push(crate::tf!("同步内置模板失败：{e}"));
             } else {
                 copied_files.push("config/schemas".into());
             }
         }
-        for rel in ["config/release-notes.json", "config/hardware-db.json", "README.md"] {
+        for rel in ["config/release-notes.json", "config/hardware-db.json", "README.md", "README.zh-CN.md"] {
             let src = root.join(rel);
             if src.is_file() {
                 let dst = install_dir.join(rel);
@@ -1723,7 +1723,7 @@ pub fn install_self_update(
                 }
                 match std::fs::copy(&src, &dst) {
                     Ok(_) => copied_files.push(rel.to_string()),
-                    Err(e) => warnings.push(format!("同步 {rel} 失败：{e}")),
+                    Err(e) => warnings.push(crate::tf!("同步 {rel} 失败：{e}")),
                 }
             }
         }
@@ -1745,28 +1745,28 @@ pub fn check_self_update(settings: &AppSettings, current: &str) -> Result<SelfUp
     let url = format!("https://api.github.com/repos/{SELF_REPO}/releases/latest");
     let resp = client.github(&url, "application/vnd.github+json", 15_000)?;
     if resp.status == 404 {
-        return Err(format!("GitHub 仓库 {SELF_REPO} 还没有发布 Release"));
+        return Err(crate::tf!("GitHub 仓库 {SELF_REPO} 还没有发布 Release"));
     }
     if resp.status == 403 || resp.status == 429 {
         let has_token = settings.github_token.as_deref().map(|t| !t.trim().is_empty()).unwrap_or(false);
         return Err(if has_token {
-            format!("GitHub API 限流或 Token 权限不足（HTTP {}），请稍后重试或检查 GitHub Token", resp.status)
+            crate::tf!("GitHub API 限流或 Token 权限不足（HTTP {}），请稍后重试或检查 GitHub Token", resp.status)
         } else {
-            format!("GitHub API 限流（HTTP {}）：未配置 GitHub Token，匿名访问每小时仅 60 次。请前往「设置 → 网络与启动」填写 Token 后重试", resp.status)
+            crate::tf!("GitHub API 限流（HTTP {}）：未配置 GitHub Token，匿名访问每小时仅 60 次。请前往「设置 → 网络与启动」填写 Token 后重试", resp.status)
         });
     }
     if !resp.ok() {
-        return Err(format!("GitHub API 返回 HTTP {}", resp.status));
+        return Err(crate::tf!("GitHub API 返回 HTTP {}", resp.status));
     }
     parse_self_update_json(&resp.text(), current)
 }
 
 /// 解析 GitHub `/releases/latest` 响应；独立成纯函数方便离线测试。
 pub fn parse_self_update_json(raw: &str, current: &str) -> Result<SelfUpdateInfo, String> {
-    let v: Value = serde_json::from_str(raw).map_err(|e| format!("解析 GitHub 响应失败：{e}"))?;
+    let v: Value = serde_json::from_str(raw).map_err(|e| crate::tf!("解析 GitHub 响应失败：{e}"))?;
     let tag = v.get("tag_name").and_then(|x| x.as_str()).unwrap_or("").trim().to_string();
     if tag.is_empty() {
-        return Err("GitHub Release 缺少版本号".into());
+        return Err(crate::i18n::tr("GitHub Release 缺少版本号").into());
     }
     let latest = tag.trim_start_matches(['v', 'V']).to_string();
     let cur = current.trim().trim_start_matches(['v', 'V']).to_string();

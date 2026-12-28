@@ -104,10 +104,10 @@ pub fn proc_menu(pal: &Palette, menu: &ProcMenu, entity: &WeakEntity<Root>) -> i
                 .truncate()
                 .child(format!("{} · PID {}", menu.name, menu.pid)),
         )
-        .child(item("folder", "定位到可执行文件".into(), ProcAction::Locate, false))
-        .child(item("copy", "复制 PID".into(), ProcAction::CopyPid, false))
+        .child(item("folder", ail_core::i18n::tr("定位到可执行文件").into(), ProcAction::Locate, false))
+        .child(item("copy", ail_core::i18n::tr("复制 PID").into(), ProcAction::CopyPid, false))
         .child(div().h(px(1.0)).bg(pal.outline_var).mx(px(6.0)).my(px(4.0)))
-        .child(item("stop", "结束进程".into(), ProcAction::Kill, true))
+        .child(item("stop", ail_core::i18n::tr("结束进程").into(), ProcAction::Kill, true))
 }
 
 /// `.toasts`：窗口底部居中的一列。
@@ -228,7 +228,7 @@ pub fn ctx_menu(pal: &Palette, menu: &CtxMenu, entity: &WeakEntity<Root>) -> imp
         .child(ctx_item(
             pal,
             "tune",
-            "编辑服务模板（Schema）",
+            ail_core::i18n::tr("编辑服务模板（Schema）"),
             CtxAction::Edit,
             false,
             entity,
@@ -236,7 +236,7 @@ pub fn ctx_menu(pal: &Palette, menu: &CtxMenu, entity: &WeakEntity<Root>) -> imp
         .child(ctx_item(
             pal,
             "code",
-            "编辑参数（用户配置）",
+            ail_core::i18n::tr("编辑参数（用户配置）"),
             CtxAction::Params,
             false,
             entity,
@@ -244,7 +244,7 @@ pub fn ctx_menu(pal: &Palette, menu: &CtxMenu, entity: &WeakEntity<Root>) -> imp
         .child(ctx_item(
             pal,
             "folder",
-            "打开程序目录",
+            ail_core::i18n::tr("打开程序目录"),
             CtxAction::Folder,
             false,
             entity,
@@ -253,7 +253,7 @@ pub fn ctx_menu(pal: &Palette, menu: &CtxMenu, entity: &WeakEntity<Root>) -> imp
         .child(ctx_item(
             pal,
             "trash",
-            "删除服务…",
+            ail_core::i18n::tr("删除服务…"),
             CtxAction::Delete,
             true,
             entity,

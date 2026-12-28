@@ -157,9 +157,9 @@ pub fn apply_config(def: &ServiceDef, ov: Option<&ServiceOverride>) -> Result<()
     if !path.is_file() {
         return Ok(());
     }
-    let text = fs::read_to_string(&path).map_err(|e| format!("读取配置失败：{e}"))?;
+    let text = fs::read_to_string(&path).map_err(|e| crate::tf!("读取配置失败：{e}"))?;
     let cleaned = crate::config::sanitize_json(&text);
-    let mut v: Value = serde_json::from_str(&cleaned).map_err(|e| format!("配置不是合法 JSON：{e}"))?;
+    let mut v: Value = serde_json::from_str(&cleaned).map_err(|e| crate::tf!("配置不是合法 JSON：{e}"))?;
     let host = host_value(def, ov);
     let port = port_value(def, ov);
     let port_num: u16 = port
@@ -167,16 +167,16 @@ pub fn apply_config(def: &ServiceDef, ov: Option<&ServiceOverride>) -> Result<()
         .parse::<u16>()
         .ok()
         .filter(|p| *p >= 1)
-        .ok_or_else(|| format!("Web 端口必须是 1–65535 的数字（当前为「{port}」）"))?;
+        .ok_or_else(|| crate::tf!("Web 端口必须是 1–65535 的数字（当前为「{port}」）"))?;
     set_json_path(&mut v, host_path, Value::String(host));
     set_json_path(&mut v, port_path, Value::Number(port_num.into()));
     let pretty = serde_json::to_string_pretty(&v).map_err(|e| e.to_string())?;
     let tmp = path.with_extension("json.tmp");
-    fs::write(&tmp, pretty.as_bytes()).map_err(|e| format!("写入配置临时文件失败：{e}"))?;
+    fs::write(&tmp, pretty.as_bytes()).map_err(|e| crate::tf!("写入配置临时文件失败：{e}"))?;
     if fs::rename(&tmp, &path).is_err() {
         let res = fs::write(&path, pretty.as_bytes());
         let _ = fs::remove_file(&tmp);
-        res.map_err(|e| format!("写入配置失败：{e}"))?;
+        res.map_err(|e| crate::tf!("写入配置失败：{e}"))?;
     }
     Ok(())
 }

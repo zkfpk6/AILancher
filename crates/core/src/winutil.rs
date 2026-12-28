@@ -393,7 +393,7 @@ pub fn hkcu_write_string(subkey: &str, name: &str, value: &str) -> Result<(), St
         )
     };
     if err.0 != 0 {
-        return Err(format!("RegCreateKeyExW 失败：0x{:08X}", err.0));
+        return Err(crate::tf!("RegCreateKeyExW 失败：0x{:08X}", err.0));
     }
     let wval = wide_null(value);
     let bytes: &[u8] = unsafe {
@@ -402,7 +402,7 @@ pub fn hkcu_write_string(subkey: &str, name: &str, value: &str) -> Result<(), St
     let err = unsafe { RegSetValueExW(key, PCWSTR(val.as_ptr()), None, REG_SZ, Some(bytes)) };
     unsafe { RegCloseKey(key) };
     if err.0 != 0 {
-        Err(format!("RegSetValueExW 失败：0x{:08X}", err.0))
+        Err(crate::tf!("RegSetValueExW 失败：0x{:08X}", err.0))
     } else {
         Ok(())
     }
@@ -428,7 +428,7 @@ pub fn hkcu_delete_value(subkey: &str, name: &str) -> Result<(), String> {
         if del.0 == 0 || del.0 == 2 {
             Ok(())
         } else {
-            Err(format!("RegDeleteValueW 失败：0x{:08X}", del.0))
+            Err(crate::tf!("RegDeleteValueW 失败：0x{:08X}", del.0))
         }
     }
 }

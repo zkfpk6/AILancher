@@ -150,7 +150,7 @@ fn parse_url(url: &str) -> Result<(bool, String, u16, String), String> {
     } else if let Some(r) = url.strip_prefix("http://") {
         (false, r)
     } else {
-        return Err(format!("只支持 http/https 链接：{url}"));
+        return Err(crate::tf!("只支持 http/https 链接：{url}"));
     };
     let (hostport, path) = match rest.1.find('/') {
         Some(i) => (&rest.1[..i], &rest.1[i..]),
@@ -158,7 +158,7 @@ fn parse_url(url: &str) -> Result<(bool, String, u16, String), String> {
     };
     let hostport = hostport.rsplit('@').next().unwrap_or(hostport);
     if hostport.is_empty() {
-        return Err(format!("链接缺少主机名：{url}"));
+        return Err(crate::tf!("链接缺少主机名：{url}"));
     }
     let secure = rest.0;
     let default_port = if secure { 443 } else { 80 };
@@ -172,11 +172,11 @@ fn parse_url(url: &str) -> Result<(bool, String, u16, String), String> {
                     .unwrap_or(default_port);
                 (h, p)
             }
-            None => return Err(format!("IPv6 地址格式错误：{hostport}")),
+            None => return Err(crate::tf!("IPv6 地址格式错误：{hostport}")),
         }
     } else if let Some((h, p)) = hostport.rsplit_once(':') {
         if p.chars().all(|c| c.is_ascii_digit()) && !p.is_empty() {
-            (h.to_string(), p.parse::<u16>().map_err(|_| "端口无效".to_string())?)
+            (h.to_string(), p.parse::<u16>().map_err(|_| crate::i18n::tr("端口无效").to_string())?)
         } else {
             (hostport.to_string(), default_port)
         }
@@ -258,7 +258,7 @@ impl HttpClient {
                 0,
             );
             if hsession.is_null() {
-                return Err(format!("WinHttpOpen 失败：{}", std::io::Error::last_os_error()));
+                return Err(crate::tf!("WinHttpOpen 失败：{}", std::io::Error::last_os_error()));
             }
             let session = WinHandle(hsession);
             let t = timeout_ms.min(i32::MAX as u32) as i32;
@@ -266,7 +266,7 @@ impl HttpClient {
             let whost = wide_null(&host);
             let hconnect = WinHttpConnect(hsession, PCWSTR(whost.as_ptr()), port, 0);
             if hconnect.is_null() {
-                return Err(format!("WinHttpConnect({host}) 失败：{}", std::io::Error::last_os_error()));
+                return Err(crate::tf!("WinHttpConnect({host}) 失败：{}", std::io::Error::last_os_error()));
             }
             let conn = WinHandle(hconnect);
             let verb = wide_null(method);
@@ -282,7 +282,7 @@ impl HttpClient {
                 flags,
             );
             if hreq.is_null() {
-                return Err(format!("WinHttpOpenRequest 失败：{}", std::io::Error::last_os_error()));
+                return Err(crate::tf!("WinHttpOpenRequest 失败：{}", std::io::Error::last_os_error()));
             }
             let req = WinHandle(hreq);
             for (k, v) in headers {
@@ -297,10 +297,10 @@ impl HttpClient {
             let body_len = body.map(|b| b.len()).unwrap_or(0);
             let body_ptr = body.map(|b| b.as_ptr() as *const std::ffi::c_void);
             if WinHttpSendRequest(hreq, None, body_ptr, body_len as u32, body_len as u32, 0).is_err() {
-                return Err(format!("网络请求发送失败（{host}）：{}", std::io::Error::last_os_error()));
+                return Err(crate::tf!("网络请求发送失败（{host}）：{}", std::io::Error::last_os_error()));
             }
             if let Err(e) = WinHttpReceiveResponse(hreq, std::ptr::null_mut()) {
-                return Err(format!("等待响应失败：{e}"));
+                return Err(crate::tf!("等待响应失败：{e}"));
             }
             let mut status = 0u32;
             let mut status_len = 4u32;
@@ -319,7 +319,7 @@ impl HttpClient {
             loop {
                 let mut avail = 0u32;
                 WinHttpQueryDataAvailable(hreq, &mut avail)
-                    .map_err(|e| format!("读取响应长度失败：{e}"))?;
+                    .map_err(|e| crate::tf!("读取响应长度失败：{e}"))?;
                 if avail == 0 {
                     break;
                 }
@@ -328,13 +328,13 @@ impl HttpClient {
                 out.resize(old_len + want, 0);
                 let mut read_n = 0u32;
                 WinHttpReadData(hreq, out.as_mut_ptr().add(old_len) as *mut _, want as u32, &mut read_n)
-                    .map_err(|e| format!("读取响应失败：{e}"))?;
+                    .map_err(|e| crate::tf!("读取响应失败：{e}"))?;
                 out.truncate(old_len + read_n as usize);
                 if read_n == 0 {
                     break;
                 }
                 if out.len() > 64 * 1024 * 1024 {
-                    return Err("响应过大（>64MB），已中断".into());
+                    return Err(crate::i18n::tr("响应过大（>64MB），已中断").into());
                 }
             }
             drop(session);
@@ -366,7 +366,7 @@ impl HttpClient {
                 0,
             );
             if hsession.is_null() {
-                return Err(format!("WinHttpOpen 失败：{}", std::io::Error::last_os_error()));
+                return Err(crate::tf!("WinHttpOpen 失败：{}", std::io::Error::last_os_error()));
             }
             let session = WinHandle(hsession);
             let t = timeout_ms.min(i32::MAX as u32) as i32;
@@ -374,7 +374,7 @@ impl HttpClient {
             let whost = wide_null(&host);
             let hconnect = WinHttpConnect(hsession, PCWSTR(whost.as_ptr()), port, 0);
             if hconnect.is_null() {
-                return Err(format!("WinHttpConnect({host}) 失败：{}", std::io::Error::last_os_error()));
+                return Err(crate::tf!("WinHttpConnect({host}) 失败：{}", std::io::Error::last_os_error()));
             }
             let conn = WinHandle(hconnect);
             let verb = wide_null("GET");
@@ -390,16 +390,16 @@ impl HttpClient {
                 flags,
             );
             if hreq.is_null() {
-                return Err(format!("WinHttpOpenRequest 失败：{}", std::io::Error::last_os_error()));
+                return Err(crate::tf!("WinHttpOpenRequest 失败：{}", std::io::Error::last_os_error()));
             }
             let req = WinHandle(hreq);
             let ua = wide_null("User-Agent: AILancher-Rust\r\nAccept: */*\r\n");
             let _ = WinHttpAddRequestHeaders(hreq, &ua, WINHTTP_ADDREQ_FLAG_ADD);
             if WinHttpSendRequest(hreq, None, None, 0, 0, 0).is_err() {
-                return Err(format!("下载请求发送失败：{}", std::io::Error::last_os_error()));
+                return Err(crate::tf!("下载请求发送失败：{}", std::io::Error::last_os_error()));
             }
             WinHttpReceiveResponse(hreq, std::ptr::null_mut())
-                .map_err(|e| format!("下载响应失败：{e}"))?;
+                .map_err(|e| crate::tf!("下载响应失败：{e}"))?;
             let mut status = 0u32;
             let mut status_len = 4u32;
             WinHttpQueryHeaders(
@@ -412,7 +412,7 @@ impl HttpClient {
             )
             .ok();
             if !(200..300).contains(&status) {
-                return Err(format!("下载返回 HTTP {status}"));
+                return Err(crate::tf!("下载返回 HTTP {status}"));
             }
             // Content-Length（可选）
             let clen_str = query_string_header(hreq, WINHTTP_QUERY_CONTENT_LENGTH);
@@ -422,30 +422,30 @@ impl HttpClient {
                 let _ = std::fs::create_dir_all(parent);
             }
             let tmp = dest.with_extension("part");
-            let mut file = File::create(&tmp).map_err(|e| format!("创建临时文件失败：{e}"))?;
+            let mut file = File::create(&tmp).map_err(|e| crate::tf!("创建临时文件失败：{e}"))?;
             let mut buf = vec![0u8; 64 * 1024];
             let mut received = 0u64;
             loop {
                 if cancel.load(Ordering::Relaxed) {
                     drop(file);
                     let _ = std::fs::remove_file(&tmp);
-                    return Err("已取消下载".into());
+                    return Err(crate::i18n::tr("已取消下载").into());
                 }
                 let mut avail = 0u32;
                 WinHttpQueryDataAvailable(hreq, &mut avail)
-                    .map_err(|e| format!("查询下载数据失败：{e}"))?;
+                    .map_err(|e| crate::tf!("查询下载数据失败：{e}"))?;
                 if avail == 0 {
                     break;
                 }
                 let want = (avail as usize).min(buf.len());
                 let mut read_n = 0u32;
                 WinHttpReadData(hreq, buf.as_mut_ptr() as *mut _, want as u32, &mut read_n)
-                    .map_err(|e| format!("读取下载数据失败：{e}"))?;
+                    .map_err(|e| crate::tf!("读取下载数据失败：{e}"))?;
                 if read_n == 0 {
                     break;
                 }
                 file.write_all(&buf[..read_n as usize])
-                    .map_err(|e| format!("写入文件失败：{e}"))?;
+                    .map_err(|e| crate::tf!("写入文件失败：{e}"))?;
                 received += read_n as u64;
                 progress(received, total);
             }
@@ -455,7 +455,7 @@ impl HttpClient {
             std::fs::rename(&tmp, dest).or_else(|_| {
                 let _ = std::fs::remove_file(dest);
                 std::fs::rename(&tmp, dest)
-            }).map_err(|e| format!("替换目标文件失败：{e}"))?;
+            }).map_err(|e| crate::tf!("替换目标文件失败：{e}"))?;
             Ok(())
         }
     }

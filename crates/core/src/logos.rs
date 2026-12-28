@@ -190,7 +190,7 @@ impl LogoService {
                     .and_then(|r| if r.ok() { Ok(r.body) } else { Err(format!("HTTP {}", r.status)) })
             } else {
                 let p = expand_env(u);
-                fs::read(abs_path(&p)).map_err(|e| format!("读取本地图标失败：{e}"))
+                fs::read(abs_path(&p)).map_err(|e| crate::tf!("读取本地图标失败：{e}"))
             }
         } else {
             let exe = def
@@ -227,7 +227,7 @@ impl LogoService {
                     }
                 };
                 if img.width() == 0 {
-                    return self.fail(&def.id, url, "图标解码失败");
+                    return self.fail(&def.id, url, crate::i18n::tr("图标解码失败"));
                 }
                 let max = 128u32;
                 let w = img.width();
@@ -238,7 +238,7 @@ impl LogoService {
                 let small: RgbaImage = image::imageops::resize(&img, nw, nh, FilterType::Lanczos3);
                 let mut out_buf = std::io::Cursor::new(Vec::new());
                 if small.write_to(&mut out_buf, ImageFormat::Png).is_err() {
-                    return self.fail(&def.id, url, "PNG 编码失败");
+                    return self.fail(&def.id, url, crate::i18n::tr("PNG 编码失败"));
                 }
                 let out_bytes = out_buf.into_inner();
                 let _ = fs::create_dir_all(&self.dir);
@@ -266,7 +266,7 @@ impl LogoService {
                 self.infos.lock().unwrap().insert(def.id.to_lowercase(), info.clone());
                 info
             }
-            Ok(_) => self.fail(&def.id, url, "图标文件为空"),
+            Ok(_) => self.fail(&def.id, url, crate::i18n::tr("图标文件为空")),
             Err(e) => self.fail(&def.id, url, &e),
         }
     }
@@ -346,7 +346,7 @@ pub fn base64_decode(s: &str) -> Result<Vec<u8>, String> {
             b'0'..=b'9' => c - b'0' + 52,
             b'+' | b'-' => 62,
             b'/' | b'_' => 63,
-            _ => return Err("base64 含非法字符".into()),
+            _ => return Err(crate::i18n::tr("base64 含非法字符").into()),
         } as u32;
         val = (val << 6) | v;
         bits += 6;
@@ -359,7 +359,7 @@ pub fn base64_decode(s: &str) -> Result<Vec<u8>, String> {
 }
 
 fn decode_data_url(u: &str) -> Result<Vec<u8>, String> {
-    let comma = u.find(',').ok_or_else(|| "data: 链接格式错误".to_string())?;
+    let comma = u.find(',').ok_or_else(|| crate::i18n::tr("data: 链接格式错误").to_string())?;
     base64_decode(&u[comma + 1..])
 }
 

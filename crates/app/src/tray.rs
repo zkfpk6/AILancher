@@ -402,9 +402,9 @@ unsafe extern "system" fn tray_proc(h: *mut c_void, msg: u32, w: usize, l: isize
                     return 0;
                 } else if code == WM_RBUTTONUP || code == WM_CONTEXTMENU {
                     let menu = CreatePopupMenu();
-                    let label_show = "显示 AILancher 主窗口";
-                    let label_float = if FLOAT_ON.load(Ordering::SeqCst) { "关闭流量悬浮窗" } else { "开启流量悬浮窗" };
-                    let label_quit = "退出 AILancher（停止托管服务）";
+                    let label_show = ail_core::i18n::tr("显示 AILancher 主窗口");
+                    let label_float = if FLOAT_ON.load(Ordering::SeqCst) { ail_core::i18n::tr("关闭流量悬浮窗") } else { ail_core::i18n::tr("开启流量悬浮窗") };
+                    let label_quit = ail_core::i18n::tr("退出 AILancher（停止托管服务）");
                     let ws = to_wide(label_show);
                     AppendMenuW(menu, MF_STRING, ID_SHOW, ws.as_ptr());
                     let wf = to_wide(label_float);

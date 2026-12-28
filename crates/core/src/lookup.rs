@@ -307,14 +307,14 @@ pub fn lookup(settings: &crate::models::AppSettings, probe: &mut ServiceProbeRes
     let mut res = OnlineLookupResult { releases_page_url: None, ..Default::default() };
     let client = HttpClient::new(settings);
     let mut explicit = normalize_repo(repo_raw);
-    let mut source = if explicit.is_some() { "用户输入" } else { "本地元数据" }.to_string();
+    let mut source = if explicit.is_some() { crate::i18n::tr("用户输入") } else { crate::i18n::tr("本地元数据") }.to_string();
 
     if explicit.is_none() {
         // 从 probe 的仓库线索（repoUrl 与文档摘录里的 GitHub 链接）里找
         if let Some(u) = probe.repo_url.as_deref() {
             explicit = normalize_repo(u);
             if explicit.is_some() {
-                source = "本地线索".into();
+                source = crate::i18n::tr("本地线索").into();
             }
         }
         if explicit.is_none() {
@@ -323,7 +323,7 @@ pub fn lookup(settings: &crate::models::AppSettings, probe: &mut ServiceProbeRes
                     let cand = format!("{}/{}", c.get(1).unwrap().as_str(), c.get(2).unwrap().as_str());
                     if let Some(r) = normalize_repo(&cand) {
                         explicit = Some(r);
-                        source = "本地文档线索".into();
+                        source = crate::i18n::tr("本地文档线索").into();
                         break 'outer;
                     }
                 }
@@ -335,11 +335,11 @@ pub fn lookup(settings: &crate::models::AppSettings, probe: &mut ServiceProbeRes
         Some(r) => r,
         None => match search_repo(&client, probe, &mut res) {
             Some(r) => {
-                source = "GitHub 搜索".into();
+                source = crate::i18n::tr("GitHub 搜索").into();
                 r
             }
             None => {
-                res.error = Some("未找到对应的 GitHub 仓库，请填写 owner/repo 或完整 GitHub 地址".into());
+                res.error = Some(crate::i18n::tr("未找到对应的 GitHub 仓库，请填写 owner/repo 或完整 GitHub 地址").into());
                 return res;
             }
         },
@@ -352,7 +352,7 @@ pub fn lookup(settings: &crate::models::AppSettings, probe: &mut ServiceProbeRes
 
     let info_url = format!("https://api.github.com/repos/{repo}");
     let Some(info) = gh_get(&client, &info_url, "application/vnd.github+json", true) else {
-        res.error = Some(format!("无法读取 GitHub 仓库 {repo}（仓库不存在、访问受限或网络超时）"));
+        res.error = Some(crate::tf!("无法读取 GitHub 仓库 {repo}（仓库不存在、访问受限或网络超时）"));
         return res;
     };
 

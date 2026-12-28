@@ -104,7 +104,7 @@ pub fn normalize_repo_input(raw: &str) -> Option<String> {
 }
 
 fn repo_error_msg() -> &'static str {
-    "Git 仓库地址格式不对：请填 owner/repo（如 cloudflare/cloudflared）或 https://github.com/owner/repo"
+    ail_core::i18n::tr("Git 仓库地址格式不对：请填 owner/repo（如 cloudflare/cloudflared）或 https://github.com/owner/repo")
 }
 
 fn put_input(root: &mut Root, key: &str, val: &str, window: &mut Window, cx: &mut Context<Root>) {
@@ -367,14 +367,14 @@ impl Root {
 
     pub fn open_edit_service_modal(&mut self, id: &str, cx: &mut Context<Root>) {
         let Some(def) = self.defs.iter().find(|d| d.id == id).cloned() else {
-            self.toast("找不到该服务的定义", ToastLevel::Error, cx);
+            self.toast(ail_core::i18n::tr("找不到该服务的定义"), ToastLevel::Error, cx);
             return;
         };
         let st = if let Some(sid) = def.schema.clone() {
             match schemas::load_schema(&self.paths, &sid) {
                 Some(schema) => SvcModalState::for_edit_schema(&schema),
                 None => {
-                    self.toast(format!("找不到服务引用的模板：{sid}"), ToastLevel::Error, cx);
+                    self.toast(ail_core::tf!("找不到服务引用的模板：{sid}"), ToastLevel::Error, cx);
                     return;
                 }
             }
@@ -393,7 +393,7 @@ impl Root {
     pub fn instantiate_schema(&mut self, schema_id: &str, cx: &mut Context<Root>) {
         let schemas_list = schemas::load_schemas(&self.paths);
         let Some(schema) = schemas_list.iter().find(|s| s.id.eq_ignore_ascii_case(schema_id)).cloned() else {
-            self.toast("找不到这个服务模板", ToastLevel::Error, cx);
+            self.toast(ail_core::i18n::tr("找不到这个服务模板"), ToastLevel::Error, cx);
             return;
         };
         let existing = self.defs.clone();
@@ -404,10 +404,10 @@ impl Root {
                 self.reload_services(cx);
                 self.selected = Some(id.clone());
                 self.open_drawer(&id, cx);
-                self.toast(format!("已从「{}」模板创建服务，请在右侧配置本机路径和参数", schema.name), ToastLevel::Ok, cx);
+                self.toast(ail_core::tf!("已从「{}」模板创建服务，请在右侧配置本机路径和参数", schema.name), ToastLevel::Ok, cx);
             }
             Err(e) => {
-                self.toast(format!("创建服务失败：{e}"), ToastLevel::Error, cx);
+                self.toast(ail_core::tf!("创建服务失败：{e}"), ToastLevel::Error, cx);
             }
         }
         cx.notify();
@@ -416,7 +416,7 @@ impl Root {
     pub fn start_ns_probe(&mut self, path: &str, window: &mut Window, cx: &mut Context<Root>) {
         let path = path.trim().to_string();
         if path.is_empty() {
-            self.toast("请先填写或选择一个本地程序 / 目录路径", ToastLevel::Info, cx);
+            self.toast(ail_core::i18n::tr("请先填写或选择一个本地程序 / 目录路径"), ToastLevel::Info, cx);
             return;
         }
         self.ns_seq += 1;
@@ -425,7 +425,7 @@ impl Root {
         if let Some(Modal::Svc(st)) = self.modal.as_mut() {
             st.probe_busy = true;
             st.form_error = None;
-            st.probe_hint = "正在解析本地文件、包信息、启动参数与 README 线索…".into();
+            st.probe_hint = ail_core::i18n::tr("正在解析本地文件、包信息、启动参数与 README 线索…").into();
         }
         let existing = self.defs.clone();
         let paths = self.paths.clone();
@@ -468,7 +468,7 @@ impl Root {
         let pth = if !path.is_empty() { path } else if !fallback_exe.is_empty() { fallback_exe } else { cwd_v };
         if pth.is_empty() {
             if let Some(Modal::Svc(s)) = self.modal.as_mut() {
-                s.form_error = Some("请先填写本地路径或可执行文件，再让 AI 分析生成配置。".into());
+                s.form_error = Some(ail_core::i18n::tr("请先填写本地路径或可执行文件，再让 AI 分析生成配置。").into());
             }
             cx.notify();
             return;
@@ -515,7 +515,7 @@ impl Root {
             let raw = uf::area_val(self, cx, &ik("raw"));
             match serde_json::from_str::<ServiceDef>(&raw) {
                 Ok(d) => Ok(d),
-                Err(e) => Err(format!("JSON 格式错误：{e}")),
+                Err(e) => Err(ail_core::tf!("JSON 格式错误：{e}")),
             }
         } else {
             let d = build_def(&st, &|k| uf::val_of(self, cx, k), &|k| uf::area_val(self, cx, k));
@@ -523,13 +523,13 @@ impl Root {
             if !repo_raw.is_empty() && normalize_repo_input(&repo_raw).is_none() {
                 Err(repo_error_msg().to_string())
             } else if st.update_kind == "pypi" && uf::val_of(self, cx, &ik("pypiPackage")).trim().is_empty() {
-                Err("更新方式选了 PyPI 时，请填写包名（如 open-webui）".to_string())
+                Err(ail_core::i18n::tr("更新方式选了 PyPI 时，请填写包名（如 open-webui）").to_string())
             } else if st.update_kind != "none" && st.update_kind != "pypi" && normalize_repo_input(&repo_raw).is_none() {
-                Err("更新方式选了 GitHub 时，请填写有效的 Git 仓库地址（owner/repo 或完整 GitHub 链接）".to_string())
+                Err(ail_core::i18n::tr("更新方式选了 GitHub 时，请填写有效的 Git 仓库地址（owner/repo 或完整 GitHub 链接）").to_string())
             } else {
                 let lu = uf::val_of(self, cx, &ik("logoUrl")).trim().to_string();
                 if !lu.is_empty() && !(lu.starts_with("http://") || lu.starts_with("https://")) {
-                    Err("图标地址 logoUrl 应为 http(s) 链接，留空则自动从仓库获取".to_string())
+                    Err(ail_core::i18n::tr("图标地址 logoUrl 应为 http(s) 链接，留空则自动从仓库获取").to_string())
                 } else {
                     Ok(d)
                 }
@@ -578,7 +578,7 @@ impl Root {
                 let id_save = def.id.clone();
                 return match schemas::save_schema_definition(&def, &paths) {
                     Ok(()) => {
-                        let verb = if is_new { "已新增模板" } else { "已保存模板修改" };
+                        let verb = if is_new { ail_core::i18n::tr("已新增模板") } else { ail_core::i18n::tr("已保存模板修改") };
                         jobs::BgMsg::SvcSaved { ok: true, id: Some(id_save), message: format!("{verb}：{}", def.name), warnings }
                     }
                     Err(e) => jobs::BgMsg::SvcSaved { ok: false, id: None, message: e, warnings },
@@ -592,7 +592,7 @@ impl Root {
                 let warnings = svcgen::normalize_for_save(&mut def, last_probe.as_ref(), &existing);
                 let id_save = def.id.clone();
                 return match schemas::save_new_custom_service(&def, &paths) {
-                    Ok(()) => jobs::BgMsg::SvcSaved { ok: true, id: Some(id_save), message: format!("已新增服务：{}", def.name), warnings },
+                    Ok(()) => jobs::BgMsg::SvcSaved { ok: true, id: Some(id_save), message: ail_core::tf!("已新增服务：{}", def.name), warnings },
                     Err(e) => jobs::BgMsg::SvcSaved { ok: false, id: None, message: e, warnings },
                 };
             }
@@ -603,7 +603,7 @@ impl Root {
             let warnings = svcgen::normalize_for_save(&mut def, last_probe.as_ref(), &existing);
             let id_save = def.id.clone();
             match svcgen::save_service_definition(&id_save, &def, &paths) {
-                Ok(()) => jobs::BgMsg::SvcSaved { ok: true, id: Some(id_save), message: format!("已保存服务修改：{}", def.name), warnings },
+                Ok(()) => jobs::BgMsg::SvcSaved { ok: true, id: Some(id_save), message: ail_core::tf!("已保存服务修改：{}", def.name), warnings },
                 Err(e) => jobs::BgMsg::SvcSaved { ok: false, id: None, message: e, warnings },
             }
         });
@@ -623,7 +623,7 @@ pub fn on_probe_done(root: &mut Root, seq: u64, _path: &str, res: Result<svcgen:
         Err(e) => {
             if let Some(Modal::Svc(st)) = root.modal.as_mut() {
                 st.probe_hint.clear();
-                st.form_error = Some(format!("路径解析失败：{e}"));
+                st.form_error = Some(ail_core::tf!("路径解析失败：{e}"));
             }
             cx.notify();
         }
@@ -669,10 +669,10 @@ pub fn on_probe_done(root: &mut Root, seq: u64, _path: &str, res: Result<svcgen:
 }
 
 fn build_probe_hint(p: &svcgen::ServiceProbeResult) -> String {
-    let mut s = format!("已解析（类型 {}）：{}", p.kind, p.name);
-    if let Some(v) = &p.version { s.push_str(&format!(" · 版本 {v}")); }
-    if !p.exe.is_empty() { s.push_str(&format!(" · 入口 {}", p.exe)); }
-    if !p.args.is_empty() { s.push_str(&format!("（{} 个默认参数）", p.args.len())); }
+    let mut s = ail_core::tf!("已解析（类型 {}）：{}", p.kind, p.name);
+    if let Some(v) = &p.version { s.push_str(&ail_core::tf!(" · 版本 {v}")); }
+    if !p.exe.is_empty() { s.push_str(&ail_core::tf!(" · 入口 {}", p.exe)); }
+    if !p.args.is_empty() { s.push_str(&ail_core::tf!("（{} 个默认参数）", p.args.len())); }
     if let Some(h) = &p.hint { if !h.is_empty() { s.push_str(&format!("\n{h}")); } }
     s
 }
@@ -700,7 +700,7 @@ pub fn on_lookup_done(root: &mut Root, seq: u64, res: lookup::OnlineLookupResult
         }
     }
     if res.ok {
-        root.toast(if let Some(r) = &res.repo { format!("已找到仓库 {r}，补全图标与版本信息") } else { "仓库查询完成".to_string() }, ToastLevel::Ok, cx);
+        root.toast(if let Some(r) = &res.repo { ail_core::tf!("已找到仓库 {r}，补全图标与版本信息") } else { ail_core::i18n::tr("仓库查询完成").to_string() }, ToastLevel::Ok, cx);
     }
     cx.notify();
 }
@@ -714,7 +714,7 @@ pub fn on_ai_done(root: &mut Root, seq: u64, _mode: &str, resp: ai::AiAnalyzeRes
             if resp.code.as_deref() == Some("ai_not_configured") {
                 st.need_setup = true;
             } else {
-                st.form_error = Some(resp.message.clone().unwrap_or_else(|| "AI 生成失败，请检查接口地址、模型与网络。".into()));
+                st.form_error = Some(resp.message.clone().unwrap_or_else(|| ail_core::i18n::tr("AI 生成失败，请检查接口地址、模型与网络。").into()));
             }
             cx.notify();
             return;
@@ -722,7 +722,7 @@ pub fn on_ai_done(root: &mut Root, seq: u64, _mode: &str, resp: ai::AiAnalyzeRes
     }
     let Some(mut m) = resp.service.clone() else {
         if let Some(Modal::Svc(st)) = root.modal.as_mut() {
-            st.form_error = Some(resp.message.unwrap_or_else(|| "AI 返回成功，但没有给出有效的服务 JSON，请重试。".into()));
+            st.form_error = Some(resp.message.unwrap_or_else(|| ail_core::i18n::tr("AI 返回成功，但没有给出有效的服务 JSON，请重试。").into()));
         }
         cx.notify();
         return;
@@ -748,7 +748,7 @@ pub fn on_ai_done(root: &mut Root, seq: u64, _mode: &str, resp: ai::AiAnalyzeRes
             if let Some(v) = vals.get(&f.key) { f.default = Some(v.clone()); }
         }
     }
-    if !resp.warnings.is_empty() { summary.push_str(&format!("\n提示：{}", resp.warnings.join("；"))); }
+    if !resp.warnings.is_empty() { summary.push_str(&ail_core::tf!("\n提示：{}", resp.warnings.join("；"))); }
     let is_new = root.modal.as_ref().and_then(|mm| match mm { Modal::Svc(s) => Some(s.is_new), _ => None }).unwrap_or(true);
     let path_hint = if is_new { uf::val_of(root, cx, &ik("path")) } else { String::new() };
     if !is_new {
@@ -764,7 +764,7 @@ pub fn on_ai_done(root: &mut Root, seq: u64, _mode: &str, resp: ai::AiAnalyzeRes
         if let Some(onl) = resp.online.clone() { st.online = Some(onl); }
         st.form_error = None;
     }
-    root.toast(if is_new { "AI 已生成配置，确认后点保存" } else { "AI 已完善当前配置，确认后点保存" }, ToastLevel::Ok, cx);
+    root.toast(if is_new { ail_core::i18n::tr("AI 已生成配置，确认后点保存") } else { ail_core::i18n::tr("AI 已完善当前配置，确认后点保存") }, ToastLevel::Ok, cx);
     cx.notify();
 }
 
@@ -801,18 +801,18 @@ pub fn render(
     let head = uf::modal_head(
         pal,
         if st.schema_mode {
-            if st.is_new { "新建服务模板（Schema）" } else { "编辑服务模板（Schema）" }
-        } else if st.is_new { "自定义新增服务" } else { "编辑服务（旧版实例定义）" },
+            if st.is_new { ail_core::i18n::tr("新建服务模板（Schema）") } else { ail_core::i18n::tr("编辑服务模板（Schema）") }
+        } else if st.is_new { ail_core::i18n::tr("自定义新增服务") } else { ail_core::i18n::tr("编辑服务（旧版实例定义）") },
         if st.schema_mode {
             if st.is_new {
-                "模板定义可复用的默认值（图标、仓库、基本信息、字段说明）；保存后出现在「新增服务」模板列表，不会直接出现在侧边栏"
+                ail_core::i18n::tr("模板定义可复用的默认值（图标、仓库、基本信息、字段说明）；保存后出现在「新增服务」模板列表，不会直接出现在侧边栏")
             } else {
-                "改动会应用到所有引用这个模板的服务；本机路径、可执行文件与用户参数值请在「编辑参数」里修改"
+                ail_core::i18n::tr("改动会应用到所有引用这个模板的服务；本机路径、可执行文件与用户参数值请在「编辑参数」里修改")
             }
         } else if st.is_new {
-            "必填项：服务 ID、显示名称、可执行文件；保存后同时生成一份私有模板与当前用户的服务实例"
+            ail_core::i18n::tr("必填项：服务 ID、显示名称、可执行文件；保存后同时生成一份私有模板与当前用户的服务实例")
         } else {
-            "带「必填」标记的字段必须填写；其余按需修改，保存后立即热刷新"
+            ail_core::i18n::tr("带「必填」标记的字段必须填写；其余按需修改，保存后立即热刷新")
         },
         "ns-close-x",
         owner,
@@ -845,8 +845,8 @@ pub fn render(
                 .flex()
                 .items_center()
                 .gap(px(8.0))
-                .child(div().mr(px(2.0)).text_size(px(12.0)).text_color(pal.on_surface_dim).whitespace_nowrap().child("编辑方式"))
-                .child(widgets::btn_id(pal, "ns-mode-form", if !st.mode_json { BtnKind::Tonal } else { BtnKind::Outlined }, Some("tune"), "表单", true, true, {
+                .child(div().mr(px(2.0)).text_size(px(12.0)).text_color(pal.on_surface_dim).whitespace_nowrap().child(ail_core::i18n::tr("编辑方式")))
+                .child(widgets::btn_id(pal, "ns-mode-form", if !st.mode_json { BtnKind::Tonal } else { BtnKind::Outlined }, Some("tune"), ail_core::i18n::tr("表单"), true, true, {
                     let ow = owner.clone();
                     move |_ev, w, cx| {
                         ow.update(cx, |r, rcx| {
@@ -865,7 +865,7 @@ pub fn render(
                                             }
                                         }
                                         Err(e) => {
-                                            r.toast(format!("JSON 解析失败，仍保留在 JSON 模式：{e}"), ToastLevel::Error, rcx);
+                                            r.toast(ail_core::tf!("JSON 解析失败，仍保留在 JSON 模式：{e}"), ToastLevel::Error, rcx);
                                         }
                                     }
                                 }
@@ -905,7 +905,7 @@ pub fn render(
                 .gap(px(8.0))
                 .child(widgets::btn_id(
                     pal, "ns-ai-run", BtnKind::Tonal, Some("spark"),
-                    if st.ai_busy { "AI 正在思考…" } else if st.schema_mode { if st.is_new { "AI 生成模板" } else { "AI 完善模板" } } else if st.is_new { "AI 生成配置" } else { "AI 完善配置" },
+                    if st.ai_busy { ail_core::i18n::tr("AI 正在思考…") } else if st.schema_mode { if st.is_new { ail_core::i18n::tr("AI 生成模板") } else { ail_core::i18n::tr("AI 完善模板") } } else if st.is_new { ail_core::i18n::tr("AI 生成配置") } else { ail_core::i18n::tr("AI 完善配置") },
                     true, !st.ai_busy,
                     {
                         let ow = owner.clone();
@@ -918,9 +918,9 @@ pub fn render(
     if st.need_setup {
         body = body.child(
             div().mb(px(12.0))
-                .child(uf::alert(pal, "info", "尚未配置 AI 节点", "请先填写接口地址与模型名称；保存设置后回到这里点击「AI 生成配置」即可。"))
+                .child(uf::alert(pal, "info", ail_core::i18n::tr("尚未配置 AI 节点"), ail_core::i18n::tr("请先填写接口地址与模型名称；保存设置后回到这里点击「AI 生成配置」即可。")))
                 .child(
-                    div().mt(px(6.0)).child(widgets::btn_id(pal, "ns-ai-setup", BtnKind::Tonal, Some("spark"), "去设置里配置 AI", true, true, {
+                    div().mt(px(6.0)).child(widgets::btn_id(pal, "ns-ai-setup", BtnKind::Tonal, Some("spark"), ail_core::i18n::tr("去设置里配置 AI"), true, true, {
                         let ow = owner.clone();
                         move |_ev, _w, cx| { ow.update(cx, |r, rcx| { r.modal = None; r.open_settings_tab("ai", rcx); }).ok(); }
                     })),
@@ -928,18 +928,18 @@ pub fn render(
         );
     }
     if let Some(err) = &st.form_error {
-        body = body.child(div().mb(px(12.0)).child(uf::alert(pal, "err", "保存 / 校验未通过", err)));
+        body = body.child(div().mb(px(12.0)).child(uf::alert(pal, "err", ail_core::i18n::tr("保存 / 校验未通过"), err)));
     }
     if !st.warnings.is_empty() {
-        body = body.child(div().mb(px(12.0)).child(uf::alert(pal, "info", &format!("规范化提示（{} 条）", st.warnings.len()), &st.warnings.join("\n"))));
+        body = body.child(div().mb(px(12.0)).child(uf::alert(pal, "info", &ail_core::tf!("规范化提示（{} 条）", st.warnings.len()), &st.warnings.join("\n"))));
     }
     if !st.ai_summary.is_empty() {
-        body = body.child(div().mb(px(12.0)).child(uf::alert(pal, "ok", "AI 分析结果", &st.ai_summary)));
+        body = body.child(div().mb(px(12.0)).child(uf::alert(pal, "ok", ail_core::i18n::tr("AI 分析结果"), &st.ai_summary)));
     }
 
     if st.mode_json {
         let ent = uf::area_ent(root, &ik("raw"), window, cx, "{}", "");
-        body = body.child(field_shell(pal, "模板定义 JSON", "高级模式 · 以 JSON 内容为准", false, uf::render_area(pal, &ent, (h - 300.0).max(240.0), true), Some("适合批量粘贴或手写完整模板；切回「表单」会先校验 JSON。")));
+        body = body.child(field_shell(pal, ail_core::i18n::tr("模板定义 JSON"), ail_core::i18n::tr("高级模式 · 以 JSON 内容为准"), false, uf::render_area(pal, &ent, (h - 300.0).max(240.0), true), Some(ail_core::i18n::tr("适合批量粘贴或手写完整模板；切回「表单」会先校验 JSON。"))));
     } else {
         body = body.child(render_form(root, pal, owner, window, cx, &st));
     }
@@ -948,12 +948,12 @@ pub fn render(
     let foot = uf::modal_foot(
         pal,
         vec![
-            div().flex_1().text_size(px(12.0)).text_color(pal.on_surface_dim).child(if st.schema_mode { "模板只保存通用默认值 · 用户可以再通过「编辑参数」覆盖本机路径与参数" } else { "带「必填」标记的字段必须填写 · 保存后自动热刷新" }).into_any_element(),
-            widgets::btn_id(pal, "ns-cancel", BtnKind::Outlined, None, "取消", false, !cancel_disabled, {
+            div().flex_1().text_size(px(12.0)).text_color(pal.on_surface_dim).child(if st.schema_mode { ail_core::i18n::tr("模板只保存通用默认值 · 用户可以再通过「编辑参数」覆盖本机路径与参数") } else { ail_core::i18n::tr("带「必填」标记的字段必须填写 · 保存后自动热刷新") }).into_any_element(),
+            widgets::btn_id(pal, "ns-cancel", BtnKind::Outlined, None, ail_core::i18n::tr("取消"), false, !cancel_disabled, {
                 let ow = owner.clone();
                 move |_ev, _w, cx| { ow.update(cx, |r, cx| r.close_modal(cx)).ok(); }
             }).into_any_element(),
-            widgets::btn_id(pal, "ns-save", BtnKind::Filled, Some("check"), if st.busy { "正在校验并保存…" } else if st.schema_mode { "保存模板" } else { "保存服务" }, false, !st.busy, {
+            widgets::btn_id(pal, "ns-save", BtnKind::Filled, Some("check"), if st.busy { ail_core::i18n::tr("正在校验并保存…") } else if st.schema_mode { ail_core::i18n::tr("保存模板") } else { ail_core::i18n::tr("保存服务") }, false, !st.busy, {
                 let ow = owner.clone();
                 move |_ev, _w, cx| { ow.update(cx, |r, rcx| r.save_ns_service(rcx)).ok(); }
             }).into_any_element(),
@@ -974,7 +974,7 @@ pub fn render_pick_schema(
     h: f32,
 ) -> AnyElement {
     let all_list = schemas::load_schemas(&root.paths);
-    let search_ent = uf::input_ent(root, "pick:search", window, cx, "", "搜索模板名称 / ID / 说明 / 仓库…", false);
+    let search_ent = uf::input_ent(root, "pick:search", window, cx, "", ail_core::i18n::tr("搜索模板名称 / ID / 说明 / 仓库…"), false);
     if root.pick_fresh {
         let e = search_ent.clone();
         e.update(cx, |s, scx| s.set_value(String::new(), window, scx));
@@ -1008,8 +1008,8 @@ pub fn render_pick_schema(
     };
     let head = uf::modal_head(
         pal,
-        "新增服务",
-        "先选一个已支持的服务模板（Schema），创建后可在版本弹窗一键克隆部署；本机路径和参数也可在「编辑参数」里调整，模板本身不会直接出现在侧边栏",
+        ail_core::i18n::tr("新增服务"),
+        ail_core::i18n::tr("先选一个已支持的服务模板（Schema），创建后可在版本弹窗一键克隆部署；本机路径和参数也可在「编辑参数」里调整，模板本身不会直接出现在侧边栏"),
         "pick-close",
         owner,
     );
@@ -1045,7 +1045,7 @@ pub fn render_pick_schema(
                     .text_size(px(12.0))
                     .line_height(px(18.0))
                     .text_color(pal.on_surface_var)
-                    .child("模板（Schema）是软件类型的通用蓝图：图标、Git 仓库、字段定义与默认值。选模板只会生成属于你的服务实例；支持自动部署的模板（如 PanSou）在本机尚未部署时，版本弹窗直接点「安装」即可自动克隆到程序目录并完成部署。本机安装路径、可执行文件和参数值不会污染模板。"),
+                    .child(ail_core::i18n::tr("模板（Schema）是软件类型的通用蓝图：图标、Git 仓库、字段定义与默认值。选模板只会生成属于你的服务实例；支持自动部署的模板（如 PanSou）在本机尚未部署时，版本弹窗直接点「安装」即可自动克隆到程序目录并完成部署。本机安装路径、可执行文件和参数值不会污染模板。")),
             ),
     );
     body = body.child(
@@ -1063,7 +1063,7 @@ pub fn render_pick_schema(
                     .flex_none()
                     .text_size(px(11.5))
                     .text_color(pal.on_surface_dim)
-                    .child(format!("{} / {} 个模板", list.len(), all_list.len())),
+                    .child(ail_core::tf!("{} / {} 个模板", list.len(), all_list.len())),
             ),
     );
 
@@ -1077,7 +1077,7 @@ pub fn render_pick_schema(
                 .justify_center()
                 .text_size(px(13.0))
                 .text_color(pal.on_surface_dim)
-                .child("还没有可用模板，可以点下方「新建空白模板」或「自定义新增」。"),
+                .child(ail_core::i18n::tr("还没有可用模板，可以点下方「新建空白模板」或「自定义新增」。")),
         );
     } else if list.is_empty() {
         body = body.child(
@@ -1089,7 +1089,7 @@ pub fn render_pick_schema(
                 .justify_center()
                 .text_size(px(13.0))
                 .text_color(pal.on_surface_dim)
-                .child(format!("没有匹配「{}」的模板，换个关键词试试。", query)),
+                .child(ail_core::tf!("没有匹配「{}」的模板，换个关键词试试。", query)),
         );
     } else {
         let card_w = ((w - 72.0) / 2.0).max(240.0);
@@ -1134,9 +1134,9 @@ pub fn render_pick_schema(
                                 .flex_1()
                                 .min_w(px(0.0))
                                 .child(div().text_size(px(14.5)).font_weight(FontWeight::BOLD).text_color(pal.on_surface).child(s.name.clone()))
-                                .child(div().mt(px(1.0)).text_size(px(11.5)).text_color(pal.on_surface_dim).child(s.subtitle.clone().unwrap_or_else(|| "服务模板".into()))),
+                                .child(div().mt(px(1.0)).text_size(px(11.5)).text_color(pal.on_surface_dim).child(s.subtitle.clone().unwrap_or_else(|| ail_core::i18n::tr("服务模板").into()))),
                         )
-                        .child(div().flex_none().px(px(8.0)).py(px(2.0)).radius(99.0).bg(tokens::mix(pal.p, pal.surface_1, 14.0)).text_size(px(10.5)).text_color(pal.p).font_weight(FontWeight::SEMIBOLD).child(format!("{} 个参数", s.fields.len()))),
+                        .child(div().flex_none().px(px(8.0)).py(px(2.0)).radius(99.0).bg(tokens::mix(pal.p, pal.surface_1, 14.0)).text_size(px(10.5)).text_color(pal.p).font_weight(FontWeight::SEMIBOLD).child(ail_core::tf!("{} 个参数", s.fields.len()))),
                 );
             if let Some(r) = repo {
                 card = card.child(
@@ -1159,7 +1159,7 @@ pub fn render_pick_schema(
                     .justify_between()
                     .gap(px(8.0))
                     .child(div().font_family(tokens::MONO).text_size(px(10.5)).text_color(pal.on_surface_dim).child(format!("schema: {}", s.id)))
-                    .child(div().flex().items_center().gap(px(4.0)).text_size(px(12.0)).font_weight(FontWeight::SEMIBOLD).text_color(pal.p).child("使用此模板").child(icons::icon("chevron", 13.0, pal.p))),
+                    .child(div().flex().items_center().gap(px(4.0)).text_size(px(12.0)).font_weight(FontWeight::SEMIBOLD).text_color(pal.p).child(ail_core::i18n::tr("使用此模板")).child(icons::icon("chevron", 13.0, pal.p))),
             );
             grid = grid.child(card);
         }
@@ -1171,16 +1171,16 @@ pub fn render_pick_schema(
             .flex()
             .items_center()
             .gap(px(8.0))
-            .child(widgets::btn_id(pal, "pick-new-template", BtnKind::Outlined, Some("plus"), "新建空白模板", true, true, {
+            .child(widgets::btn_id(pal, "pick-new-template", BtnKind::Outlined, Some("plus"), ail_core::i18n::tr("新建空白模板"), true, true, {
                 let ow = owner.clone();
                 move |_ev, _w, cx| { ow.update(cx, |r, rcx| r.open_new_schema_modal(rcx)).ok(); }
             }))
-            .child(widgets::btn_id(pal, "pick-custom", BtnKind::Outlined, Some("tune"), "自定义新增", true, true, {
+            .child(widgets::btn_id(pal, "pick-custom", BtnKind::Outlined, Some("tune"), ail_core::i18n::tr("自定义新增"), true, true, {
                 let ow = owner.clone();
                 move |_ev, _w, cx| { ow.update(cx, |r, rcx| r.open_new_custom_service_modal(rcx)).ok(); }
             }))
             .into_any_element(),
-        widgets::btn_id(pal, "pick-cancel", BtnKind::Text, None, "取消", true, true, {
+        widgets::btn_id(pal, "pick-cancel", BtnKind::Text, None, ail_core::i18n::tr("取消"), true, true, {
             let ow = owner.clone();
             move |_ev, _w, cx| { ow.update(cx, |r, rcx| r.close_modal(rcx)).ok(); }
         }).into_any_element(),
@@ -1200,30 +1200,30 @@ fn render_form(
 
     // ================= 01 快速导入（仅自定义新增 / 旧版服务编辑；模板编辑不写本机路径） =================
     if !st.schema_mode {
-    let path_ent = uf::input_ent(root, &ik("path"), window, cx, "", "选择或粘贴 exe / 目录路径", false);
+    let path_ent = uf::input_ent(root, &ik("path"), window, cx, "", ail_core::i18n::tr("选择或粘贴 exe / 目录路径"), false);
     let path_row = div()
         .w_full()
         .flex()
         .items_center()
         .gap(px(8.0))
         .child(div().flex_1().min_w(px(0.0)).child(uf::render_input(pal, &path_ent, true, 36.0, true)))
-        .child(widgets::btn_id(pal, "ns-browse-exe", BtnKind::Outlined, Some("folder"), "选程序", true, true, {
+        .child(widgets::btn_id(pal, "ns-browse-exe", BtnKind::Outlined, Some("folder"), ail_core::i18n::tr("选程序"), true, true, {
             let ow = owner.clone();
             let key = ik("path");
             move |_ev, w, cx| {
                 let key = key.clone();
-                ow.update(cx, |r, rcx| r.pick_service_path_async(key, false, "选择服务可执行文件", w, rcx)).ok();
+                ow.update(cx, |r, rcx| r.pick_service_path_async(key, false, ail_core::i18n::tr("选择服务可执行文件"), w, rcx)).ok();
             }
         }))
-        .child(widgets::btn_id(pal, "ns-browse-dir", BtnKind::Outlined, Some("folder"), "选目录", true, true, {
+        .child(widgets::btn_id(pal, "ns-browse-dir", BtnKind::Outlined, Some("folder"), ail_core::i18n::tr("选目录"), true, true, {
             let ow = owner.clone();
             let key = ik("path");
             move |_ev, w, cx| {
                 let key = key.clone();
-                ow.update(cx, |r, rcx| r.pick_service_path_async(key, true, "选择服务所在目录", w, rcx)).ok();
+                ow.update(cx, |r, rcx| r.pick_service_path_async(key, true, ail_core::i18n::tr("选择服务所在目录"), w, rcx)).ok();
             }
         }))
-        .child(widgets::btn_id(pal, "ns-parse", BtnKind::Tonal, Some("search"), if st.probe_busy { "识别中…" } else { "自动识别" }, true, !st.probe_busy, {
+        .child(widgets::btn_id(pal, "ns-parse", BtnKind::Tonal, Some("search"), if st.probe_busy { ail_core::i18n::tr("识别中…") } else { ail_core::i18n::tr("自动识别") }, true, !st.probe_busy, {
             let pe = path_ent.clone();
             let ow = owner.clone();
             move |_ev, w, cx| {
@@ -1232,14 +1232,14 @@ fn render_form(
             }
         }));
 
-    let mut sec1 = section_card(pal, "01", "快速导入", "从本地程序或目录自动填表；不是必填项，可直接跳到「基本信息」手动填写。");
+    let mut sec1 = section_card(pal, "01", ail_core::i18n::tr("快速导入"), ail_core::i18n::tr("从本地程序或目录自动填表；不是必填项，可直接跳到「基本信息」手动填写。"));
     sec1 = sec1.child(field_shell(
         pal,
-        "本地程序或目录",
-        "快捷入口",
+        ail_core::i18n::tr("本地程序或目录"),
+        ail_core::i18n::tr("快捷入口"),
         false,
         path_row.into_any_element(),
-        Some("点「自动识别」只会读取所选路径，自动填入名称、图标、启动参数、工作目录与 GitHub 仓库；不会启动服务。"),
+        Some(ail_core::i18n::tr("点「自动识别」只会读取所选路径，自动填入名称、图标、启动参数、工作目录与 GitHub 仓库；不会启动服务。")),
     ));
     if !st.probe_hint.is_empty() {
         sec1 = sec1.child(
@@ -1257,7 +1257,7 @@ fn render_form(
         );
     }
     if !st.candidates.is_empty() {
-        let mut cand_box = div().w_full().child(div().text_size(px(12.0)).text_color(pal.on_surface_dim).child("识别到多个可执行入口，点击选用："));
+        let mut cand_box = div().w_full().child(div().text_size(px(12.0)).text_color(pal.on_surface_dim).child(ail_core::i18n::tr("识别到多个可执行入口，点击选用：")));
         let mut cr = div().mt(px(7.0)).flex().flex_wrap().gap(px(6.0));
         for (i, c) in st.candidates.iter().take(16).enumerate() {
             let label = format!("{}（{}）", c.label, c.kind);
@@ -1271,7 +1271,7 @@ fn render_form(
                         uf::set_input(r, &ik("exe"), &exe_s, w, rcx);
                         uf::set_input(r, &ik("cwd"), &cwd_s, w, rcx);
                         uf::set_area(r, &ik("argsText"), &args_s, w, rcx);
-                        r.toast("已切换可执行入口", ToastLevel::Info, rcx);
+                        r.toast(ail_core::i18n::tr("已切换可执行入口"), ToastLevel::Info, rcx);
                     }).ok();
                 }
             }));
@@ -1282,124 +1282,124 @@ fn render_form(
     }
 
     // ================= 02 基本信息 =================
-    let id_ent = uf::input_ent(root, &ik("id"), window, cx, "", "唯一标识，如 my-service", false);
-    let name_ent = uf::input_ent(root, &ik("name"), window, cx, "", "显示名称", false);
-    let sub_ent = uf::input_ent(root, &ik("subtitle"), window, cx, "", "副标题，如 本地 LLM 推理服务", false);
+    let id_ent = uf::input_ent(root, &ik("id"), window, cx, "", ail_core::i18n::tr("唯一标识，如 my-service"), false);
+    let name_ent = uf::input_ent(root, &ik("name"), window, cx, "", ail_core::i18n::tr("显示名称"), false);
+    let sub_ent = uf::input_ent(root, &ik("subtitle"), window, cx, "", ail_core::i18n::tr("副标题，如 本地 LLM 推理服务"), false);
     let icon_ent = uf::input_ent(root, &ik("icon"), window, cx, "cube", "cube", false);
-    let accent_ent = uf::input_ent(root, &ik("accent"), window, cx, "", "留空 = 自动取图标色；#6750A4", false);
-    let order_ent = uf::input_ent(root, &ik("order"), window, cx, "", "排序权重", false);
-    let logo_ent = uf::input_ent(root, &ik("logoUrl"), window, cx, "", "https://…/logo.png，留空自动获取", false);
+    let accent_ent = uf::input_ent(root, &ik("accent"), window, cx, "", ail_core::i18n::tr("留空 = 自动取图标色；#6750A4"), false);
+    let order_ent = uf::input_ent(root, &ik("order"), window, cx, "", ail_core::i18n::tr("排序权重"), false);
+    let logo_ent = uf::input_ent(root, &ik("logoUrl"), window, cx, "", ail_core::i18n::tr("https://…/logo.png，留空自动获取"), false);
     let web_ent = uf::input_ent(root, &ik("web"), window, cx, "", "http://127.0.0.1:8080", false);
 
-    let mut sec_b = section_card(pal, "02", "基本信息（模板默认值）", "用于服务列表、详情页和版本更新的通用显示信息；具体实例可在「编辑参数」里覆盖本机路径与网页地址。");
-    let id_label = if st.schema_mode { "模板 ID" } else { "服务 ID" };
+    let mut sec_b = section_card(pal, "02", ail_core::i18n::tr("基本信息（模板默认值）"), ail_core::i18n::tr("用于服务列表、详情页和版本更新的通用显示信息；具体实例可在「编辑参数」里覆盖本机路径与网页地址。"));
+    let id_label = if st.schema_mode { ail_core::i18n::tr("模板 ID") } else { ail_core::i18n::tr("服务 ID") };
     let id_hint = if st.is_new {
-        if st.schema_mode { "模板文件名，只能用小写字母、数字、- 和 _，最多 48 字符；服务实例会引用它。" } else { "保存为服务配置文件名；只能用小写字母、数字、- 和 _，最多 48 字符。" }
-    } else if st.schema_mode { "模板唯一标识，编辑时不可修改；引用它的服务实例通过此 ID 关联。" } else { "服务唯一标识，编辑时不可修改。" };
+        if st.schema_mode { ail_core::i18n::tr("模板文件名，只能用小写字母、数字、- 和 _，最多 48 字符；服务实例会引用它。") } else { ail_core::i18n::tr("保存为服务配置文件名；只能用小写字母、数字、- 和 _，最多 48 字符。") }
+    } else if st.schema_mode { ail_core::i18n::tr("模板唯一标识，编辑时不可修改；引用它的服务实例通过此 ID 关联。") } else { ail_core::i18n::tr("服务唯一标识，编辑时不可修改。") };
     sec_b = sec_b.child(grid2(
         field_shell(pal, id_label, "id", true, uf::render_input(pal, &id_ent, true, 36.0, st.is_new), Some(id_hint)),
-        field_shell(pal, "显示名称", "name", true, uf::render_input(pal, &name_ent, false, 36.0, true), Some("显示在侧边栏、详情页标题与通知中，最多 80 个字符。")),
+        field_shell(pal, ail_core::i18n::tr("显示名称"), "name", true, uf::render_input(pal, &name_ent, false, 36.0, true), Some(ail_core::i18n::tr("显示在侧边栏、详情页标题与通知中，最多 80 个字符。"))),
     ));
     sec_b = sec_b.child(grid2(
-        field_shell(pal, "副标题", "subtitle", false, uf::render_input(pal, &sub_ent, false, 36.0, true), Some("一句话说明，例如「本地 LLM 推理服务」。")),
-        field_shell(pal, "图标名称", "icon", false, uf::render_input(pal, &icon_ent, true, 36.0, true), Some("无在线图标时使用的内置图标，如 cube / bolt / chat / cloud。")),
+        field_shell(pal, ail_core::i18n::tr("副标题"), "subtitle", false, uf::render_input(pal, &sub_ent, false, 36.0, true), Some(ail_core::i18n::tr("一句话说明，例如「本地 LLM 推理服务」。"))),
+        field_shell(pal, ail_core::i18n::tr("图标名称"), "icon", false, uf::render_input(pal, &icon_ent, true, 36.0, true), Some(ail_core::i18n::tr("无在线图标时使用的内置图标，如 cube / bolt / chat / cloud。"))),
     ));
     sec_b = sec_b.child(grid2(
-        field_shell(pal, "主题色", "accent", false, uf::render_input(pal, &accent_ent, true, 36.0, true), Some("十六进制颜色（如 #6750A4）；留空自动从图标提取。")),
-        field_shell(pal, if st.schema_mode { "模板排序" } else { "排序权重" }, "order", false, uf::render_input(pal, &order_ent, true, 36.0, true), Some(if st.schema_mode { "模板列表里的展示顺序，数字越小越靠前。" } else { "数字越小越靠前；留空保持当前顺序。" })),
+        field_shell(pal, ail_core::i18n::tr("主题色"), "accent", false, uf::render_input(pal, &accent_ent, true, 36.0, true), Some(ail_core::i18n::tr("十六进制颜色（如 #6750A4）；留空自动从图标提取。"))),
+        field_shell(pal, if st.schema_mode { ail_core::i18n::tr("模板排序") } else { ail_core::i18n::tr("排序权重") }, "order", false, uf::render_input(pal, &order_ent, true, 36.0, true), Some(if st.schema_mode { ail_core::i18n::tr("模板列表里的展示顺序，数字越小越靠前。") } else { ail_core::i18n::tr("数字越小越靠前；留空保持当前顺序。") })),
     ));
     sec_b = sec_b.child(grid2(
-        field_shell(pal, "在线图标地址", "logoUrl", false, uf::render_input(pal, &logo_ent, true, 36.0, true), Some("图片 URL，留空时自动从仓库读取。")),
-        field_shell(pal, "网页地址", "web", false, uf::render_input(pal, &web_ent, true, 36.0, true), Some("服务启动后「打开」按钮跳转的地址，可留空。")),
+        field_shell(pal, ail_core::i18n::tr("在线图标地址"), "logoUrl", false, uf::render_input(pal, &logo_ent, true, 36.0, true), Some(ail_core::i18n::tr("图片 URL，留空时自动从仓库读取。"))),
+        field_shell(pal, ail_core::i18n::tr("网页地址"), "web", false, uf::render_input(pal, &web_ent, true, 36.0, true), Some(ail_core::i18n::tr("服务启动后「打开」按钮跳转的地址，可留空。"))),
     ));
     col = col.child(sec_b);
 
     // ================= 03 启动配置 =================
-    let cwd_ent = uf::input_ent(root, &ik("cwd"), window, cx, "", "工作目录（留空自动取可执行文件所在目录）", false);
-    let exe_ent = uf::input_ent(root, &ik("exe"), window, cx, "", "可执行文件路径", false);
-    let args_ent = uf::area_ent(root, &ik("argsText"), window, cx, "", "每行一个启动参数，如 --port=8080");
-    let env_ent = uf::area_ent(root, &ik("envText"), window, cx, "", "每行 KEY=VALUE");
+    let cwd_ent = uf::input_ent(root, &ik("cwd"), window, cx, "", ail_core::i18n::tr("工作目录（留空自动取可执行文件所在目录）"), false);
+    let exe_ent = uf::input_ent(root, &ik("exe"), window, cx, "", ail_core::i18n::tr("可执行文件路径"), false);
+    let args_ent = uf::area_ent(root, &ik("argsText"), window, cx, "", ail_core::i18n::tr("每行一个启动参数，如 --port=8080"));
+    let env_ent = uf::area_ent(root, &ik("envText"), window, cx, "", ail_core::i18n::tr("每行 KEY=VALUE"));
     let mut sec_l = section_card(
         pal,
         "03",
-        if st.schema_mode { "启动命令（模板默认值）" } else { "启动配置" },
+        if st.schema_mode { ail_core::i18n::tr("启动命令（模板默认值）") } else { ail_core::i18n::tr("启动配置") },
         if st.schema_mode {
-            "模板只定义通用命令形状与默认参数：可执行文件可以留空（由「编辑参数」填写本机路径），也可填通用命令名（如 node.exe / uvx.exe）；args 里的 {key} 会被同名字段替换。"
+            ail_core::i18n::tr("模板只定义通用命令形状与默认参数：可执行文件可以留空（由「编辑参数」填写本机路径），也可填通用命令名（如 node.exe / uvx.exe）；args 里的 {key} 会被同名字段替换。")
         } else {
-            "启动服务时真正执行的程序与参数；只有「可执行文件」是必填。"
+            ail_core::i18n::tr("启动服务时真正执行的程序与参数；只有「可执行文件」是必填。")
         },
     );
     sec_l = sec_l.child(field_shell(
         pal,
-        if st.schema_mode { "默认可执行文件（可留空）" } else { "可执行文件" },
+        if st.schema_mode { ail_core::i18n::tr("默认可执行文件（可留空）") } else { ail_core::i18n::tr("可执行文件") },
         "processes[0].exe",
         !st.schema_mode,
         uf::render_input(pal, &exe_ent, true, 36.0, true),
-        Some(if st.schema_mode { "留空表示模板不预设本地路径；可填 node.exe / uvx.exe 这类通用命令名作为默认值。" } else { "填完整路径，或先在上方「快速导入」自动填入。" }),
+        Some(if st.schema_mode { ail_core::i18n::tr("留空表示模板不预设本地路径；可填 node.exe / uvx.exe 这类通用命令名作为默认值。") } else { ail_core::i18n::tr("填完整路径，或先在上方「快速导入」自动填入。") }),
     ));
-    sec_l = sec_l.child(field_shell(pal, if st.schema_mode { "默认工作目录（可留空）" } else { "工作目录" }, "cwd", false, uf::render_input(pal, &cwd_ent, true, 36.0, true), Some(if st.schema_mode { "通常留空，由用户在「编辑参数」里填写本机安装目录。" } else { "" })));
+    sec_l = sec_l.child(field_shell(pal, if st.schema_mode { ail_core::i18n::tr("默认工作目录（可留空）") } else { ail_core::i18n::tr("工作目录") }, "cwd", false, uf::render_input(pal, &cwd_ent, true, 36.0, true), Some(if st.schema_mode { ail_core::i18n::tr("通常留空，由用户在「编辑参数」里填写本机安装目录。") } else { "" })));
     sec_l = sec_l.child(grid2(
-        field_shell(pal, "启动参数", "args", false, uf::render_area(pal, &args_ent, 88.0, true), Some("每行一个参数，例如 --port=8080。")),
-        field_shell(pal, "环境变量", "env", false, uf::render_area(pal, &env_ent, 88.0, true), Some("每行一条 KEY=VALUE，例如 CUDA_VISIBLE_DEVICES=0。")),
+        field_shell(pal, ail_core::i18n::tr("启动参数"), "args", false, uf::render_area(pal, &args_ent, 88.0, true), Some(ail_core::i18n::tr("每行一个参数，例如 --port=8080。"))),
+        field_shell(pal, ail_core::i18n::tr("环境变量"), "env", false, uf::render_area(pal, &env_ent, 88.0, true), Some(ail_core::i18n::tr("每行一条 KEY=VALUE，例如 CUDA_VISIBLE_DEVICES=0。"))),
     ));
     col = col.child(sec_l);
 
     // ================= 04 运行状态检测 =================
-    let mut sec_st = section_card(pal, "04", "运行状态检测", "决定启动器如何判断服务是否在运行；默认手动判断。");
+    let mut sec_st = section_card(pal, "04", ail_core::i18n::tr("运行状态检测"), ail_core::i18n::tr("决定启动器如何判断服务是否在运行；默认手动判断。"));
     sec_st = sec_st.child(field_shell(
         pal,
-        "检测方式",
+        ail_core::i18n::tr("检测方式"),
         "status.kind",
         false,
-        pills_row(pal, owner, "ns-status-type", &st.status_type, &[("none", "不检测（手动）"), ("port", "端口检测"), ("process", "进程检测")], "status_type"),
-        Some("端口检测会检查本机是否监听指定端口；进程检测按进程名判断。"),
+        pills_row(pal, owner, "ns-status-type", &st.status_type, &[("none", ail_core::i18n::tr("不检测（手动）")), ("port", ail_core::i18n::tr("端口检测")), ("process", ail_core::i18n::tr("进程检测"))], "status_type"),
+        Some(ail_core::i18n::tr("端口检测会检查本机是否监听指定端口；进程检测按进程名判断。")),
     ));
-    let sp_ent = uf::input_ent(root, &ik("statusPort"), window, cx, "", "如 11434", false);
-    let sm_ent = uf::input_ent(root, &ik("statusMatch"), window, cx, "", "命令行匹配子串（可选）", false);
-    let spc_ent = uf::input_ent(root, &ik("statusProc"), window, cx, "", "进程名（不带 .exe 也可）", false);
+    let sp_ent = uf::input_ent(root, &ik("statusPort"), window, cx, "", ail_core::i18n::tr("如 11434"), false);
+    let sm_ent = uf::input_ent(root, &ik("statusMatch"), window, cx, "", ail_core::i18n::tr("命令行匹配子串（可选）"), false);
+    let spc_ent = uf::input_ent(root, &ik("statusProc"), window, cx, "", ail_core::i18n::tr("进程名（不带 .exe 也可）"), false);
     match st.status_type.as_str() {
         "port" => sec_st = sec_st.child(grid2(
-            field_shell(pal, "监听端口", "status.port", true, uf::render_input(pal, &sp_ent, true, 36.0, true), Some("1–65535，例如 11434。")),
-            field_shell(pal, "命令行匹配", "status.cmdMatch", false, uf::render_input(pal, &sm_ent, true, 36.0, true), Some("可选；用于避免同端口其它程序误判。")),
+            field_shell(pal, ail_core::i18n::tr("监听端口"), "status.port", true, uf::render_input(pal, &sp_ent, true, 36.0, true), Some(ail_core::i18n::tr("1–65535，例如 11434。"))),
+            field_shell(pal, ail_core::i18n::tr("命令行匹配"), "status.cmdMatch", false, uf::render_input(pal, &sm_ent, true, 36.0, true), Some(ail_core::i18n::tr("可选；用于避免同端口其它程序误判。"))),
         )),
-        "process" => sec_st = sec_st.child(field_shell(pal, "进程名", "status.processName", true, uf::render_input(pal, &spc_ent, true, 36.0, true), Some("例如 cloudflared，不带 .exe 也可以。"))),
+        "process" => sec_st = sec_st.child(field_shell(pal, ail_core::i18n::tr("进程名"), "status.processName", true, uf::render_input(pal, &spc_ent, true, 36.0, true), Some(ail_core::i18n::tr("例如 cloudflared，不带 .exe 也可以。")))),
         _ => {}
     }
     col = col.child(sec_st);
 
     // ================= 05 版本与自动更新 =================
-    let mut sec_u = section_card(pal, "05", "版本与自动更新", "选择不自动更新时可完全留空；选择 GitHub / PyPI 后按需补全仓库与当前版本检测。");
+    let mut sec_u = section_card(pal, "05", ail_core::i18n::tr("版本与自动更新"), ail_core::i18n::tr("选择不自动更新时可完全留空；选择 GitHub / PyPI 后按需补全仓库与当前版本检测。"));
     sec_u = sec_u.child(field_shell(
         pal,
-        "更新来源",
+        ail_core::i18n::tr("更新来源"),
         "update.kind",
         false,
         pills_row(pal, owner, "ns-uk", &st.update_kind, &[
-            ("none", "不自动更新"), ("github-release", "GitHub Release"), ("github-tags", "GitHub Tags"),
+            ("none", ail_core::i18n::tr("不自动更新")), ("github-release", "GitHub Release"), ("github-tags", "GitHub Tags"),
             ("github-commits", "GitHub Commits"), ("pypi", "PyPI"),
         ], "update_kind"),
-        Some("只影响「检查更新 / 一键更新」；不会在保存时自动下载。"),
+        Some(ail_core::i18n::tr("只影响「检查更新 / 一键更新」；不会在保存时自动下载。")),
     ));
 
     if st.update_kind != "pypi" {
-        let repo_ent = uf::input_ent(root, &ik("repoUrl"), window, cx, "", "owner/repo 或 https://github.com/owner/repo", false);
+        let repo_ent = uf::input_ent(root, &ik("repoUrl"), window, cx, "", ail_core::i18n::tr("owner/repo 或 https://github.com/owner/repo"), false);
         let repo_row = div()
             .w_full()
             .flex()
             .items_center()
             .gap(px(8.0))
             .child(div().flex_1().min_w(px(0.0)).child(uf::render_input(pal, &repo_ent, true, 36.0, true)))
-            .child(widgets::btn_id(pal, "ns-gh-lookup", BtnKind::Tonal, Some("cloud"), if st.lookup_busy { "查询中…" } else { "在线补全" }, true, !st.lookup_busy, {
+            .child(widgets::btn_id(pal, "ns-gh-lookup", BtnKind::Tonal, Some("cloud"), if st.lookup_busy { ail_core::i18n::tr("查询中…") } else { ail_core::i18n::tr("在线补全") }, true, !st.lookup_busy, {
                 let ow = owner.clone();
                 move |_ev, _w, cx| { ow.update(cx, |r, rcx| r.start_ns_lookup(rcx)).ok(); }
             }));
         let repo_req = st.update_kind != "none";
-        sec_u = sec_u.child(field_shell(pal, "Git 仓库地址", "update.repo", repo_req, repo_row.into_any_element(), Some("点「在线补全」查询 GitHub 仓库，自动填入图标、下载匹配与版本来源。")));
+        sec_u = sec_u.child(field_shell(pal, ail_core::i18n::tr("Git 仓库地址"), "update.repo", repo_req, repo_row.into_any_element(), Some(ail_core::i18n::tr("点「在线补全」查询 GitHub 仓库，自动填入图标、下载匹配与版本来源。"))));
 
         if let Some(onl) = &st.online {
             sec_u = sec_u.child(render_online_card(pal, owner, onl));
             if !onl.search_candidates.is_empty() {
-                let mut cands = div().mt(px(8.0)).mb(px(12.0)).flex().flex_wrap().items_center().gap(px(6.0)).child(div().text_size(px(12.0)).text_color(pal.on_surface_dim).child("候选仓库："));
+                let mut cands = div().mt(px(8.0)).mb(px(12.0)).flex().flex_wrap().items_center().gap(px(6.0)).child(div().text_size(px(12.0)).text_color(pal.on_surface_dim).child(ail_core::i18n::tr("候选仓库：")));
                 for (i, cand) in onl.search_candidates.iter().take(8).enumerate() {
                     let cr = cand.clone();
                     cands = cands.child(widgets::btn_id(pal, format!("ns-repo-cand-{i}"), BtnKind::Outlined, None, cr.clone(), true, true, {
@@ -1418,64 +1418,64 @@ fn render_form(
 
         sec_u = sec_u.child(field_shell(
             pal,
-            "本机当前版本检测方式",
+            ail_core::i18n::tr("本机当前版本检测方式"),
             "update.currentType",
             false,
-            pills_row(pal, owner, "ns-ct", &st.current_type, &[("exe", "exe 文件信息"), ("cmd", "命令行输出"), ("json", "JSON 文件"), ("uvcache", "uv 缓存")], "current_type"),
-            Some("决定「当前版本」如何读取；一般保持 exe 文件信息即可。"),
+            pills_row(pal, owner, "ns-ct", &st.current_type, &[("exe", ail_core::i18n::tr("exe 文件信息")), ("cmd", ail_core::i18n::tr("命令行输出")), ("json", ail_core::i18n::tr("JSON 文件")), ("uvcache", ail_core::i18n::tr("uv 缓存"))], "current_type"),
+            Some(ail_core::i18n::tr("决定「当前版本」如何读取；一般保持 exe 文件信息即可。")),
         ));
         if !st.schema_mode {
-            let cp_ent = uf::input_ent(root, &ik("currentPath"), window, cx, "", "留空则用上面的可执行文件路径", false);
-            sec_u = sec_u.child(field_shell(pal, "检测目标路径（本机）", "update.currentPath", false, uf::render_input(pal, &cp_ent, true, 36.0, true), Some("本机实例属性；留空沿用「编辑参数」里的可执行文件。")));
+            let cp_ent = uf::input_ent(root, &ik("currentPath"), window, cx, "", ail_core::i18n::tr("留空则用上面的可执行文件路径"), false);
+            sec_u = sec_u.child(field_shell(pal, ail_core::i18n::tr("检测目标路径（本机）"), "update.currentPath", false, uf::render_input(pal, &cp_ent, true, 36.0, true), Some(ail_core::i18n::tr("本机实例属性；留空沿用「编辑参数」里的可执行文件。"))));
         }
         if st.current_type == "cmd" {
-            let ca_ent = uf::area_ent(root, &ik("currentArgsText"), window, cx, "", "每行一个参数，如 --version");
-            let cr_ent = uf::input_ent(root, &ik("currentRegex"), window, cx, "", r"提取版本的正则，如 ([0-9]+\.[0-9]+\.[0-9]+)", false);
+            let ca_ent = uf::area_ent(root, &ik("currentArgsText"), window, cx, "", ail_core::i18n::tr("每行一个参数，如 --version"));
+            let cr_ent = uf::input_ent(root, &ik("currentRegex"), window, cx, "", ail_core::i18n::tr(r"提取版本的正则，如 ([0-9]+\.[0-9]+\.[0-9]+)"), false);
             sec_u = sec_u.child(grid2(
-                field_shell(pal, "版本命令参数", "update.currentArgs", false, uf::render_area(pal, &ca_ent, 66.0, true), Some("每行一个参数。")),
-                field_shell(pal, "版本提取正则", "update.currentRegex", false, uf::render_input(pal, &cr_ent, true, 36.0, true), None),
+                field_shell(pal, ail_core::i18n::tr("版本命令参数"), "update.currentArgs", false, uf::render_area(pal, &ca_ent, 66.0, true), Some(ail_core::i18n::tr("每行一个参数。"))),
+                field_shell(pal, ail_core::i18n::tr("版本提取正则"), "update.currentRegex", false, uf::render_input(pal, &cr_ent, true, 36.0, true), None),
             ));
         }
         if st.update_kind == "github-release" {
-            let ar_ent = uf::input_ent(root, &ik("assetRegex"), window, cx, "", r"匹配安装包文件名，如 windows.*amd64\.zip$", false);
-            let tp_ent = uf::input_ent(root, &ik("toPath"), window, cx, "", "zip 内要替换的目标文件相对路径，如 myapp.exe", false);
-            let td_ent = uf::input_ent(root, &ik("toDir"), window, cx, "", r"安装目标目录，如 E:\tools\myapp", false);
-            sec_u = sec_u.child(field_shell(pal, "资产匹配正则", "update.assetRegex", false, uf::render_input(pal, &ar_ent, true, 36.0, true), Some("用于从 Release 附件里挑出当前平台的安装包。")));
+            let ar_ent = uf::input_ent(root, &ik("assetRegex"), window, cx, "", ail_core::i18n::tr(r"匹配安装包文件名，如 windows.*amd64\.zip$"), false);
+            let tp_ent = uf::input_ent(root, &ik("toPath"), window, cx, "", ail_core::i18n::tr("zip 内要替换的目标文件相对路径，如 myapp.exe"), false);
+            let td_ent = uf::input_ent(root, &ik("toDir"), window, cx, "", ail_core::i18n::tr(r"安装目标目录，如 E:\tools\myapp"), false);
+            sec_u = sec_u.child(field_shell(pal, ail_core::i18n::tr("资产匹配正则"), "update.assetRegex", false, uf::render_input(pal, &ar_ent, true, 36.0, true), Some(ail_core::i18n::tr("用于从 Release 附件里挑出当前平台的安装包。"))));
             if !st.schema_mode {
                 sec_u = sec_u.child(grid2(
-                    field_shell(pal, "解压内路径（本机）", "update.toPath", false, uf::render_input(pal, &tp_ent, true, 36.0, true), Some("本机实例属性，例如 myapp.exe 或目录名。")),
-                    field_shell(pal, "安装目录（本机）", "update.toDir", false, uf::render_input(pal, &td_ent, true, 36.0, true), Some("本机实例属性，例如 E:\\tools\\myapp。")),
+                    field_shell(pal, ail_core::i18n::tr("解压内路径（本机）"), "update.toPath", false, uf::render_input(pal, &tp_ent, true, 36.0, true), Some(ail_core::i18n::tr("本机实例属性，例如 myapp.exe 或目录名。"))),
+                    field_shell(pal, ail_core::i18n::tr("安装目录（本机）"), "update.toDir", false, uf::render_input(pal, &td_ent, true, 36.0, true), Some(ail_core::i18n::tr("本机实例属性，例如 E:\\tools\\myapp。"))),
                 ));
             }
             let zip_on = st.zip_strip_root;
             sec_u = sec_u.child(field_shell(
                 pal,
-                "压缩包顶层目录",
+                ail_core::i18n::tr("压缩包顶层目录"),
                 "update.zipStripRoot",
                 false,
-                widgets::btn_id(pal, "ns-zip-strip", if zip_on { BtnKind::Tonal } else { BtnKind::Outlined }, Some("check"), if zip_on { "已开启：解压去掉顶层目录" } else { "解压去掉顶层目录" }, true, true, {
+                widgets::btn_id(pal, "ns-zip-strip", if zip_on { BtnKind::Tonal } else { BtnKind::Outlined }, Some("check"), if zip_on { ail_core::i18n::tr("已开启：解压去掉顶层目录") } else { ail_core::i18n::tr("解压去掉顶层目录") }, true, true, {
                     let ow = owner.clone();
                     move |_ev, _w, cx| { ow.update(cx, |r, rcx| { if let Some(Modal::Svc(s)) = r.modal.as_mut() { s.zip_strip_root = !s.zip_strip_root; } rcx.notify(); }).ok(); }
                 }).into_any_element(),
-                Some("很多 GitHub 压缩包会多包一层版本目录，开启后会先剥掉这层再解压。"),
+                Some(ail_core::i18n::tr("很多 GitHub 压缩包会多包一层版本目录，开启后会先剥掉这层再解压。")),
             ));
         }
     } else {
-        let pkg_ent = uf::input_ent(root, &ik("pypiPackage"), window, cx, "", "如 open-webui", false);
-        sec_u = sec_u.child(field_shell(pal, "PyPI 包名", "update.package", true, uf::render_input(pal, &pkg_ent, true, 36.0, true), Some("例如 open-webui。")));
+        let pkg_ent = uf::input_ent(root, &ik("pypiPackage"), window, cx, "", ail_core::i18n::tr("如 open-webui"), false);
+        sec_u = sec_u.child(field_shell(pal, ail_core::i18n::tr("PyPI 包名"), "update.package", true, uf::render_input(pal, &pkg_ent, true, 36.0, true), Some(ail_core::i18n::tr("例如 open-webui。"))));
     }
     if !st.schema_mode {
-        let cv_ent = uf::input_ent(root, &ik("currentVersion"), window, cx, "", "手动钉死当前版本（留空 = 自动检测）", false);
-        let un_ent = uf::input_ent(root, &ik("updateNote"), window, cx, "", "版本更新备注说明（可选）", false);
+        let cv_ent = uf::input_ent(root, &ik("currentVersion"), window, cx, "", ail_core::i18n::tr("手动钉死当前版本（留空 = 自动检测）"), false);
+        let un_ent = uf::input_ent(root, &ik("updateNote"), window, cx, "", ail_core::i18n::tr("版本更新备注说明（可选）"), false);
         sec_u = sec_u.child(grid2(
-            field_shell(pal, "手动版本（本机）", "update.currentVersion", false, uf::render_input(pal, &cv_ent, true, 36.0, true), Some("一般留空，避免把自动检测值钉死。")),
-            field_shell(pal, "更新备注（本机）", "update.note", false, uf::render_input(pal, &un_ent, false, 36.0, true), Some("只属于当前服务实例，不会写进模板。")),
+            field_shell(pal, ail_core::i18n::tr("手动版本（本机）"), "update.currentVersion", false, uf::render_input(pal, &cv_ent, true, 36.0, true), Some(ail_core::i18n::tr("一般留空，避免把自动检测值钉死。"))),
+            field_shell(pal, ail_core::i18n::tr("更新备注（本机）"), "update.note", false, uf::render_input(pal, &un_ent, false, 36.0, true), Some(ail_core::i18n::tr("只属于当前服务实例，不会写进模板。"))),
         ));
     }
     col = col.child(sec_u);
 
     // ================= 06 参数字段 =================
-    let mut sec_f = section_card(pal, "06", &format!("参数字段定义（{} 项，可选）", st.field_rows.len()), "这些字段会出现在引用此模板的所有服务的「编辑参数」里；默认值可留空（没有默认值，由用户填写）。不配置也能正常启动服务。");
+    let mut sec_f = section_card(pal, "06", &ail_core::tf!("参数字段定义（{} 项，可选）", st.field_rows.len()), ail_core::i18n::tr("这些字段会出现在引用此模板的所有服务的「编辑参数」里；默认值可留空（没有默认值，由用户填写）。不配置也能正常启动服务。"));
     sec_f = sec_f.child(
         div()
             .w_full()
@@ -1484,8 +1484,8 @@ fn render_form(
             .justify_between()
             .gap(px(10.0))
             .mb(px(10.0))
-            .child(div().text_size(px(12.0)).line_height(px(18.0)).text_color(pal.on_surface_dim).child("支持 bool / text / number / select / path 等类型；参数键名会自动生成，可手动修改。"))
-            .child(widgets::btn_id(pal, "ns-add-field", BtnKind::Tonal, Some("plus"), "新增参数", true, true, {
+            .child(div().text_size(px(12.0)).line_height(px(18.0)).text_color(pal.on_surface_dim).child(ail_core::i18n::tr("支持 bool / text / number / select / path 等类型；参数键名会自动生成，可手动修改。")))
+            .child(widgets::btn_id(pal, "ns-add-field", BtnKind::Tonal, Some("plus"), ail_core::i18n::tr("新增参数"), true, true, {
                 let ow = owner.clone();
                 move |_ev, w, cx| {
                     ow.update(cx, |r, rcx| {
@@ -1495,7 +1495,7 @@ fn render_form(
                             s.next_fid += 1;
                             let idx = s.field_rows.len() + 1;
                             let f = FieldSpec {
-                                key: format!("arg{idx}"), label: format!("参数 {idx}"), arg: Some(format!("--arg{idx}")),
+                                key: format!("arg{idx}"), label: ail_core::tf!("参数 {idx}"), arg: Some(format!("--arg{idx}")),
                                 env: None, group: "advanced".into(), kind: "text".into(), default: None,
                                 desc: None, unit: None, options: None, flag_only: false, invert: false, sep: None, multi: false,
                             };
@@ -1520,7 +1520,7 @@ fn render_form(
                 .justify_center()
                 .text_size(px(12.0))
                 .text_color(pal.on_surface_dim)
-                .child("还没有参数项；点右上角「新增参数」添加第一项。"),
+                .child(ail_core::i18n::tr("还没有参数项；点右上角「新增参数」添加第一项。")),
         );
     }
     for (idx, (fid, _f)) in st.field_rows.iter().enumerate() {
@@ -1529,11 +1529,11 @@ fn render_form(
     col = col.child(sec_f);
 
     // ================= 07 说明与 AI 补充 =================
-    let notes_ent = uf::area_ent(root, &ik("notes"), window, cx, "", "服务说明、注意事项或常用命令（会显示在服务详情页）");
-    let ai_notes_ent = uf::input_ent(root, &ik("aiNotes"), window, cx, "", "给 AI 的补充要求，如：用 5080 显卡跑、端口固定 5000", false);
-    let mut sec_n = section_card(pal, "07", "说明与 AI 补充", "备注会显示在服务详情页；AI 补充输入只影响本次 AI 请求，不会写进配置。");
-    sec_n = sec_n.child(field_shell(pal, if st.schema_mode { "模板说明" } else { "服务说明" }, "notes", false, uf::render_area(pal, &notes_ent, 76.0, false), Some("可留空；显示在服务详情页底部的说明卡片。")));
-    sec_n = sec_n.child(field_shell(pal, "AI 补充说明", "仅用于 AI 请求", false, uf::render_input(pal, &ai_notes_ent, false, 36.0, true), Some("点击「AI 生成 / 完善」时一并发送给 AI，不会写进模板或服务定义。")));
+    let notes_ent = uf::area_ent(root, &ik("notes"), window, cx, "", ail_core::i18n::tr("服务说明、注意事项或常用命令（会显示在服务详情页）"));
+    let ai_notes_ent = uf::input_ent(root, &ik("aiNotes"), window, cx, "", ail_core::i18n::tr("给 AI 的补充要求，如：用 5080 显卡跑、端口固定 5000"), false);
+    let mut sec_n = section_card(pal, "07", ail_core::i18n::tr("说明与 AI 补充"), ail_core::i18n::tr("备注会显示在服务详情页；AI 补充输入只影响本次 AI 请求，不会写进配置。"));
+    sec_n = sec_n.child(field_shell(pal, if st.schema_mode { ail_core::i18n::tr("模板说明") } else { ail_core::i18n::tr("服务说明") }, "notes", false, uf::render_area(pal, &notes_ent, 76.0, false), Some(ail_core::i18n::tr("可留空；显示在服务详情页底部的说明卡片。"))));
+    sec_n = sec_n.child(field_shell(pal, ail_core::i18n::tr("AI 补充说明"), ail_core::i18n::tr("仅用于 AI 请求"), false, uf::render_input(pal, &ai_notes_ent, false, 36.0, true), Some(ail_core::i18n::tr("点击「AI 生成 / 完善」时一并发送给 AI，不会写进模板或服务定义。"))));
     col = col.child(sec_n);
 
     col.into_any_element()
@@ -1569,7 +1569,7 @@ fn field_shell(
                 .text_size(px(10.0))
                 .font_weight(FontWeight::SEMIBOLD)
                 .whitespace_nowrap()
-                .child("必填"),
+                .child(ail_core::i18n::tr("必填")),
         );
     }
     let mut head = div().w_full().flex().items_center().justify_between().gap(px(10.0)).child(left);
@@ -1671,12 +1671,12 @@ fn render_field_row(root: &mut Root, pal: &Palette, owner: &WeakEntity<Root>, wi
 
     let kind_pills = mini_group(
         &format!("fk-kind-{fid}"),
-        &[("text", "文本"), ("number", "数值"), ("bool", "开关"), ("select", "选项"), ("path", "路径"), ("password", "密码")],
+        &[("text", ail_core::i18n::tr("文本")), ("number", ail_core::i18n::tr("数值")), ("bool", ail_core::i18n::tr("开关")), ("select", ail_core::i18n::tr("选项")), ("path", ail_core::i18n::tr("路径")), ("password", ail_core::i18n::tr("密码"))],
         &kind_cur,
         &kind_e,
     );
-    let group_pills = mini_group(&format!("fk-group-{fid}"), &[("basic", "常用"), ("advanced", "高级")], &group_cur, &group_e);
-    let mode_pills = mini_group(&format!("fk-mode-{fid}"), &[("arg", "命令行参数"), ("env", "环境变量")], &mode_cur, &mode_e);
+    let group_pills = mini_group(&format!("fk-group-{fid}"), &[("basic", ail_core::i18n::tr("常用")), ("advanced", ail_core::i18n::tr("高级"))], &group_cur, &group_e);
+    let mode_pills = mini_group(&format!("fk-mode-{fid}"), &[("arg", ail_core::i18n::tr("命令行参数")), ("env", ail_core::i18n::tr("环境变量"))], &mode_cur, &mode_e);
 
     // 统一的字段小标题：淡色 11px，位于控件上方。
     let cap = |t: &str| {
@@ -1714,17 +1714,17 @@ fn render_field_row(root: &mut Root, pal: &Palette, owner: &WeakEntity<Root>, wi
             div()
                 .w(px(220.0))
                 .flex_none()
-                .child(cap("配置键"))
+                .child(cap(ail_core::i18n::tr("配置键")))
                 .child(uf::render_input(pal, &key_e, true, 32.0, true)),
         )
         .child(
             div()
                 .flex_1()
                 .min_w(px(0.0))
-                .child(cap("显示名称"))
+                .child(cap(ail_core::i18n::tr("显示名称")))
                 .child(uf::render_input(pal, &label_e, false, 32.0, true)),
         )
-        .child(widgets::btn_id(pal, format!("frow-del-{fid}"), BtnKind::Danger, Some("trash"), "删除", true, true, {
+        .child(widgets::btn_id(pal, format!("frow-del-{fid}"), BtnKind::Danger, Some("trash"), ail_core::i18n::tr("删除"), true, true, {
             let ow = owner.clone();
             move |_ev, _w, cx| {
                 ow.update(cx, |r, rcx| {
@@ -1745,12 +1745,12 @@ fn render_field_row(root: &mut Root, pal: &Palette, owner: &WeakEntity<Root>, wi
         .flex_wrap()
         .items_end()
         .gap(px(20.0))
-        .child(div().flex_none().child(cap("显示分组")).child(group_pills))
-        .child(div().flex_none().child(cap("传参方式")).child(mode_pills))
-        .child(div().flex_none().child(cap("字段类型")).child(kind_pills));
+        .child(div().flex_none().child(cap(ail_core::i18n::tr("显示分组"))).child(group_pills))
+        .child(div().flex_none().child(cap(ail_core::i18n::tr("传参方式"))).child(mode_pills))
+        .child(div().flex_none().child(cap(ail_core::i18n::tr("字段类型"))).child(kind_pills));
 
     let active_map = if mode_cur == "env" { &env_e } else { &arg_e };
-    let map_caption = if mode_cur == "env" { "环境变量名" } else { "命令行参数名" };
+    let map_caption = if mode_cur == "env" { ail_core::i18n::tr("环境变量名") } else { ail_core::i18n::tr("命令行参数名") };
     let map_row = div()
         .w_full()
         .mt(px(12.0))
@@ -1769,21 +1769,21 @@ fn render_field_row(root: &mut Root, pal: &Palette, owner: &WeakEntity<Root>, wi
             div()
                 .w(px(200.0))
                 .flex_none()
-                .child(cap("默认值（可选）"))
+                .child(cap(ail_core::i18n::tr("默认值（可选）")))
                 .child(uf::render_input(pal, &def_e, false, 32.0, true)),
         )
         .child(
             div()
                 .w(px(96.0))
                 .flex_none()
-                .child(cap("单位（可选）"))
+                .child(cap(ail_core::i18n::tr("单位（可选）")))
                 .child(uf::render_input(pal, &unit_e, false, 32.0, true)),
         );
 
     let desc_row = div()
         .w_full()
         .mt(px(12.0))
-        .child(cap("字段说明（可选）"))
+        .child(cap(ail_core::i18n::tr("字段说明（可选）")))
         .child(uf::render_input(pal, &desc_e, false, 32.0, true));
 
     div()
@@ -1803,22 +1803,22 @@ fn render_field_row(root: &mut Root, pal: &Palette, owner: &WeakEntity<Root>, wi
 
 fn render_online_card(pal: &Palette, owner: &WeakEntity<Root>, onl: &lookup::OnlineLookupResult) -> AnyElement {
     if !onl.ok {
-        return div().mt(px(8.0)).child(uf::alert(pal, "err", "在线查询未成功", onl.error.as_deref().unwrap_or("未找到匹配的 GitHub 仓库，可手动填写 owner/repo"))).into_any_element();
+        return div().mt(px(8.0)).child(uf::alert(pal, "err", ail_core::i18n::tr("在线查询未成功"), onl.error.as_deref().unwrap_or(ail_core::i18n::tr("未找到匹配的 GitHub 仓库，可手动填写 owner/repo")))).into_any_element();
     }
     let mut meta = div().mt(px(8.0)).flex().flex_wrap().gap(px(6.0));
     if let Some(r) = &onl.repo {
-        meta = meta.child(uf::badge(pal, &format!("仓库 {r}"), true, pal.p));
+        meta = meta.child(uf::badge(pal, &ail_core::tf!("仓库 {r}"), true, pal.p));
     }
     if onl.stars > 0 {
         meta = meta.child(uf::badge(pal, &format!("★ {} stars · {} forks", onl.stars, onl.forks), false, pal.on_surface_var));
     }
     if let Some(lt) = &onl.latest_tag {
-        meta = meta.child(uf::badge(pal, &format!("最新版本 {lt}"), false, pal.ok));
+        meta = meta.child(uf::badge(pal, &ail_core::tf!("最新版本 {lt}"), false, pal.ok));
     }
     if let Some(ls) = &onl.logo_source {
-        meta = meta.child(uf::badge(pal, &format!("logo 来源：{ls}"), false, pal.on_surface_dim));
+        meta = meta.child(uf::badge(pal, &ail_core::tf!("logo 来源：{ls}"), false, pal.on_surface_dim));
     }
-    let meta_txt = format!("README {} 字 · 文档 {} 篇", onl.readme_chars, onl.doc_files);
+    let meta_txt = ail_core::tf!("README {} 字 · 文档 {} 篇", onl.readme_chars, onl.doc_files);
     meta = meta.child(uf::badge(pal, &meta_txt, false, pal.on_surface_dim));
 
     let mut assets_row = div().mt(px(8.0)).flex().flex_wrap().gap(px(6.0));
@@ -1852,10 +1852,10 @@ fn render_online_card(pal: &Palette, owner: &WeakEntity<Root>, onl: &lookup::Onl
         .border_1()
         .border_color(pal.outline_var)
         .child(meta)
-        .when(!onl.assets.is_empty(), |e| e.child(div().mt(px(8.0)).text_size(px(11.0)).text_color(pal.on_surface_dim).child("最新 Release 下载资产（点击浏览器打开）：")).child(assets_row))
+        .when(!onl.assets.is_empty(), |e| e.child(div().mt(px(8.0)).text_size(px(11.0)).text_color(pal.on_surface_dim).child(ail_core::i18n::tr("最新 Release 下载资产（点击浏览器打开）："))).child(assets_row))
         .when(!onl.release_tags.is_empty(), |e| {
             let tags = onl.release_tags.iter().take(8).cloned().collect::<Vec<_>>().join("、");
-            e.child(div().mt(px(8.0)).text_size(px(11.0)).text_color(pal.on_surface_dim).child(format!("最近 tags：{tags}")))
+            e.child(div().mt(px(8.0)).text_size(px(11.0)).text_color(pal.on_surface_dim).child(ail_core::tf!("最近 tags：{tags}")))
         })
         .into_any_element()
 }

@@ -76,7 +76,7 @@ impl ConfigStore {
                     if let Some(schema) = schemas.iter().find(|s| s.id.eq_ignore_ascii_case(sid)) {
                         def = crate::schemas::merge_schema_instance(schema, &def);
                     } else {
-                        self.log_error(Some(&file), &format!("实例引用的模板不存在：{sid}"));
+                        self.log_error(Some(&file), &crate::tf!("实例引用的模板不存在：{sid}"));
                     }
                 }
                 let key = def.id.to_lowercase();
@@ -270,6 +270,7 @@ impl ConfigStore {
         if s.log_retention_days > 3650 {
             s.log_retention_days = 3650;
         }
+        s.language = crate::i18n::normalize_lang(&s.language).to_string();
         s
     }
 

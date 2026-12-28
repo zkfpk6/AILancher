@@ -348,7 +348,7 @@ impl Root {
                 .unwrap_or(false);
             if !has_token {
                 self.toast(
-                    "GitHub 请求失败：当前未配置 GitHub Token（匿名仅 60 次/小时），请在「设置 → 网络与启动」填写 Token",
+                    ail_core::i18n::tr("GitHub 请求失败：当前未配置 GitHub Token（匿名仅 60 次/小时），请在「设置 → 网络与启动」填写 Token"),
                     ToastLevel::Error,
                     cx,
                 );
@@ -503,9 +503,9 @@ impl Root {
                 if let Some((ok, msg)) = self.update_mgr.take_install_result(&did) {
                     if ok {
                         need_reload = true;
-                        self.toast(format!("{dname} 更新完成"), ToastLevel::Ok, cx);
+                        self.toast(ail_core::tf!("{dname} 更新完成"), ToastLevel::Ok, cx);
                     } else {
-                        self.toast(format!("{dname} 更新失败：{msg}"), ToastLevel::Error, cx);
+                        self.toast(ail_core::tf!("{dname} 更新失败：{msg}"), ToastLevel::Error, cx);
                     }
                 }
             }
@@ -609,7 +609,7 @@ impl Root {
         match action {
             ProcAction::CopyPid => {
                 cx.write_to_clipboard(arc_gpui::gpui_kit::ClipboardItem::new_string(menu.pid.to_string()));
-                self.toast(format!("已复制 PID {}", menu.pid), ToastLevel::Ok, cx);
+                self.toast(ail_core::tf!("已复制 PID {}", menu.pid), ToastLevel::Ok, cx);
             }
             ProcAction::Locate => {
                 let exe = snap
@@ -619,14 +619,14 @@ impl Root {
                     .map(|p| p.exe.clone())
                     .unwrap_or_default();
                 if exe.is_empty() {
-                    self.toast("无法定位该进程的可执行文件", ToastLevel::Error, cx);
+                    self.toast(ail_core::i18n::tr("无法定位该进程的可执行文件"), ToastLevel::Error, cx);
                 } else {
                     self.reveal(&exe, cx);
                 }
             }
             ProcAction::Kill => {
                 ail_core::proc::kill_pid(menu.pid);
-                self.toast(format!("已结束 {} (#{})", menu.name, menu.pid), ToastLevel::Ok, cx);
+                self.toast(ail_core::tf!("已结束 {} (#{})", menu.name, menu.pid), ToastLevel::Ok, cx);
             }
         }
         cx.notify();
@@ -648,7 +648,7 @@ impl Root {
                         self.selected = None;
                     }
                 }
-                self.toast(format!("配置已重新加载 · {n} 个服务"), ToastLevel::Ok, cx);
+                self.toast(ail_core::tf!("配置已重新加载 · {n} 个服务"), ToastLevel::Ok, cx);
             }
             MiniAction::OpenFolder => {
                 let dir = self.paths.services_dir().to_string_lossy().to_string();
@@ -668,9 +668,9 @@ impl Root {
         self.settings.theme = next.to_string();
         let _ = self.store.save_settings(&self.settings);
         let label = match next {
-            "dark" => "深色",
-            "light" => "浅色",
-            _ => "跟随系统",
+            "dark" => ail_core::i18n::tr("深色"),
+            "light" => ail_core::i18n::tr("浅色"),
+            _ => ail_core::i18n::tr("跟随系统"),
         };
         self.toast(label, ToastLevel::Info, cx);
         cx.notify();
@@ -765,7 +765,7 @@ impl Root {
                 ok: res.is_ok(),
             }
         });
-        self.toast(format!("正在启动 {name}"), ToastLevel::Info, cx);
+        self.toast(ail_core::tf!("正在启动 {name}"), ToastLevel::Info, cx);
         self.log_lines.clear();
         self.log_next = 0;
         self.log_base = 0;
@@ -804,7 +804,7 @@ impl Root {
 
     pub fn stop_all(&mut self, cx: &mut Context<Self>) {
         self.runner.stop_all();
-        self.toast("已发出停止全部服务指令", ToastLevel::Info, cx);
+        self.toast(ail_core::i18n::tr("已发出停止全部服务指令"), ToastLevel::Info, cx);
         cx.notify();
     }
 
@@ -857,7 +857,7 @@ impl Root {
                 if dir.is_dir() {
                     self.reveal(&dir.to_string_lossy(), cx);
                 } else {
-                    self.toast("还没有可打开的位置", ToastLevel::Info, cx);
+                    self.toast(ail_core::i18n::tr("还没有可打开的位置"), ToastLevel::Info, cx);
                 }
             }
         }
@@ -892,7 +892,7 @@ impl Root {
                 return;
             }
         }
-        self.toast(format!("{} 的程序目录不存在", def.name), ToastLevel::Info, cx);
+        self.toast(ail_core::tf!("{} 的程序目录不存在", def.name), ToastLevel::Info, cx);
     }
 
     /// 用资源管理器打开目录，或定位到文件。
@@ -913,7 +913,7 @@ impl Root {
                 let _ = Command::new("explorer.exe").arg(&path).spawn();
             });
         } else {
-            self.toast(format!("路径不存在：{normalized}"), ToastLevel::Info, cx);
+            self.toast(ail_core::tf!("路径不存在：{normalized}"), ToastLevel::Info, cx);
         }
         cx.notify();
     }
@@ -1004,7 +1004,7 @@ impl Root {
         if let Some(hw) = self.hw.as_ref() {
             let txt = crate::page_hw::summary_text(hw);
             cx.write_to_clipboard(arc_gpui::gpui_kit::ClipboardItem::new_string(txt));
-            self.toast("概要已复制到剪贴板", ToastLevel::Ok, cx);
+            self.toast(ail_core::i18n::tr("概要已复制到剪贴板"), ToastLevel::Ok, cx);
         }
         cx.notify();
     }

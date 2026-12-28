@@ -321,7 +321,7 @@ fn write_atomic(path: &Path, text: &str) -> Result<(), String> {
 pub fn save_schema_definition(def: &ServiceDef, paths: &AppPaths) -> Result<(), String> {
     let id = def.id.trim().to_lowercase();
     if !Regex::new(r"^[a-z0-9][a-z0-9_-]{0,47}$").unwrap().is_match(&id) {
-        return Err("模板 id 只能使用小写字母、数字、- 和 _，以字母或数字开头，最多 48 个字符".into());
+        return Err(crate::i18n::tr("模板 id 只能使用小写字母、数字、- 和 _，以字母或数字开头，最多 48 个字符").into());
     }
     let dir = paths.schemas_dir();
     fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
@@ -363,7 +363,7 @@ pub fn normalize_schema_for_save(def: &mut ServiceDef, existing: &[ServiceDef]) 
                 if Regex::new(r"(?i)^(localhost|127\.0\.0\.1|\d{1,3}(\.\d{1,3}){3})(:\d+)?").unwrap().is_match(&w) {
                     Some(format!("http://{w}"))
                 } else {
-                    warnings.push("web 不是有效的 http/https 地址，已忽略".into());
+                    warnings.push(crate::i18n::tr("web 不是有效的 http/https 地址，已忽略").into());
                     None
                 }
             }
@@ -391,7 +391,7 @@ pub fn normalize_schema_for_save(def: &mut ServiceDef, existing: &[ServiceDef]) 
     def.status = Some(match st_kind.as_str() {
         "port" => {
             if st.port < 1 || st.port > 65535 {
-                warnings.push("状态检测的端口不在 1–65535 范围内，已改为 none".into());
+                warnings.push(crate::i18n::tr("状态检测的端口不在 1–65535 范围内，已改为 none").into());
                 StatusSpec { kind: "none".into(), ..Default::default() }
             } else {
                 StatusSpec { kind: "port".into(), port: st.port, cmd_match: st.cmd_match.map(|s| s.trim().to_string()).filter(|s| !s.is_empty()), process_name: None }
@@ -400,7 +400,7 @@ pub fn normalize_schema_for_save(def: &mut ServiceDef, existing: &[ServiceDef]) 
         "process" => {
             let pn = st.process_name.unwrap_or_default().trim().trim_end_matches(".exe").to_string();
             if pn.is_empty() {
-                warnings.push("进程名称为空，状态检测已改为 none".into());
+                warnings.push(crate::i18n::tr("进程名称为空，状态检测已改为 none").into());
                 StatusSpec { kind: "none".into(), ..Default::default() }
             } else {
                 StatusSpec { kind: "process".into(), process_name: Some(pn), port: 0, cmd_match: None }
@@ -435,7 +435,7 @@ pub fn normalize_schema_for_save(def: &mut ServiceDef, existing: &[ServiceDef]) 
         }
         if key.is_empty() || !keys.insert(key.to_lowercase()) { continue; }
         if arg.is_none() && env.is_none() && !web_keys.iter().any(|k| k.eq_ignore_ascii_case(&key)) {
-            warnings.push(format!("字段 {key} 没有 arg 或 env（也不属于 Web 地址/端口），已忽略"));
+            warnings.push(crate::tf!("字段 {key} 没有 arg 或 env（也不属于 Web 地址/端口），已忽略"));
             continue;
         }
         let kind = f.kind.trim().to_lowercase();
@@ -464,7 +464,7 @@ pub fn normalize_schema_for_save(def: &mut ServiceDef, existing: &[ServiceDef]) 
         let has_host = wa.host_field.is_some() || wa.host_default.is_some();
         let has_port = wa.port_field.is_some() || wa.port_default.is_some();
         if !has_host && !has_port {
-            warnings.push("webAccess 至少需要地址字段或端口字段，已忽略".into());
+            warnings.push(crate::i18n::tr("webAccess 至少需要地址字段或端口字段，已忽略").into());
         } else {
             def.web_access = Some(wa);
         }
@@ -491,7 +491,7 @@ pub fn normalize_schema_for_save(def: &mut ServiceDef, existing: &[ServiceDef]) 
         dep.bundled.retain(|b| !b.asset.trim().is_empty() && !b.path.trim().is_empty());
         let repo_ok = dep.repo.as_deref().map(|r| crate::lookup::normalize_repo(r).is_some()).unwrap_or(true);
         if !repo_ok {
-            warnings.push("deploy.repo 不是有效的 GitHub 仓库，已忽略部署配置".into());
+            warnings.push(crate::i18n::tr("deploy.repo 不是有效的 GitHub 仓库，已忽略部署配置").into());
             def.deploy = None;
         } else if let Some(r) = dep.repo.as_deref() {
             dep.repo = crate::lookup::normalize_repo(r).or_else(|| Some(r.to_string()));
@@ -513,7 +513,7 @@ pub fn normalize_schema_for_save(def: &mut ServiceDef, existing: &[ServiceDef]) 
             "github-release" | "github-commits" | "github-tags" => {
                 let raw_repo = u.repo.clone().unwrap_or_default();
                 if raw_repo.trim().is_empty() {
-                    warnings.push("update.repo 为空，已忽略更新配置".into());
+                    warnings.push(crate::i18n::tr("update.repo 为空，已忽略更新配置").into());
                 } else if let Some(nr) = crate::lookup::normalize_repo(&raw_repo) {
                     u.repo = Some(nr);
                     if u.current_type.trim().is_empty() { u.current_type = "exe".into(); }
@@ -524,12 +524,12 @@ pub fn normalize_schema_for_save(def: &mut ServiceDef, existing: &[ServiceDef]) 
                     }
                     def.update = Some(u);
                 } else {
-                    warnings.push("update.repo 不是有效的 GitHub 仓库（需要 owner/repo 或 GitHub 链接），已忽略更新配置".into());
+                    warnings.push(crate::i18n::tr("update.repo 不是有效的 GitHub 仓库（需要 owner/repo 或 GitHub 链接），已忽略更新配置").into());
                 }
             }
             "pypi" => {
                 if u.package.as_deref().unwrap_or("").trim().is_empty() {
-                    warnings.push("update.package 为空，已忽略更新配置".into());
+                    warnings.push(crate::i18n::tr("update.package 为空，已忽略更新配置").into());
                 } else {
                     def.update = Some(u);
                 }
@@ -539,7 +539,7 @@ pub fn normalize_schema_for_save(def: &mut ServiceDef, existing: &[ServiceDef]) 
                     def.update = Some(u);
                 }
             }
-            _ => warnings.push("update.kind 不受支持，已忽略更新配置".into()),
+            _ => warnings.push(crate::i18n::tr("update.kind 不受支持，已忽略更新配置").into()),
         }
     }
 
@@ -553,27 +553,27 @@ pub fn normalize_schema_for_save(def: &mut ServiceDef, existing: &[ServiceDef]) 
 pub fn validate_schema_for_save(def: &mut ServiceDef, existing_schemas: &[ServiceDef], allow_existing_id: Option<&str>) -> Option<String> {
     let id_re = Regex::new(r"^[a-z0-9][a-z0-9_-]{0,47}$").unwrap();
     if !id_re.is_match(&def.id) {
-        return Some("模板 ID 只能使用小写字母、数字、- 和 _，以字母或数字开头，最多 48 个字符".into());
+        return Some(crate::i18n::tr("模板 ID 只能使用小写字母、数字、- 和 _，以字母或数字开头，最多 48 个字符").into());
     }
     if existing_schemas.iter().any(|x| {
         !allow_existing_id.map(|a| a.eq_ignore_ascii_case(&x.id)).unwrap_or(false)
             && x.id.eq_ignore_ascii_case(&def.id)
     }) {
-        return Some(format!("已经存在 ID 为「{}」的模板，请换一个 ID", def.id));
+        return Some(crate::tf!("已经存在 ID 为「{}」的模板，请换一个 ID", def.id));
     }
     if def.name.trim().is_empty() {
-        return Some("模板名称不能为空".into());
+        return Some(crate::i18n::tr("模板名称不能为空").into());
     }
     if def.name.chars().count() > 80 {
-        return Some("模板名称不能超过 80 个字符".into());
+        return Some(crate::i18n::tr("模板名称不能超过 80 个字符").into());
     }
     if let Some(st) = &def.status {
         let k = st.kind.to_lowercase();
         if k == "port" && (st.port < 1 || st.port > 65535) {
-            return Some("状态检测选了「监听端口」，请填写 1–65535 之间的端口号（或改选「不检测」）".into());
+            return Some(crate::i18n::tr("状态检测选了「监听端口」，请填写 1–65535 之间的端口号（或改选「不检测」）").into());
         }
         if k == "process" && st.process_name.as_deref().unwrap_or("").trim().is_empty() {
-            return Some("状态检测选了「进程名」，请填写进程名（例如 cloudflared，不带 .exe）".into());
+            return Some(crate::i18n::tr("状态检测选了「进程名」，请填写进程名（例如 cloudflared，不带 .exe）").into());
         }
     }
     None
@@ -641,10 +641,10 @@ pub fn save_new_custom_service(def: &ServiceDef, paths: &AppPaths) -> Result<(),
 /// 保存用户实例的运行位置（可执行文件 / 工作目录 / 网页地址），不改模板。
 pub fn save_instance_runtime_settings(id: &str, exe: &str, cwd: &str, web: &str, paths: &AppPaths) -> Result<(), String> {
     let Some((file, wrapped)) = crate::svcgen::find_service_file(id, paths) else {
-        return Err("找不到这个服务的实例文件，可能已被删除或移动".into());
+        return Err(crate::i18n::tr("找不到这个服务的实例文件，可能已被删除或移动").into());
     };
     if wrapped {
-        return Err("旧版聚合 services.json 不支持在此修改实例参数".into());
+        return Err(crate::i18n::tr("旧版聚合 services.json 不支持在此修改实例参数").into());
     }
     let text = fs::read_to_string(&file).map_err(|e| e.to_string())?;
     let mut inst: ServiceDef = serde_json::from_str(&sanitize_file_text(&text)).map_err(|e| e.to_string())?;

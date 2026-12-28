@@ -298,7 +298,7 @@ impl ServiceRunner {
                 .iter()
                 .find(|d| d.id.eq_ignore_ascii_case(id))
                 .cloned()
-                .ok_or_else(|| format!("未找到服务 {id}"))?;
+                .ok_or_else(|| crate::tf!("未找到服务 {id}"))?;
 
             if !guard.entries.contains_key(&key) {
                 guard
@@ -309,10 +309,10 @@ impl ServiceRunner {
             entry.def = def.clone();
 
             if entry.state == SvcState::Starting {
-                return Err("正在启动，请稍候".into());
+                return Err(crate::i18n::tr("正在启动，请稍候").into());
             }
             if entry.state == SvcState::Stopping {
-                return Err("正在停止，请稍候再启动".into());
+                return Err(crate::i18n::tr("正在停止，请稍候再启动").into());
             }
             let alive = entry
                 .procs
@@ -333,9 +333,9 @@ impl ServiceRunner {
                 {
                     entry.state = SvcState::Running;
                     entry.adopted = true;
-                    entry.message = Some("端口已被占用，视为已在运行".into());
+                    entry.message = Some(crate::i18n::tr("端口已被占用，视为已在运行").into());
                     entry.started = Some(Instant::now());
-                    entry.log("[已在运行] 端口已被占用，未重复启动");
+                    entry.log(crate::i18n::tr("[已在运行] 端口已被占用，未重复启动"));
                     return Ok(());
                 }
             }
@@ -350,7 +350,7 @@ impl ServiceRunner {
             let mut cmds = Vec::with_capacity(def.processes.len());
             let web_ov = overrides.service(&def.id);
             if let Err(e) = crate::web::apply_config(&def, web_ov) {
-                entry.log(&format!("[配置] Web 地址/端口同步失败：{e}"));
+                entry.log(&crate::tf!("[配置] Web 地址/端口同步失败：{e}"));
             }
             for i in 0..def.processes.len() {
                 let c = if i == 0 {
@@ -362,8 +362,8 @@ impl ServiceRunner {
             }
             let Some(first) = cmds.first() else {
                 entry.state = SvcState::Error;
-                entry.message = Some("服务定义里没有进程".into());
-                return Err("服务定义里没有进程".into());
+                entry.message = Some(crate::i18n::tr("服务定义里没有进程").into());
+                return Err(crate::i18n::tr("服务定义里没有进程").into());
             };
             if let Err(e) = self.launch(entry, first, "") {
                 entry.state = SvcState::Error;
@@ -406,8 +406,8 @@ impl ServiceRunner {
                 let mut guard = self.inner.lock().unwrap();
                 if let Some(entry) = guard.entries.get_mut(&key) {
                     if entry.state == SvcState::Starting {
-                        entry.message = Some("主进程已退出，未启动附加进程".into());
-                        entry.log("[主进程已退出] 跳过附加进程启动");
+                        entry.message = Some(crate::i18n::tr("主进程已退出，未启动附加进程").into());
+                        entry.log(crate::i18n::tr("[主进程已退出] 跳过附加进程启动"));
                     }
                 }
             }
@@ -455,7 +455,7 @@ impl ServiceRunner {
 
         let mut child = c
             .spawn()
-            .map_err(|e| format!("启动失败：{}（{e}）", cmd.exe))?;
+            .map_err(|e| crate::tf!("启动失败：{}（{e}）", cmd.exe))?;
         if let Some(job) = entry.job.as_ref() {
             job.assign(&child);
         }
@@ -467,7 +467,7 @@ impl ServiceRunner {
             pump(err, entry.sink.clone(), tag.to_string());
         }
 
-        entry.log(format!("{tag}[启动] {}", cmd.display()));
+        entry.log(crate::tf!("{tag}[启动] {}", cmd.display()));
         for key in ["HTTP_PROXY", "HTTPS_PROXY", "PORT", "DATA_DIR"] {
             if let Some(v) = cmd.env.get(key) {
                 entry.log(format!("{tag}[env] {key}={v}"));
@@ -488,7 +488,7 @@ impl ServiceRunner {
             let entry = guard
                 .entries
                 .get_mut(&key)
-                .ok_or_else(|| format!("未找到服务 {id}"))?;
+                .ok_or_else(|| crate::tf!("未找到服务 {id}"))?;
             entry.state = SvcState::Stopping;
             if let Some(job) = entry.job.as_ref() {
                 job.terminate();
@@ -541,11 +541,11 @@ impl ServiceRunner {
             entry.adopted = false;
             entry.started = None;
             if foreign_port_owner && port.map(proc::is_port_listening).unwrap_or(false) {
-                entry.message = Some("端口仍被其他进程占用，未结束该进程".into());
-                entry.log("[已停止] 端口仍被其他进程占用，未结束该进程");
+                entry.message = Some(crate::i18n::tr("端口仍被其他进程占用，未结束该进程").into());
+                entry.log(crate::i18n::tr("[已停止] 端口仍被其他进程占用，未结束该进程"));
             } else {
                 entry.message = None;
-                entry.log("[已停止]");
+                entry.log(crate::i18n::tr("[已停止]"));
             }
             entry.close_log();
         }
@@ -599,7 +599,7 @@ impl ServiceRunner {
                     let keep = match p.child.try_wait() {
                         Ok(Some(status)) => {
                             let code = status.code().unwrap_or(-1);
-                            sink.lock().unwrap().push(format!(
+                            sink.lock().unwrap().push(crate::tf!(
                                 "{}[进程退出] code={code}",
                                 p.tag
                             ));
@@ -651,7 +651,7 @@ impl ServiceRunner {
                         match primary_code {
                             Some(code) if code != 0 => {
                                 entry.state = SvcState::Error;
-                                entry.message = Some(format!("进程退出，code={code}"));
+                                entry.message = Some(crate::tf!("进程退出，code={code}"));
                             }
                             _ => {
                                 entry.state = SvcState::Stopped;
@@ -671,7 +671,7 @@ impl ServiceRunner {
                         entry.adopted = false;
                         entry.started = None;
                         entry.message = None;
-                        entry.log("[已停止] 未检测到运行状态");
+                        entry.log(crate::i18n::tr("[已停止] 未检测到运行状态"));
                         entry.close_log();
                     }
                 }

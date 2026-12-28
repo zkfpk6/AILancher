@@ -695,22 +695,22 @@ fn clean_os_name(product: &str, build: u32) -> String {
 fn map_edition(edition_id: &str, product: &str) -> String {
     let e = edition_id.to_lowercase();
     if e.contains("professionalworkstation") {
-        return "专业工作站版".into();
+        return crate::i18n::tr("专业工作站版").into();
     }
     if e.contains("professionaleducation") {
-        return "专业教育版".into();
+        return crate::i18n::tr("专业教育版").into();
     }
     if e.contains("professional") || e.contains("pro") {
-        return "专业版".into();
+        return crate::i18n::tr("专业版").into();
     }
     if e.contains("enterprise") {
-        return "企业版".into();
+        return crate::i18n::tr("企业版").into();
     }
     if e.contains("education") {
-        return "教育版".into();
+        return crate::i18n::tr("教育版").into();
     }
     if e == "core" || e.starts_with("core") {
-        return "家庭版".into();
+        return crate::i18n::tr("家庭版").into();
     }
     // 兜底：从产品名里取括号里的版本
     if let (Some(a), Some(b)) = (product.find('（'), product.find('）')) {
@@ -816,9 +816,9 @@ fn collect_inner(db_path: &std::path::Path) -> HwInfo {
         };
     }
     sysinfo.architecture = if cfg!(target_pointer_width = "64") {
-        "64 位".into()
+        crate::i18n::tr("64 位").into()
     } else {
-        "32 位".into()
+        crate::i18n::tr("32 位").into()
     };
     if let Some(s) = by_type(1).next() {
         sysinfo.manufacturer = clean_vendor(&s.str_at(0x04));
@@ -955,7 +955,7 @@ fn collect_inner(db_path: &std::path::Path) -> HwInfo {
         if manufacturer.is_empty() || manufacturer.eq_ignore_ascii_case("unknown") {
             manufacturer = db_prefix(&db.memory_vendors, &part)
                 .cloned()
-                .unwrap_or_else(|| "未知厂商".to_string());
+                .unwrap_or_else(|| crate::i18n::tr("未知厂商").to_string());
         } else {
             manufacturer = clean_vendor(&manufacturer);
         }
@@ -995,8 +995,8 @@ fn collect_inner(db_path: &std::path::Path) -> HwInfo {
         .find(|k| !k.is_empty())
         .unwrap_or_default();
     mem.channel = match mem.module_count {
-        n if n >= 2 => "双通道".into(),
-        1 => "单通道".into(),
+        n if n >= 2 => crate::i18n::tr("双通道").into(),
+        1 => crate::i18n::tr("单通道").into(),
         _ => String::new(),
     };
     info.memory = Some(mem);
@@ -1094,7 +1094,7 @@ fn collect_monitors(db: &HwDb) -> Vec<MonitorInfo> {
             }
             m.name = if parts.is_empty() {
                 if m.name.is_empty() {
-                    "显示器".into()
+                    crate::i18n::tr("显示器").into()
                 } else {
                     m.name.clone()
                 }
@@ -1130,7 +1130,7 @@ fn collect_monitors(db: &HwDb) -> Vec<MonitorInfo> {
             && dm.pels_width > 0
         {
             out.push(MonitorInfo {
-                name: "主显示器".into(),
+                name: crate::i18n::tr("主显示器").into(),
                 active: true,
                 resolution: format!("{} × {}", dm.pels_width, dm.pels_height),
                 refresh_rate: dm.display_frequency as i32,
@@ -1497,7 +1497,7 @@ fn build_mem_config(hw: &HwInfo) -> String {
     let parts = if uniform {
         format!("{} × {}", caps.len(), fmt_gb(caps[0]))
     } else {
-        format!("{} 条共 {}", caps.len(), fmt_gb(total))
+        crate::tf!("{} 条共 {}", caps.len(), fmt_gb(total))
     };
     let mut cfg = parts;
     if !speed_str.is_empty() {
@@ -1505,7 +1505,7 @@ fn build_mem_config(hw: &HwInfo) -> String {
         cfg.push_str(&speed_str);
     }
     if caps.len() >= 2 {
-        cfg.push_str(" · 双通道");
+        cfg.push_str(crate::i18n::tr(" · 双通道"));
     }
     cfg
 }
@@ -1516,10 +1516,10 @@ fn build_mem_config(hw: &HwInfo) -> String {
 pub fn debug_smbios() -> Vec<String> {
     let mut out = Vec::new();
     let Some(table) = smbios_table() else {
-        out.push("读取 SMBIOS 失败".into());
+        out.push(crate::i18n::tr("读取 SMBIOS 失败").into());
         return out;
     };
-    out.push(format!("SMBIOS 表长度 {} 字节", table.len()));
+    out.push(crate::tf!("SMBIOS 表长度 {} 字节", table.len()));
     for s in smbios_walk(&table) {
         match s.ty {
             0 => out.push(format!(
@@ -1606,7 +1606,7 @@ pub fn debug_smbios() -> Vec<String> {
 pub fn debug_raw(ty: u8) -> Vec<String> {
     let mut out = Vec::new();
     let Some(table) = smbios_table() else {
-        out.push("读取 SMBIOS 失败".into());
+        out.push(crate::i18n::tr("读取 SMBIOS 失败").into());
         return out;
     };
     for s in smbios_walk(&table) {
@@ -1634,7 +1634,7 @@ pub fn debug_monitors() -> Vec<String> {
         if unsafe { EnumDisplayDevicesW(std::ptr::null(), ai, &mut adapter, 0) } == 0 {
             break;
         }
-        out.push(format!(
+        out.push(crate::tf!(
             "适配器[{ai}] name={:?} string={:?} flags={:#010x} id={:?}",
             wstr(&adapter.device_name),
             wstr(&adapter.device_string),
@@ -1653,7 +1653,7 @@ pub fn debug_monitors() -> Vec<String> {
             }
             let id = wstr(&mon.device_id);
             let edid_len = read_edid(&id).map(|v| v.len());
-            out.push(format!(
+            out.push(crate::tf!(
                 "  显示器[{mi}] name={:?} string={:?} flags={:#010x} id={id:?} edidLen={edid_len:?}",
                 wstr(&mon.device_name),
                 wstr(&mon.device_string),
@@ -1668,7 +1668,7 @@ pub fn debug_monitors() -> Vec<String> {
 pub fn debug_gpu_registry() -> Vec<String> {
     let mut out = Vec::new();
     let Some(class) = reg_open(DISPLAY_CLASS) else {
-        out.push("打不开显示类注册表键".into());
+        out.push(crate::i18n::tr("打不开显示类注册表键").into());
         return out;
     };
     for sub in reg_subkeys(&class) {

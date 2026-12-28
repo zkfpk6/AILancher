@@ -417,7 +417,7 @@ pub fn input_option_pills(
 ) -> AnyElement {
     let mut list = opts.to_vec();
     if !current.is_empty() && !opts.iter().any(|o| o.value == current) {
-        list.insert(0, OptionSpec { value: current.to_string(), label: format!("当前：{current}"), desc: None });
+        list.insert(0, OptionSpec { value: current.to_string(), label: ail_core::tf!("当前：{current}"), desc: None });
     }
     let mut row = div().flex().flex_wrap().gap(px(6.0));
     for (i, o) in list.iter().enumerate() {

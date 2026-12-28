@@ -116,6 +116,12 @@ fn main() {
             settings.seed = s;
         }
     }
+    if let Ok(l) = std::env::var("AIL_LANG") {
+        if !l.trim().is_empty() {
+            settings.language = ail_core::i18n::normalize_lang(&l).to_string();
+        }
+    }
+    ail_core::i18n::set_lang(&settings.language);
     let defs = store.load_services();
     let overrides = store.load_overrides();
 
@@ -262,7 +268,7 @@ fn main() {
                             if std::env::var("AIL_RELEASE_FAKE").map(|v| v == "1").unwrap_or(false) {
                                 if let Some(Modal::Release(st)) = r.modal.as_mut() {
                                     let names = (1..=28)
-                                        .map(|i| format!("示例长名字进程-{i:02}-用于验证结果列表可以完整滚动显示"))
+                                        .map(|i| ail_core::tf!("示例长名字进程-{i:02}-用于验证结果列表可以完整滚动显示"))
                                         .collect();
                                     st.result = Some(ail_core::memrel::ReleaseResult {
                                         mode: "full".into(),
@@ -272,7 +278,7 @@ fn main() {
                                         killed: 28,
                                         killed_names: names,
                                         trimmed: 284,
-                                        message: Some("已结束后台示例进程并回收工作集。这里是一段较长的说明，用来让结果卡片超过弹窗可视高度，验证内容能够滚动而不是被底部按钮遮住。".into()),
+                                        message: Some(ail_core::i18n::tr("已结束后台示例进程并回收工作集。这里是一段较长的说明，用来让结果卡片超过弹窗可视高度，验证内容能够滚动而不是被底部按钮遮住。").into()),
                                     });
                                 }
                             }

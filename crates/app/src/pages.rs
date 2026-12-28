@@ -182,11 +182,11 @@ pub fn fmt_uptime(sec: f64) -> String {
     let h = (sec % 86400) / 3600;
     let m = (sec % 3600) / 60;
     if d > 0 {
-        format!("{d} 天 {h} 小时")
+        ail_core::tf!("{d} 天 {h} 小时")
     } else if h > 0 {
-        format!("{h} 小时 {m} 分")
+        ail_core::tf!("{h} 小时 {m} 分")
     } else {
-        format!("{m} 分")
+        ail_core::tf!("{m} 分")
     }
 }
 
@@ -320,7 +320,7 @@ pub fn empty_state(pal: &Palette) -> impl IntoElement {
         .gap(px(14.0))
         .text_color(pal.on_surface_dim)
         .child(div().opacity(0.28).child(icons::empty_mark(46.0, pal.on_surface_dim)))
-        .child(div().text_size(px(13.0)).child("选择左侧服务"))
+        .child(div().text_size(px(13.0)).child(ail_core::i18n::tr("选择左侧服务")))
 }
 
 // ---------------------------------------------------------------- 概览页
@@ -537,13 +537,13 @@ fn ov_slices(v: &View, d: &DimDef, colors: &HashMap<String, Hsla>) -> (Vec<Slice
     let other = (used - svc_sum - proc_sum).max(0.0);
     if other > d.min_p.max(d.min_s) {
         list.push(Slice {
-            label: "其他进程".into(),
+            label: ail_core::i18n::tr("其他进程").into(),
             value: other,
             color: other_col,
         });
     }
     list.push(Slice {
-        label: "空闲".into(),
+        label: ail_core::i18n::tr("空闲").into(),
         value: (cap - used).max(0.0),
         color: free_col,
     });
@@ -562,22 +562,22 @@ pub fn overview(v: &View) -> AnyElement {
         .filter(|d| matches!(v.state_of(&d.id), SvcState::Running | SvcState::Starting))
         .count();
     let sub = if s.ts > 0.0 {
-        format!(
+        ail_core::tf!(
             "采样于 {} · 每 2 秒刷新 · 运行中 {} / {} 个服务",
             fmt_clock_ms(s.ts),
             running,
             v.defs.len()
         )
     } else {
-        "等待采样…".to_string()
+        ail_core::i18n::tr("等待采样…").to_string()
     };
 
     let e_hist = entity.clone();
-    let b_hist = widgets::btn(&pal, BtnKind::Outlined, Some("history"), "采样历史", false, true, move |_, _, cx| {
+    let b_hist = widgets::btn(&pal, BtnKind::Outlined, Some("history"), ail_core::i18n::tr("采样历史"), false, true, move |_, _, cx| {
         e_hist.update(cx, |root, cx| root.open_history(cx)).ok();
     });
     let e_rel = entity.clone();
-    let b_rel = widgets::btn(&pal, BtnKind::Tonal, Some("bolt"), "释放内存", false, true, move |_, _, cx| {
+    let b_rel = widgets::btn(&pal, BtnKind::Tonal, Some("bolt"), ail_core::i18n::tr("释放内存"), false, true, move |_, _, cx| {
         e_rel.update(cx, |root, cx| root.open_release(cx)).ok();
     });
     let e_stop = entity.clone();
@@ -585,7 +585,7 @@ pub fn overview(v: &View) -> AnyElement {
         &pal,
         BtnKind::Outlined,
         Some("stop"),
-        "停止全部服务",
+        ail_core::i18n::tr("停止全部服务"),
         false,
         running > 0,
         move |_, _, cx| {
@@ -605,11 +605,11 @@ pub fn overview(v: &View) -> AnyElement {
         .gap(px(14.0))
         .child(page_head(
             &pal,
-            "CPU、内存、显卡",
+            ail_core::i18n::tr("CPU、内存、显卡"),
             sub,
             vec![b_hist.into_any_element(), b_rel.into_any_element(), b_stop.into_any_element()],
         ))
-        .child(sec_head(&pal, "占用分布", OV_CARD_NOTE));
+        .child(sec_head(&pal, ail_core::i18n::tr("占用分布"), ail_core::i18n::tr(OV_CARD_NOTE)));
 
     page = page.child(trio(v));
 
@@ -620,7 +620,7 @@ pub fn overview(v: &View) -> AnyElement {
     }
     page = page.child(donuts);
 
-    page = page.child(sec_head(&pal, "服务占用", "点击一行进入该服务"));
+    page = page.child(sec_head(&pal, ail_core::i18n::tr("服务占用"), ail_core::i18n::tr("点击一行进入该服务")));
     page = page.child(div().w_full().flex_none().child(svc_table(v)));
 
     page.into_any_element()
@@ -652,15 +652,15 @@ fn trio(v: &View) -> impl IntoElement {
     let cpu = s.cpu.max(0.0);
     let mut cpu_meta = String::new();
     if s.cpu_physical_cores > 0 {
-        cpu_meta.push_str(&format!("{} 核 {} 线程", s.cpu_physical_cores, s.cores.max(1)));
+        cpu_meta.push_str(&ail_core::tf!("{} 核 {} 线程", s.cpu_physical_cores, s.cores.max(1)));
     } else if s.cores > 0 {
-        cpu_meta.push_str(&format!("{} 线程", s.cores));
+        cpu_meta.push_str(&ail_core::tf!("{} 线程", s.cores));
     }
     if !cpu_meta.is_empty() {
         cpu_meta.push_str(" · ");
     }
-    cpu_meta.push_str(&format!("近 2 分钟平均 {:.1}%", v.hist.avg_cpu()));
-    cpu_meta.push_str(&format!(" · 运行 {}", fmt_uptime(s.uptime)));
+    cpu_meta.push_str(&ail_core::tf!("近 2 分钟平均 {:.1}%", v.hist.avg_cpu()));
+    cpu_meta.push_str(&ail_core::tf!(" · 运行 {}", fmt_uptime(s.uptime)));
 
     let cpu_card = card_shell()
         .child(
@@ -706,11 +706,11 @@ fn trio(v: &View) -> impl IntoElement {
     // ---- 内存（不显示温度）
     let mem_pct = s.mem_pct;
     let mem_cfg = if s.mem_config.is_empty() {
-        format!("{} 物理内存", fmt_gb(s.mem_total as f64))
+        ail_core::tf!("{} 物理内存", fmt_gb(s.mem_total as f64))
     } else {
         s.mem_config.clone()
     };
-    let mem_meta = format!(
+    let mem_meta = ail_core::tf!(
         "{} / {} · 可用 {}",
         fmt_gb(s.mem_used as f64),
         fmt_gb(s.mem_total as f64),
@@ -735,7 +735,7 @@ fn trio(v: &View) -> impl IntoElement {
                         .text_color(pal.on_surface_var)
                         .whitespace_nowrap()
                         .child(icons::icon("grid", 15.0, pal.p))
-                        .child("内存"),
+                        .child(ail_core::i18n::tr("内存")),
                 )
                 .child(div().text_size(px(11.5)).text_color(pal.on_surface_var).truncate().child(mem_cfg))
                 .child(
@@ -761,7 +761,7 @@ fn trio(v: &View) -> impl IntoElement {
     let gpu_name = g
         .map(|x| x.name.clone())
         .filter(|n| !n.trim().is_empty())
-        .unwrap_or_else(|| "未检测到 NVIDIA 显卡".into());
+        .unwrap_or_else(|| ail_core::i18n::tr("未检测到 NVIDIA 显卡").into());
     let gpu_3d = g.map(|x| x.three_d.max(0.0)).unwrap_or(0.0);
     let vram_pct = g
         .map(|x| if x.mem_total > 0 { (x.mem_used as f64 / x.mem_total as f64 * 100.0).clamp(0.0, 100.0) } else { 0.0 })
@@ -770,22 +770,22 @@ fn trio(v: &View) -> impl IntoElement {
         .map(|x| format!("{} / {}", fmt_gb(x.mem_used as f64), fmt_gb(x.mem_total as f64)))
         .unwrap_or_else(|| "—".into());
     let gpu_3d_meta = match g {
-        Some(x) => format!(
+        Some(x) => ail_core::tf!(
             "利用率 {:.0}% · 功耗 {} · 温度 {}",
             x.util,
             if x.power > 0.0 { format!("{:.0} W", x.power) } else { "—".into() },
             if x.temp > 0.0 { format!("{:.0}°C", x.temp) } else { "—".into() }
         ),
-        None => "未检测到 NVIDIA 显卡".into(),
+        None => ail_core::i18n::tr("未检测到 NVIDIA 显卡").into(),
     };
     let vram_meta = match g {
-        Some(x) => format!(
+        Some(x) => ail_core::tf!(
             "占用 {:.1}% · 共享显存 {} / {}",
             vram_pct,
             fmt_mb(x.shared_used as f64),
             fmt_gb(x.shared_total as f64)
         ),
-        None => "未检测到 NVIDIA 显卡".into(),
+        None => ail_core::i18n::tr("未检测到 NVIDIA 显卡").into(),
     };
     let gpu_head = |label: &'static str| {
         div()
@@ -808,7 +808,7 @@ fn trio(v: &View) -> impl IntoElement {
                 .gap(px(6.0))
                 .flex_1()
                 .min_h(px(0.0))
-                .child(gpu_head("显卡 · 3D"))
+                .child(gpu_head(ail_core::i18n::tr("显卡 · 3D")))
                 .child(div().text_size(px(11.5)).text_color(pal.on_surface_var).truncate().child(gpu_name.clone()))
                 .child(
                     div()
@@ -830,7 +830,7 @@ fn trio(v: &View) -> impl IntoElement {
                 .gap(px(6.0))
                 .flex_1()
                 .min_h(px(0.0))
-                .child(gpu_head("显卡 · 显存"))
+                .child(gpu_head(ail_core::i18n::tr("显卡 · 显存")))
                 .child(div().text_size(px(11.5)).text_color(pal.on_surface_var).truncate().child(gpu_name))
                 .child(
                     div()
@@ -872,13 +872,13 @@ fn donut_card(v: &View, d: &DimDef, colors: &HashMap<String, Hsla>) -> impl Into
     let center_sub = if d.bytes {
         format!("{} / {}", fmt_gb(used), fmt_gb(cap))
     } else {
-        format!("空闲 {:.0}%", 100.0 - pct)
+        ail_core::tf!("空闲 {:.0}%", 100.0 - pct)
     };
     let free = if pal.dark { tokens::c(0x2C2837) } else { tokens::c(0xE7E0EF) };
 
     let mut legend = div().flex().flex_col().gap(px(5.0)).flex_1().min_w(px(0.0));
     for sl in &slices {
-        let is_free = sl.label == "空闲";
+        let is_free = sl.label == ail_core::i18n::tr("空闲");
         legend = legend.child(
             div()
                 .flex()
@@ -938,14 +938,14 @@ fn donut_card(v: &View, d: &DimDef, colors: &HashMap<String, Hsla>) -> impl Into
                                 .font_weight(FontWeight::SEMIBOLD)
                                 .text_color(pal.on_surface)
                                 .whitespace_nowrap()
-                                .child(d.title),
+                                .child(ail_core::i18n::tr(d.title)),
                         )
                         .child(
                             div()
                                 .text_size(px(11.0))
                                 .text_color(pal.on_surface_dim)
                                 .truncate()
-                                .child(d.sub),
+                                .child(ail_core::i18n::tr(d.sub)),
                         ),
                 )
                 .child(
@@ -1004,11 +1004,11 @@ fn svc_table(v: &View) -> impl IntoElement {
         .bg(pal.surface_2)
         .border_b_1()
         .border_color(pal.outline_var)
-        .child(div().text_size(px(11.5)).font_weight(FontWeight::SEMIBOLD).text_color(pal.on_surface_dim).child("服务"))
+        .child(div().text_size(px(11.5)).font_weight(FontWeight::SEMIBOLD).text_color(pal.on_surface_dim).child(ail_core::i18n::tr("服务")))
         .child(th("CPU"))
-        .child(th("内存"))
-        .child(th("显存"))
-        .child(th("共享显存"))
+        .child(th(ail_core::i18n::tr("内存")))
+        .child(th(ail_core::i18n::tr("显存")))
+        .child(th(ail_core::i18n::tr("共享显存")))
         .child(th("3D"));
 
     let mut rows = div().flex().flex_col();
@@ -1112,7 +1112,7 @@ fn svc_table(v: &View) -> impl IntoElement {
                 .py(px(18.0))
                 .text_size(px(12.5))
                 .text_color(pal.on_surface_dim)
-                .child("还没有服务，点左侧「服务」旁的 ＋ 添加一个"),
+                .child(ail_core::i18n::tr("还没有服务，点左侧「服务」旁的 ＋ 添加一个")),
         );
     }
     div()

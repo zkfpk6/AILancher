@@ -647,7 +647,7 @@ pub fn sweep_stale_sessions() -> Vec<String> {
             let mut buf = props_for(&wide);
             let sp = buf.as_mut_ptr() as *mut EventTraceProperties;
             let rc = ControlTraceW(0, wide.as_ptr(), sp, EVENT_TRACE_CONTROL_STOP);
-            out.push(format!("{name}（pid={pid} 已不存在）rc={rc}"));
+            out.push(crate::tf!("{name}（pid={pid} 已不存在）rc={rc}"));
         }
     }
     out
@@ -744,7 +744,7 @@ impl NetProc {
         }
         // 管理员令牌里 SeSystemProfilePrivilege 默认 Disabled，必须先打开。
         if let Err(e) = enable_system_profile_privilege() {
-            self.last_error = format!("启用 SeSystemProfilePrivilege 失败（错误码 {e}）");
+            self.last_error = crate::tf!("启用 SeSystemProfilePrivilege 失败（错误码 {e}）");
         }
         let mut session: u64 = 0;
         let handle: u64;
@@ -794,7 +794,7 @@ impl NetProc {
                         continue;
                     }
                 }
-                self.last_error = format!("StartTraceW 失败（错误码 {rc}）");
+                self.last_error = crate::tf!("StartTraceW 失败（错误码 {rc}）");
                 return false;
             }
             p = buf.as_mut_ptr() as *mut EventTraceProperties;
@@ -812,7 +812,7 @@ impl NetProc {
                 std::ptr::null_mut(),
             );
             if erc != ERROR_SUCCESS {
-                self.last_error = format!("EnableTraceEx2 失败（错误码 {erc}）");
+                self.last_error = crate::tf!("EnableTraceEx2 失败（错误码 {erc}）");
                 ControlTraceW(0, self.name.as_ptr(), p, EVENT_TRACE_CONTROL_STOP);
                 return false;
             }
@@ -826,7 +826,7 @@ impl NetProc {
             if trace == INVALID_PROCESSTRACE_HANDLE {
                 let err = GetLastError();
                 ControlTraceW(0, self.name.as_ptr(), p, EVENT_TRACE_CONTROL_STOP);
-                self.last_error = format!("OpenTraceW 失败（错误码 {err}）");
+                self.last_error = crate::tf!("OpenTraceW 失败（错误码 {err}）");
                 return false;
             }
 
@@ -923,32 +923,32 @@ pub fn debug_start_variants() -> Vec<String> {
         client_context: u32,
     }
     let variants = [
-        V { label: "自定义名 RT|SYS TCPIP flush=1 lfn=有", classic: false, sys: true, flags: EVENT_TRACE_FLAG_NETWORK_TCPIP, flush: 1, lfn: true, kb: 64, min: 8, max: 32, exact: false, plain: false, rt: true, client_context: 1 },
-        V { label: "自定义名 RT|SYS TCPIP flush=1 lfn=0", classic: false, sys: true, flags: EVENT_TRACE_FLAG_NETWORK_TCPIP, flush: 1, lfn: false, kb: 64, min: 8, max: 32, exact: false, plain: false, rt: true, client_context: 1 },
-        V { label: "自定义名 RT|SYS TCPIP flush=0 lfn=0", classic: false, sys: true, flags: EVENT_TRACE_FLAG_NETWORK_TCPIP, flush: 0, lfn: false, kb: 64, min: 8, max: 32, exact: false, plain: false, rt: true, client_context: 1 },
-        V { label: "自定义名 RT|SYS flags=0", classic: false, sys: true, flags: 0, flush: 1, lfn: false, kb: 64, min: 8, max: 32, exact: false, plain: false, rt: true, client_context: 1 },
-        V { label: "自定义名 RT(无SYS) TCPIP", classic: false, sys: false, flags: EVENT_TRACE_FLAG_NETWORK_TCPIP, flush: 1, lfn: false, kb: 64, min: 8, max: 32, exact: false, plain: false, rt: true, client_context: 1 },
-        V { label: "自定义名 RT|SYS TCPIP kb=1024 min=1 max=128", classic: false, sys: true, flags: EVENT_TRACE_FLAG_NETWORK_TCPIP, flush: 1, lfn: false, kb: 1024, min: 1, max: 128, exact: false, plain: false, rt: true, client_context: 1 },
-        V { label: "自定义名 RT|SYS TCPIP 精确BufferSize", classic: false, sys: true, flags: EVENT_TRACE_FLAG_NETWORK_TCPIP, flush: 1, lfn: false, kb: 64, min: 8, max: 32, exact: true, plain: false, rt: true, client_context: 1 },
-        V { label: "自定义名 RT|SYS PROCESS(0x1)", classic: false, sys: true, flags: 0x1, flush: 1, lfn: false, kb: 64, min: 8, max: 32, exact: false, plain: false, rt: true, client_context: 1 },
-        V { label: "自定义名 RT|SYS TCPIP|DISK_IO", classic: false, sys: true, flags: EVENT_TRACE_FLAG_NETWORK_TCPIP | 0x100, flush: 1, lfn: false, kb: 64, min: 8, max: 32, exact: false, plain: false, rt: true, client_context: 1 },
+        V { label: crate::i18n::tr("自定义名 RT|SYS TCPIP flush=1 lfn=有"), classic: false, sys: true, flags: EVENT_TRACE_FLAG_NETWORK_TCPIP, flush: 1, lfn: true, kb: 64, min: 8, max: 32, exact: false, plain: false, rt: true, client_context: 1 },
+        V { label: crate::i18n::tr("自定义名 RT|SYS TCPIP flush=1 lfn=0"), classic: false, sys: true, flags: EVENT_TRACE_FLAG_NETWORK_TCPIP, flush: 1, lfn: false, kb: 64, min: 8, max: 32, exact: false, plain: false, rt: true, client_context: 1 },
+        V { label: crate::i18n::tr("自定义名 RT|SYS TCPIP flush=0 lfn=0"), classic: false, sys: true, flags: EVENT_TRACE_FLAG_NETWORK_TCPIP, flush: 0, lfn: false, kb: 64, min: 8, max: 32, exact: false, plain: false, rt: true, client_context: 1 },
+        V { label: crate::i18n::tr("自定义名 RT|SYS flags=0"), classic: false, sys: true, flags: 0, flush: 1, lfn: false, kb: 64, min: 8, max: 32, exact: false, plain: false, rt: true, client_context: 1 },
+        V { label: crate::i18n::tr("自定义名 RT(无SYS) TCPIP"), classic: false, sys: false, flags: EVENT_TRACE_FLAG_NETWORK_TCPIP, flush: 1, lfn: false, kb: 64, min: 8, max: 32, exact: false, plain: false, rt: true, client_context: 1 },
+        V { label: crate::i18n::tr("自定义名 RT|SYS TCPIP kb=1024 min=1 max=128"), classic: false, sys: true, flags: EVENT_TRACE_FLAG_NETWORK_TCPIP, flush: 1, lfn: false, kb: 1024, min: 1, max: 128, exact: false, plain: false, rt: true, client_context: 1 },
+        V { label: crate::i18n::tr("自定义名 RT|SYS TCPIP 精确BufferSize"), classic: false, sys: true, flags: EVENT_TRACE_FLAG_NETWORK_TCPIP, flush: 1, lfn: false, kb: 64, min: 8, max: 32, exact: true, plain: false, rt: true, client_context: 1 },
+        V { label: crate::i18n::tr("自定义名 RT|SYS PROCESS(0x1)"), classic: false, sys: true, flags: 0x1, flush: 1, lfn: false, kb: 64, min: 8, max: 32, exact: false, plain: false, rt: true, client_context: 1 },
+        V { label: crate::i18n::tr("自定义名 RT|SYS TCPIP|DISK_IO"), classic: false, sys: true, flags: EVENT_TRACE_FLAG_NETWORK_TCPIP | 0x100, flush: 1, lfn: false, kb: 64, min: 8, max: 32, exact: false, plain: false, rt: true, client_context: 1 },
         V { label: "NT Kernel Logger RT|SYS TCPIP", classic: true, sys: true, flags: EVENT_TRACE_FLAG_NETWORK_TCPIP, flush: 1, lfn: false, kb: 64, min: 8, max: 32, exact: false, plain: false, rt: true, client_context: 1 },
         V { label: "NT Kernel Logger RT TCPIP", classic: true, sys: false, flags: EVENT_TRACE_FLAG_NETWORK_TCPIP, flush: 1, lfn: false, kb: 64, min: 8, max: 32, exact: false, plain: false, rt: true, client_context: 1 },
-        V { label: "普通会话(唯一GUID) RT flags=0", classic: false, sys: false, flags: 0, flush: 1, lfn: false, kb: 64, min: 8, max: 32, exact: false, plain: true, rt: true, client_context: 1 },
-        V { label: "普通会话(唯一GUID) RT flush=0", classic: false, sys: false, flags: 0, flush: 0, lfn: false, kb: 64, min: 2, max: 16, exact: true, plain: true, rt: true, client_context: 1 },
-        V { label: "隔离：普通GUID + SYS + flags=0", classic: false, sys: true, flags: 0, flush: 1, lfn: false, kb: 64, min: 8, max: 32, exact: false, plain: true, rt: true, client_context: 1 },
-        V { label: "隔离：内核GUID + 无SYS + flags=0", classic: false, sys: false, flags: 0, flush: 1, lfn: false, kb: 64, min: 8, max: 32, exact: false, plain: false, rt: true, client_context: 1 },
-        V { label: "自定义名 RT|SYS TCPIP kb=4 min=2 max=16 flush=3", classic: false, sys: true, flags: EVENT_TRACE_FLAG_NETWORK_TCPIP, flush: 3, lfn: false, kb: 4, min: 2, max: 16, exact: false, plain: false, rt: true, client_context: 1 },
-        V { label: "自定义名 RT|SYS TCPIP ClientContext=2", classic: false, sys: true, flags: EVENT_TRACE_FLAG_NETWORK_TCPIP, flush: 1, lfn: false, kb: 64, min: 8, max: 32, exact: false, plain: false, rt: true, client_context: 2 },
-        V { label: "自定义名 SYS(无RT) TCPIP", classic: false, sys: true, flags: EVENT_TRACE_FLAG_NETWORK_TCPIP, flush: 1, lfn: false, kb: 64, min: 8, max: 32, exact: false, plain: false, rt: false, client_context: 1 },
+        V { label: crate::i18n::tr("普通会话(唯一GUID) RT flags=0"), classic: false, sys: false, flags: 0, flush: 1, lfn: false, kb: 64, min: 8, max: 32, exact: false, plain: true, rt: true, client_context: 1 },
+        V { label: crate::i18n::tr("普通会话(唯一GUID) RT flush=0"), classic: false, sys: false, flags: 0, flush: 0, lfn: false, kb: 64, min: 2, max: 16, exact: true, plain: true, rt: true, client_context: 1 },
+        V { label: crate::i18n::tr("隔离：普通GUID + SYS + flags=0"), classic: false, sys: true, flags: 0, flush: 1, lfn: false, kb: 64, min: 8, max: 32, exact: false, plain: true, rt: true, client_context: 1 },
+        V { label: crate::i18n::tr("隔离：内核GUID + 无SYS + flags=0"), classic: false, sys: false, flags: 0, flush: 1, lfn: false, kb: 64, min: 8, max: 32, exact: false, plain: false, rt: true, client_context: 1 },
+        V { label: crate::i18n::tr("自定义名 RT|SYS TCPIP kb=4 min=2 max=16 flush=3"), classic: false, sys: true, flags: EVENT_TRACE_FLAG_NETWORK_TCPIP, flush: 3, lfn: false, kb: 4, min: 2, max: 16, exact: false, plain: false, rt: true, client_context: 1 },
+        V { label: crate::i18n::tr("自定义名 RT|SYS TCPIP ClientContext=2"), classic: false, sys: true, flags: EVENT_TRACE_FLAG_NETWORK_TCPIP, flush: 1, lfn: false, kb: 64, min: 8, max: 32, exact: false, plain: false, rt: true, client_context: 2 },
+        V { label: crate::i18n::tr("自定义名 SYS(无RT) TCPIP"), classic: false, sys: true, flags: EVENT_TRACE_FLAG_NETWORK_TCPIP, flush: 1, lfn: false, kb: 64, min: 8, max: 32, exact: false, plain: false, rt: false, client_context: 1 },
     ];
 
     let pid = unsafe { GetCurrentProcessId() };
     let base = std::mem::size_of::<EventTraceProperties>();
     let mut out = Vec::new();
     out.push(match enable_system_profile_privilege() {
-        Ok(()) => "SeSystemProfilePrivilege: 已启用".to_string(),
-        Err(e) => format!("SeSystemProfilePrivilege: 启用失败 err={e}"),
+        Ok(()) => crate::i18n::tr("SeSystemProfilePrivilege: 已启用").to_string(),
+        Err(e) => crate::tf!("SeSystemProfilePrivilege: 启用失败 err={e}"),
     });
     for (i, v) in variants.iter().enumerate() {
         let name_str = if v.classic {
@@ -999,7 +999,7 @@ pub fn debug_start_variants() -> Vec<String> {
             let rc = StartTraceW(&mut session, name.as_ptr(), p);
             let tail = match rc {
                 0 => "  OK",
-                ERROR_ALREADY_EXISTS => "  已存在（未动它）",
+                ERROR_ALREADY_EXISTS => crate::i18n::tr("  已存在（未动它）"),
                 _ => "",
             };
             out.push(format!("[{i}] {} -> rc={rc}{tail}", v.label));
@@ -1057,7 +1057,7 @@ pub fn debug_provider_events(traffic_bytes: usize) -> Vec<String> {
     use std::collections::BTreeMap;
     let mut out = Vec::new();
     if let Err(e) = enable_system_profile_privilege() {
-        out.push(format!("启用 SeSystemProfilePrivilege 失败 err={e}"));
+        out.push(crate::tf!("启用 SeSystemProfilePrivilege 失败 err={e}"));
     }
 
     let pid = unsafe { GetCurrentProcessId() };
@@ -1129,7 +1129,7 @@ pub fn debug_provider_events(traffic_bytes: usize) -> Vec<String> {
         handle = OpenTraceW(&mut lf);
         if handle == INVALID_PROCESSTRACE_HANDLE {
             let err = GetLastError();
-            out.push(format!("OpenTraceW 失败 err={err}"));
+            out.push(crate::tf!("OpenTraceW 失败 err={err}"));
             let p = buf.as_mut_ptr() as *mut EventTraceProperties;
             ControlTraceW(0, name.as_ptr(), p, EVENT_TRACE_CONTROL_STOP);
             return out;
@@ -1147,7 +1147,7 @@ pub fn debug_provider_events(traffic_bytes: usize) -> Vec<String> {
         .ok();
 
     let (sent, got) = loopback_traffic(traffic_bytes);
-    out.push(format!("回环：sent={sent} got={got}"));
+    out.push(crate::tf!("回环：sent={sent} got={got}"));
     std::thread::sleep(std::time::Duration::from_millis(1500));
 
     unsafe {
@@ -1160,7 +1160,7 @@ pub fn debug_provider_events(traffic_bytes: usize) -> Vec<String> {
     DUMP_ON.store(false, Ordering::Relaxed);
 
     let entries = dump_take();
-    out.push(format!("收到原始事件 {} 条", entries.len()));
+    out.push(crate::tf!("收到原始事件 {} 条", entries.len()));
     let mut agg: BTreeMap<String, (u64, u16, String)> = BTreeMap::new();
     for e in entries {
         let key = format!(
@@ -1339,7 +1339,7 @@ fn run_provider_config(
         handle = OpenTraceW(&mut lf);
         if handle == INVALID_PROCESSTRACE_HANDLE {
             let err = GetLastError();
-            out.push(format!("OpenTraceW 失败 err={err}"));
+            out.push(crate::tf!("OpenTraceW 失败 err={err}"));
             let p = buf.as_mut_ptr() as *mut EventTraceProperties;
             ControlTraceW(0, name.as_ptr(), p, EVENT_TRACE_CONTROL_STOP);
             return (out, Vec::new());
@@ -1358,7 +1358,7 @@ fn run_provider_config(
 
     for kind in 0..4u8 {
         let s = debug_traffic(kind, traffic_bytes);
-        out.push(format!("流量 kind={kind} sent={s}"));
+        out.push(crate::tf!("流量 kind={kind} sent={s}"));
     }
     std::thread::sleep(std::time::Duration::from_millis(1200));
 
@@ -1380,7 +1380,7 @@ pub fn debug_provider_matrix() -> Vec<String> {
     use std::collections::BTreeMap;
     let mut out = Vec::new();
     if let Err(e) = enable_system_profile_privilege() {
-        out.push(format!("启用 SeSystemProfilePrivilege 失败 err={e}"));
+        out.push(crate::tf!("启用 SeSystemProfilePrivilege 失败 err={e}"));
     }
     let my_pid = unsafe { GetCurrentProcessId() };
 
@@ -1391,13 +1391,13 @@ pub fn debug_provider_matrix() -> Vec<String> {
         b: bool,
     }
     let cfgs = [
-        Cfg { label: "SYS 会话 + A + B", sys: true, a: true, b: true },
-        Cfg { label: "SYS 会话 + 只 A", sys: true, a: true, b: false },
-        Cfg { label: "SYS 会话 + 只 B", sys: true, a: false, b: true },
+        Cfg { label: crate::i18n::tr("SYS 会话 + A + B"), sys: true, a: true, b: true },
+        Cfg { label: crate::i18n::tr("SYS 会话 + 只 A"), sys: true, a: true, b: false },
+        Cfg { label: crate::i18n::tr("SYS 会话 + 只 B"), sys: true, a: false, b: true },
     ];
 
     for (ci, cfg) in cfgs.iter().enumerate() {
-        out.push(format!("=== 配置 {ci}：{} ===", cfg.label));
+        out.push(crate::tf!("=== 配置 {ci}：{} ===", cfg.label));
         let name = format!("AIL-DbgMx-{my_pid}-{ci}");
         let before = events_seen();
         let (diag, entries) = run_provider_config(&name, cfg.sys, cfg.a, cfg.b, 256 * 1024);
@@ -1412,14 +1412,14 @@ pub fn debug_provider_matrix() -> Vec<String> {
                 slot.1 += 1;
             }
         }
-        out.push(format!(
+        out.push(crate::tf!(
             "真实事件总数 {total}（dump 上限 {}，已采样 {}），分组 {}",
             entries.len(),
             entries.len(),
             agg.len()
         ));
         for (k, (n, hits, len, pid0, size4)) in agg {
-            out.push(format!(
+            out.push(crate::tf!(
                 "  {k}  ×{n}  本进程={hits}  len={len}  样例 pid0={pid0} size4={size4}"
             ));
         }

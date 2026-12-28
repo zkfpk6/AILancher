@@ -85,7 +85,7 @@ pub fn slug(raw: &str) -> String {
 pub fn readable_name(raw: &str) -> String {
     let s = raw.trim();
     if s.is_empty() {
-        return "新服务".into();
+        return crate::i18n::tr("新服务").into();
     }
     let parts: Vec<String> = s
         .split(|c: char| c == '-' || c == '_' || c.is_whitespace())
@@ -182,7 +182,7 @@ fn launch_for_file(full: &str, dir: &str) -> (String, Vec<String>, Option<String
                 py = resolve_from_path("python.exe");
             }
             let note = if py == "python.exe" {
-                Some("未在 PATH 中找到 python.exe，可改成完整路径或虚拟环境解释器".into())
+                Some(crate::i18n::tr("未在 PATH 中找到 python.exe，可改成完整路径或虚拟环境解释器").into())
             } else {
                 None
             };
@@ -190,12 +190,12 @@ fn launch_for_file(full: &str, dir: &str) -> (String, Vec<String>, Option<String
         }
         "js" | "mjs" | "cjs" => {
             let node = resolve_from_path("node.exe");
-            let note = if node == "node.exe" { Some("未在 PATH 中找到 node.exe，可改成完整路径".into()) } else { None };
+            let note = if node == "node.exe" { Some(crate::i18n::tr("未在 PATH 中找到 node.exe，可改成完整路径").into()) } else { None };
             (node, vec![full.to_string()], note)
         }
         "jar" => {
             let java = resolve_from_path("java.exe");
-            let note = if java == "java.exe" { Some("未在 PATH 中找到 java.exe，可改成完整路径".into()) } else { None };
+            let note = if java == "java.exe" { Some(crate::i18n::tr("未在 PATH 中找到 java.exe，可改成完整路径").into()) } else { None };
             (java, vec!["-jar".into(), full.to_string()], note)
         }
         _ => (full.to_string(), vec![], None),
@@ -330,7 +330,7 @@ fn collect_docs(res: &mut ServiceProbeResult, dir: &str, selected_file: Option<&
             if total < 7000 && !$text.trim().is_empty() {
                 let remain = ($cap).min(7000 - total);
                 let mut body: String = $text.chars().take(remain).collect();
-                if $text.chars().count() > remain { body.push_str("\n…（已截断）"); }
+                if $text.chars().count() > remain { body.push_str(crate::i18n::tr("\n…（已截断）")); }
                 total += body.chars().count();
                 $res.doc_excerpts.insert($title, body);
             }
@@ -367,7 +367,7 @@ fn collect_docs(res: &mut ServiceProbeResult, dir: &str, selected_file: Option<&
 pub fn probe(raw_path: &str, existing: &[ServiceDef], paths: &AppPaths) -> Result<ServiceProbeResult, String> {
     let cleaned = winutil::expand_env(raw_path.trim().trim_matches('"'));
     if cleaned.trim().is_empty() {
-        return Err("路径为空".into());
+        return Err(crate::i18n::tr("路径为空").into());
     }
     let p = PathBuf::from(&cleaned);
     let abs = if p.is_absolute() { p } else { paths.exe_dir().join(p) };
@@ -375,7 +375,7 @@ pub fn probe(raw_path: &str, existing: &[ServiceDef], paths: &AppPaths) -> Resul
     let is_dir = abs.is_dir();
     let is_file = abs.is_file();
     if !is_dir && !is_file {
-        return Err(format!("找不到路径：{abs_str}"));
+        return Err(crate::tf!("找不到路径：{abs_str}"));
     }
     let mut res = ServiceProbeResult {
         path: abs_str.clone(),
@@ -471,7 +471,7 @@ pub fn probe(raw_path: &str, existing: &[ServiceDef], paths: &AppPaths) -> Resul
     for x in exes.into_iter().take(4) {
         let full = Path::new(&dir).join(&x).to_string_lossy().into_owned();
         let ver = exe_version(&full);
-        let note = ver.as_ref().map(|v| format!("版本 {v}"));
+        let note = ver.as_ref().map(|v| crate::tf!("版本 {v}"));
         add_cand!(full.clone(), x, "exe", full, vec![], note);
     }
     for x in find_one(&["start.bat", "run.bat", "start.cmd", "run.cmd", "start.ps1", "run.ps1", "launch.bat", "launch.cmd"]).into_iter() {
@@ -495,7 +495,7 @@ pub fn probe(raw_path: &str, existing: &[ServiceDef], paths: &AppPaths) -> Resul
                         "npm",
                         com_spec(),
                         vec!["/c".into(), "npm".into(), "run".into(), sn.into()],
-                        Some("使用系统 PATH 里的 npm".into()),
+                        Some(crate::i18n::tr("使用系统 PATH 里的 npm").into()),
                     );
                 }
             }
@@ -511,11 +511,11 @@ pub fn probe(raw_path: &str, existing: &[ServiceDef], paths: &AppPaths) -> Resul
             let full = Path::new(&dir).join(&entry).to_string_lossy().into_owned();
             add_cand!(
                 full,
-                format!("{entry}（需要先编译或 go run）"),
+                crate::tf!("{entry}（需要先编译或 go run）"),
                 "command",
                 if go { resolve_from_path("go.exe") } else { resolve_from_path("cargo.exe") },
                 if go { vec!["run".into(), dir.clone()] } else { vec!["run".into()] },
-                Some("源码入口，需安装工具链".into()),
+                Some(crate::i18n::tr("源码入口，需安装工具链").into()),
             );
             continue;
         }
@@ -540,7 +540,7 @@ pub fn probe(raw_path: &str, existing: &[ServiceDef], paths: &AppPaths) -> Resul
         res.icon = if p0.kind == "exe" { "cube" } else { "terminal" }.into();
         res.hint = p0.note;
     } else {
-        res.hint = Some("目录里没有找到可执行文件或常见启动脚本，可手动填写可执行文件，或让 AI 结合说明分析".into());
+        res.hint = Some(crate::i18n::tr("目录里没有找到可执行文件或常见启动脚本，可手动填写可执行文件，或让 AI 结合说明分析").into());
     }
     collect_docs(&mut res, &dir, None);
     Ok(res)
@@ -637,7 +637,7 @@ pub fn normalize_for_save(def: &mut ServiceDef, probe: Option<&ServiceProbeResul
             if Regex::new(r"(?i)^(localhost|127\.0\.0\.1|\d{1,3}(\.\d{1,3}){3})(:\d+)?").unwrap().is_match(&w) {
                 def.web = Some(format!("http://{w}"));
             } else {
-                warnings.push("web 不是有效的 http/https 地址，已忽略".into());
+                warnings.push(crate::i18n::tr("web 不是有效的 http/https 地址，已忽略").into());
                 def.web = None;
             }
         }
@@ -654,7 +654,7 @@ pub fn normalize_for_save(def: &mut ServiceDef, probe: Option<&ServiceProbeResul
                 shell: false,
                 cwd: None,
             });
-            warnings.push("AI 没有给出可执行文件，已使用探测到的启动项".into());
+            warnings.push(crate::i18n::tr("AI 没有给出可执行文件，已使用探测到的启动项").into());
         }
     }
     for (i, p) in def.processes.iter_mut().enumerate() {
@@ -689,11 +689,11 @@ pub fn normalize_for_save(def: &mut ServiceDef, probe: Option<&ServiceProbeResul
                 }
             }
             if let Some(fe) = fixed_exe {
-                warnings.push(format!("可执行文件 {exe} 不存在，已改为 {fe}"));
+                warnings.push(crate::tf!("可执行文件 {exe} 不存在，已改为 {fe}"));
                 p.exe = fe;
                 if let Some(fa) = fixed_args { p.args = fa; }
             } else {
-                warnings.push(format!("可执行文件不存在：{exe}"));
+                warnings.push(crate::tf!("可执行文件不存在：{exe}"));
                 p.exe = exe;
             }
         } else {
@@ -708,7 +708,7 @@ pub fn normalize_for_save(def: &mut ServiceDef, probe: Option<&ServiceProbeResul
     def.status = Some(match st_kind.as_str() {
         "port" => {
             if st.port < 1 || st.port > 65535 {
-                warnings.push("状态检测的端口不在 1–65535 范围内，已改为 none".into());
+                warnings.push(crate::i18n::tr("状态检测的端口不在 1–65535 范围内，已改为 none").into());
                 StatusSpec { kind: "none".into(), ..Default::default() }
             } else {
                 StatusSpec { kind: "port".into(), port: st.port, cmd_match: st.cmd_match.map(|s| s.trim().to_string()).filter(|s| !s.is_empty()), process_name: None }
@@ -722,7 +722,7 @@ pub fn normalize_for_save(def: &mut ServiceDef, probe: Option<&ServiceProbeResul
                 }
             }
             if pn.is_empty() {
-                warnings.push("进程名称为空，状态检测已改为 none".into());
+                warnings.push(crate::i18n::tr("进程名称为空，状态检测已改为 none").into());
                 StatusSpec { kind: "none".into(), ..Default::default() }
             } else {
                 if pn.to_lowercase().ends_with(".exe") { pn = pn[..pn.len() - 4].to_string(); }
@@ -747,7 +747,7 @@ pub fn normalize_for_save(def: &mut ServiceDef, probe: Option<&ServiceProbeResul
         }
         if key.is_empty() || !keys.insert(key.to_lowercase()) { continue; }
         if arg.is_none() && env.is_none() {
-            warnings.push(format!("字段 {key} 没有 arg 或 env，已忽略"));
+            warnings.push(crate::tf!("字段 {key} 没有 arg 或 env，已忽略"));
             continue;
         }
         let kind = f.kind.trim().to_lowercase();
@@ -778,7 +778,7 @@ pub fn normalize_for_save(def: &mut ServiceDef, probe: Option<&ServiceProbeResul
                 let raw_repo = u.repo.clone().unwrap_or_default();
                 let nr = crate::lookup::normalize_repo(&raw_repo);
                 if raw_repo.trim().is_empty() {
-                    warnings.push("update.repo 为空，已忽略更新配置".into());
+                    warnings.push(crate::i18n::tr("update.repo 为空，已忽略更新配置").into());
                 } else if let Some(nr) = nr {
                     u.repo = Some(nr);
                     if u.current_type.trim().is_empty() { u.current_type = "exe".into(); }
@@ -794,12 +794,12 @@ pub fn normalize_for_save(def: &mut ServiceDef, probe: Option<&ServiceProbeResul
                     }
                     def.update = Some(u);
                 } else {
-                    warnings.push("update.repo 不是有效的 GitHub 仓库（需要 owner/repo 或 GitHub 链接），已忽略更新配置".into());
+                    warnings.push(crate::i18n::tr("update.repo 不是有效的 GitHub 仓库（需要 owner/repo 或 GitHub 链接），已忽略更新配置").into());
                 }
             }
             "pypi" => {
                 if u.package.as_deref().unwrap_or("").trim().is_empty() {
-                    warnings.push("update.package 为空，已忽略更新配置".into());
+                    warnings.push(crate::i18n::tr("update.package 为空，已忽略更新配置").into());
                 } else {
                     def.update = Some(u);
                 }
@@ -811,7 +811,7 @@ pub fn normalize_for_save(def: &mut ServiceDef, probe: Option<&ServiceProbeResul
                     def.update = Some(u);
                 }
             }
-            _ => warnings.push("update.kind 不受支持，已忽略更新配置".into()),
+            _ => warnings.push(crate::i18n::tr("update.kind 不受支持，已忽略更新配置").into()),
         }
     }
 
@@ -825,20 +825,20 @@ pub fn normalize_for_save(def: &mut ServiceDef, probe: Option<&ServiceProbeResul
 pub fn validate_for_save(def: &mut ServiceDef, existing: &[ServiceDef], allow_existing_id: Option<&str>, paths: &AppPaths) -> Option<String> {
     let id_re = Regex::new(r"^[a-z0-9][a-z0-9_-]{0,47}$").unwrap();
     if !id_re.is_match(&def.id) {
-        return Some("标识 id 只能使用小写字母、数字、- 和 _，以字母或数字开头，最多 48 个字符".into());
+        return Some(crate::i18n::tr("标识 id 只能使用小写字母、数字、- 和 _，以字母或数字开头，最多 48 个字符").into());
     }
     if existing.iter().any(|x| !allow_existing_id.map(|a| a.eq_ignore_ascii_case(&x.id)).unwrap_or(false) && x.id.eq_ignore_ascii_case(&def.id)) {
-        return Some(format!("已经存在标识为「{}」的服务，请换一个 id", def.id));
+        return Some(crate::tf!("已经存在标识为「{}」的服务，请换一个 id", def.id));
     }
     let target = paths.services_dir().join(format!("{}.json", def.id));
     let self_edit = allow_existing_id.map(|a| a.eq_ignore_ascii_case(&def.id)).unwrap_or(false);
     if target.is_file() && !self_edit {
-        return Some(format!("配置文件已存在：{}", target.display()));
+        return Some(crate::tf!("配置文件已存在：{}", target.display()));
     }
-    if def.name.trim().is_empty() { return Some("服务名称不能为空".into()); }
-    if def.name.chars().count() > 80 { return Some("服务名称不能超过 80 个字符".into()); }
+    if def.name.trim().is_empty() { return Some(crate::i18n::tr("服务名称不能为空").into()); }
+    if def.name.chars().count() > 80 { return Some(crate::i18n::tr("服务名称不能超过 80 个字符").into()); }
     if def.processes.is_empty() || def.processes.iter().all(|p| p.exe.trim().is_empty()) {
-        return Some("至少要填写一个可执行文件（processes[0].exe）".into());
+        return Some(crate::i18n::tr("至少要填写一个可执行文件（processes[0].exe）").into());
     }
     for p in &mut def.processes {
         let exe = p.exe.trim().to_string();
@@ -853,23 +853,23 @@ pub fn validate_for_save(def: &mut ServiceDef, existing: &[ServiceDef], allow_ex
                 base.join(exp)
             };
             if !full.is_file() {
-                return Some(format!("可执行文件不存在：{exe}"));
+                return Some(crate::tf!("可执行文件不存在：{exe}"));
             }
             p.exe = full.to_string_lossy().into_owned();
         }
     }
     if let Some(cwd) = def.cwd.as_deref().filter(|c| !c.trim().is_empty()) {
         if !Path::new(cwd).is_dir() {
-            return Some(format!("工作目录不存在：{cwd}"));
+            return Some(crate::tf!("工作目录不存在：{cwd}"));
         }
     }
     if let Some(st) = &def.status {
         let k = st.kind.to_lowercase();
         if k == "port" && (st.port < 1 || st.port > 65535) {
-            return Some("状态检测选了「监听端口」，请填写 1–65535 之间的端口号（或改选「不检测」）".into());
+            return Some(crate::i18n::tr("状态检测选了「监听端口」，请填写 1–65535 之间的端口号（或改选「不检测」）").into());
         }
         if k == "process" && st.process_name.as_deref().unwrap_or("").trim().is_empty() {
-            return Some("状态检测选了「进程名」，请填写进程名（例如 cloudflared，不带 .exe）".into());
+            return Some(crate::i18n::tr("状态检测选了「进程名」，请填写进程名（例如 cloudflared，不带 .exe）").into());
         }
     }
     None
@@ -890,7 +890,7 @@ pub fn save_new_service(def: &ServiceDef, paths: &AppPaths) -> Result<(), String
     fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
     let target = dir.join(format!("{}.json", def.id));
     if target.exists() {
-        return Err(format!("文件已存在：{}", target.display()));
+        return Err(crate::tf!("文件已存在：{}", target.display()));
     }
     let json = serde_json::to_string_pretty(def).map_err(|e| e.to_string())?;
     let tmp = target.with_extension("json.tmp");
@@ -922,7 +922,7 @@ pub fn find_service_file(id: &str, paths: &AppPaths) -> Option<(PathBuf, bool)> 
 
 pub fn save_service_definition(id: &str, def: &ServiceDef, paths: &AppPaths) -> Result<(), String> {
     let Some((file, wrapped)) = find_service_file(id, paths) else {
-        return Err("找不到这个服务的配置文件，可能已被删除或移动".into());
+        return Err(crate::i18n::tr("找不到这个服务的配置文件，可能已被删除或移动").into());
     };
     if !wrapped {
         let json = serde_json::to_string_pretty(def).map_err(|e| e.to_string())?;
@@ -939,11 +939,11 @@ pub fn save_service_definition(id: &str, def: &ServiceDef, paths: &AppPaths) -> 
                 replaced = true;
             }
         }
-        if !replaced { return Err("原文件中找不到该服务的条目".into()); }
+        if !replaced { return Err(crate::i18n::tr("原文件中找不到该服务的条目").into()); }
         let json = serde_json::to_string_pretty(&v).map_err(|e| e.to_string())?;
         return write_atomic(&file, &json);
     }
-    Err("服务配置文件格式不支持编辑".into())
+    Err(crate::i18n::tr("服务配置文件格式不支持编辑").into())
 }
 
 pub fn try_set_pinned_version(paths: &AppPaths, id: &str, version: &str) -> bool {
@@ -977,7 +977,7 @@ pub fn try_set_pinned_version(paths: &AppPaths, id: &str, version: &str) -> bool
 
 pub fn delete_service(id: &str, paths: &AppPaths) -> Result<String, String> {
     let Some((file, wrapped)) = find_service_file(id, paths) else {
-        return Err("找不到这个服务的配置文件，可能已被删除或移动".into());
+        return Err(crate::i18n::tr("找不到这个服务的配置文件，可能已被删除或移动").into());
     };
     if !wrapped {
         fs::remove_file(&file).map_err(|e| e.to_string())?;
@@ -991,7 +991,7 @@ pub fn delete_service(id: &str, paths: &AppPaths) -> Result<String, String> {
             });
             remaining = arr.len();
         } else {
-            return Err("服务配置文件格式不支持删除".into());
+            return Err(crate::i18n::tr("服务配置文件格式不支持删除").into());
         }
         if remaining == 0 {
             let _ = fs::remove_file(&file);
@@ -1013,13 +1013,13 @@ pub fn delete_service(id: &str, paths: &AppPaths) -> Result<String, String> {
             let _ = fs::remove_file(p);
         }
     }
-    Ok("已删除服务定义及其参数覆盖/图标缓存".into())
+    Ok(crate::i18n::tr("已删除服务定义及其参数覆盖/图标缓存").into())
 }
 
 /// 新增配置文件：只写 `overrides.json` 的 `extraConfigFiles`。
 pub fn create_extra_config(paths: &AppPaths, service_id: &str, label: &str, path: &str, desc: Option<&str>, schema: Option<&str>, validate: Option<&str>) -> Result<ConfigFileSpec, String> {
     if label.trim().is_empty() || path.trim().is_empty() {
-        return Err("名称与路径不能为空".into());
+        return Err(crate::i18n::tr("名称与路径不能为空").into());
     }
     let mut ovs = ConfigStore::new(paths.clone()).load_overrides();
     let mut entry = ovs.service(service_id).cloned().unwrap_or_default();

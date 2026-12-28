@@ -1,6 +1,6 @@
 # AILancher Rust 版（GPUI）架构设计
 
-> 适用版本：v1.6.10 起。Rust 版以本文档与 `CHANGELOG.md`、`versions/` 为准。
+> 适用版本：v1.6.12 起。Rust 版以本文档与 `CHANGELOG.md`、`versions/` 为准。
 
 ## 1. 工程结构
 
@@ -66,3 +66,11 @@
 
 - 每次发版必须：更新 `Cargo.toml` 版本、`config/release-notes.json`（与 `app/config/release-notes.json` 同步）、`docs/CHANGELOG.md`、新增 `docs/versions/v1.6.N.md`，并同步发布 Release 资产与 zip 包。
 - `docs/` 中既有历史文档（C#/Web 存档）只增不删；Rust 版内容以 `CHANGELOG.md`、`versions/`、`架构设计-Rust版.md` 为主。
+- README 以英文 `README.md` 为默认入口，`README.zh-CN.md` 为简体中文版本，顶部互相链接；GitHub Release 说明默认英文，并在文末附简体中文折叠区。
+
+## 9. 本地化（i18n）
+
+- 运行时模块：`crates/core/src/i18n.rs` 以 `AtomicU8` 保存当前语言（`zh` / `en`），`tr(&'static str)` 精确查表，含 `{...}` 占位符的模板由 `tr_dynamic` / `tf!` 对格式化后的文本进行正则匹配并回填英文；未命中时回退中文。
+- 翻译资源：`crates/core/i18n/app.json`（应用层 937 条）与 `core.json`（核心层 336 条）经 `include_str!` 编译期内嵌，不依赖外部文件。
+- 设置与启动：`AppSettings.language` 默认 `"zh"`，`ConfigStore::load_settings` 以 `normalize_lang` 兜底；`main.rs` 在启动时应用设置语言，并允许 `AIL_LANG=en` 临时覆盖。设置页外观 Tab 提供切换控件，保存/取消分别持久化或恢复原语言。
+- 更新日志：`ReleaseNote.items_en`（JSON `itemsEn`）在英文界面优先展示，缺失时回退中文 `items`。

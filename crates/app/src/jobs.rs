@@ -63,11 +63,11 @@ impl Root {
     /// 在后台线程执行模板一键部署，完成后刷新服务并提示。
     pub fn deploy_service_async(&mut self, id: &str, cx: &mut Context<Root>) {
         let Some(def) = self.defs.iter().find(|d| d.id.eq_ignore_ascii_case(id)).cloned() else {
-            self.toast("找不到该服务", ToastLevel::Error, cx);
+            self.toast(ail_core::i18n::tr("找不到该服务"), ToastLevel::Error, cx);
             return;
         };
         if let Some(cur) = self.deploying.as_deref() {
-            self.toast(format!("已有部署任务进行中（{cur}），请等待完成后再试"), ToastLevel::Info, cx);
+            self.toast(ail_core::tf!("已有部署任务进行中（{cur}），请等待完成后再试"), ToastLevel::Info, cx);
             return;
         }
         self.deploying = Some(def.id.clone());
@@ -117,11 +117,11 @@ impl Root {
         }
         let Some(info) = st.info.clone().filter(|i| i.has_update) else { return };
         if info.asset_url.as_deref().map(|u| u.trim().is_empty()).unwrap_or(true) {
-            self.toast("该版本没有可下载的发布附件，请前往发布页手动下载", ToastLevel::Error, cx);
+            self.toast(ail_core::i18n::tr("该版本没有可下载的发布附件，请前往发布页手动下载"), ToastLevel::Error, cx);
             return;
         }
         st.installing = true;
-        st.install_msg = format!("正在下载并安装 v{}，请勿关闭应用…", info.latest);
+        st.install_msg = ail_core::tf!("正在下载并安装 v{}，请勿关闭应用…", info.latest);
         st.install_error = None;
         st.install_done = false;
         let settings = self.settings.clone();
@@ -142,11 +142,11 @@ pub fn format_token_result(res: &ai::TokenCheckResult) -> String {
     let mut lines: Vec<String> = Vec::new();
     if res.has_token {
         let who = if res.login.is_empty() {
-            "Token 有效".to_string()
+            ail_core::i18n::tr("Token 有效").to_string()
         } else if res.display_name.is_empty() {
-            format!("Token 有效 · 账号 @{}", res.login)
+            ail_core::tf!("Token 有效 · 账号 @{}", res.login)
         } else {
-            format!("Token 有效 · 账号 @{}（{}）", res.login, res.display_name)
+            ail_core::tf!("Token 有效 · 账号 @{}（{}）", res.login, res.display_name)
         };
         lines.push(who);
         if !res.token_type.is_empty() {
@@ -154,27 +154,27 @@ pub fn format_token_result(res: &ai::TokenCheckResult) -> String {
             let items: Vec<&str> = scopes.split(',').map(str::trim).filter(|s| !s.is_empty()).collect();
             let scope_text = if !items.is_empty() {
                 if items.len() > 6 {
-                    format!("{} 等 {} 项", items[..4].join(", "), items.len())
+                    ail_core::tf!("{} 等 {} 项", items[..4].join(", "), items.len())
                 } else {
                     items.join(", ")
                 }
             } else if res.token_type.contains("Fine-grained") {
-                "细粒度 Token（权限按仓库配置）".to_string()
+                ail_core::i18n::tr("细粒度 Token（权限按仓库配置）").to_string()
             } else {
-                "未返回 scope 列表".to_string()
+                ail_core::i18n::tr("未返回 scope 列表").to_string()
             };
-            lines.push(format!("类型：{} · 权限：{}", res.token_type, scope_text));
+            lines.push(ail_core::tf!("类型：{} · 权限：{}", res.token_type, scope_text));
         }
     } else {
-        lines.push("未填写 Token · 当前按匿名访问".to_string());
+        lines.push(ail_core::i18n::tr("未填写 Token · 当前按匿名访问").to_string());
     }
-    let reset = if res.reset > 0 { format!(" · 重置于 {}", fmt_ts_local((res.reset as u64) * 1000)) } else { String::new() };
-    lines.push(format!("Core 额度：{}/{} 次/小时{}", res.remaining, res.limit, reset));
+    let reset = if res.reset > 0 { ail_core::tf!(" · 重置于 {}", fmt_ts_local((res.reset as u64) * 1000)) } else { String::new() };
+    lines.push(ail_core::tf!("Core 额度：{}/{} 次/小时{}", res.remaining, res.limit, reset));
     if res.search_limit > 0 {
-        lines.push(format!("Search 额度：{}/{} 次/分钟", res.search_remaining, res.search_limit));
+        lines.push(ail_core::tf!("Search 额度：{}/{} 次/分钟", res.search_remaining, res.search_limit));
     }
     if res.graphql_limit > 0 {
-        lines.push(format!("GraphQL 额度：{}/{} 次/小时", res.graphql_remaining, res.graphql_limit));
+        lines.push(ail_core::tf!("GraphQL 额度：{}/{} 次/小时", res.graphql_remaining, res.graphql_limit));
     }
     lines.join("\n")
 }
@@ -184,7 +184,7 @@ fn spawn_restart_after_update(exe_path: &str) -> Result<(), String> {
     const CREATE_NO_WINDOW: u32 = 0x08000000;
     let exe = exe_path.trim().replace('"', "");
     if exe.is_empty() {
-        return Err("可执行文件路径为空".into());
+        return Err(ail_core::i18n::tr("可执行文件路径为空").into());
     }
     // 当前进程退出后再启动新 exe（ping 作为 1~2 秒延迟，不依赖 timeout.exe 的控制台输入）。
     let cmdline = format!("ping -n 3 127.0.0.1 >nul & start \"\" \"{exe}\"");
@@ -296,6 +296,7 @@ impl Root {
         if let Some(bk) = self.settings_backup.take() {
             self.settings = bk;
         }
+        ail_core::i18n::set_lang(&self.settings.language);
         self.settings_draft = self.settings.clone();
         self.settings_open = false;
         self.settings_inputs_loaded = false;
@@ -309,7 +310,7 @@ impl Root {
     // ---------------- 设置页后台测试 ----------------
     pub fn test_github_token(&mut self, cx: &mut Context<Root>) {
         let tok = uf::val_of(self, cx, "set:githubToken").trim().to_string();
-        self.token_test = ("busy".into(), "正在向 api.github.com/rate_limit 验证 Token…".into());
+        self.token_test = ("busy".into(), ail_core::i18n::tr("正在向 api.github.com/rate_limit 验证 Token…").into());
         let settings = self.settings_from_inputs(cx);
         let pass = if tok.is_empty() { settings.github_token.clone().unwrap_or_default() } else { tok };
         spawn_bg(cx, move || BgMsg::TokenDone(ai::check_github_token(&settings, &pass)));
@@ -329,14 +330,14 @@ impl Root {
     pub fn list_ai_models(&mut self, cx: &mut Context<Root>) {
         let base = uf::val_of(self, cx, "set:aiBaseUrl");
         if base.trim().is_empty() {
-            self.ai_models_msg = ("err".into(), "请先填写接口地址。".into());
+            self.ai_models_msg = ("err".into(), ail_core::i18n::tr("请先填写接口地址。").into());
             cx.notify();
             return;
         }
         let key = uf::val_of(self, cx, "set:aiApiKey");
         let settings = self.settings_from_inputs(cx);
         self.ai_models_busy = true;
-        self.ai_models_msg = ("busy".into(), "正在请求 /models…".into());
+        self.ai_models_msg = ("busy".into(), ail_core::i18n::tr("正在请求 /models…").into());
         spawn_bg(cx, move || BgMsg::ModelsDone(ai::list_models(&settings, Some(&base), Some(&key))));
         cx.notify();
     }
@@ -347,7 +348,7 @@ impl Root {
         let model = uf::val_of(self, cx, "set:aiModel");
         let settings = self.settings_from_inputs(cx);
         self.ai_test_busy = true;
-        self.ai_test_msg = ("busy".into(), "正在测试连接（会实际发送一次极小对话）…".into());
+        self.ai_test_msg = ("busy".into(), ail_core::i18n::tr("正在测试连接（会实际发送一次极小对话）…").into());
         spawn_bg(cx, move || BgMsg::TestDone(ai::test_connection(&settings, Some(&base), Some(&key), Some(&model))));
         cx.notify();
     }
@@ -365,7 +366,7 @@ impl Root {
         self.logo_svc.invalidate(id);
         let logo_svc = self.logo_svc.clone();
         let settings = self.settings.clone();
-        self.toast("正在重新获取图标…", ToastLevel::Info, cx);
+        self.toast(ail_core::i18n::tr("正在重新获取图标…"), ToastLevel::Info, cx);
         let id_s = id.to_string();
         spawn_bg(cx, move || {
             logo_svc.fetch_one(&def, Some(&ov_c), &settings, true);
@@ -432,8 +433,8 @@ impl Root {
         let cleaned = ail_core::config::sanitize_json(&raw);
         let (data, parse_error) = match serde_json::from_str::<serde_json::Value>(&cleaned) {
             Ok(v @ serde_json::Value::Object(_)) => (v, None),
-            Ok(_) => (serde_json::Value::Object(Default::default()), Some("JSON 根节点必须是对象（{ … }）".to_string())),
-            Err(e) => (serde_json::Value::Object(Default::default()), Some(format!("JSON 语法错误：{e}"))),
+            Ok(_) => (serde_json::Value::Object(Default::default()), Some(ail_core::i18n::tr("JSON 根节点必须是对象（{ … }）").to_string())),
+            Err(e) => (serde_json::Value::Object(Default::default()), Some(ail_core::tf!("JSON 语法错误：{e}"))),
         };
         let tab = if schema.is_some() && parse_error.is_none() { crate::modals::ConfigView::Form } else { crate::modals::ConfigView::Source };
         uf::drop_prefix(self, "cfg:");
@@ -517,15 +518,15 @@ impl Root {
                 }
                 Ok(_) => {
                     if let Some(Modal::Config(s)) = self.modal.as_mut() {
-                        s.status = Some(("err".into(), "JSON 根节点必须是对象（{ … }），无法切回表单".into()));
+                        s.status = Some(("err".into(), ail_core::i18n::tr("JSON 根节点必须是对象（{ … }），无法切回表单").into()));
                     }
-                    self.toast("JSON 根节点必须是对象（{ … }）", ToastLevel::Error, cx);
+                    self.toast(ail_core::i18n::tr("JSON 根节点必须是对象（{ … }）"), ToastLevel::Error, cx);
                 }
                 Err(e) => {
                     if let Some(Modal::Config(s)) = self.modal.as_mut() {
-                        s.status = Some(("err".into(), format!("JSON 语法错误：{e}")));
+                        s.status = Some(("err".into(), ail_core::tf!("JSON 语法错误：{e}")));
                     }
-                    self.toast(format!("JSON 语法错误：{e}"), ToastLevel::Error, cx);
+                    self.toast(ail_core::tf!("JSON 语法错误：{e}"), ToastLevel::Error, cx);
                 }
             }
         }
@@ -562,22 +563,22 @@ impl Root {
             Ok(serde_json::Value::Object(_)) => {}
             Ok(_) => {
                 if let Some(Modal::Config(s)) = self.modal.as_mut() {
-                    s.status = Some(("err".into(), "JSON 根节点必须是对象（{ … }）".into()));
+                    s.status = Some(("err".into(), ail_core::i18n::tr("JSON 根节点必须是对象（{ … }）").into()));
                 }
-                self.toast("配置根节点必须是 JSON 对象", ToastLevel::Error, cx);
+                self.toast(ail_core::i18n::tr("配置根节点必须是 JSON 对象"), ToastLevel::Error, cx);
                 return;
             }
             Err(e) => {
                 if let Some(Modal::Config(s)) = self.modal.as_mut() {
-                    s.status = Some(("err".into(), format!("JSON 语法错误：{e}")));
+                    s.status = Some(("err".into(), ail_core::tf!("JSON 语法错误：{e}")));
                 }
-                self.toast(format!("JSON 语法错误：{e}"), ToastLevel::Error, cx);
+                self.toast(ail_core::tf!("JSON 语法错误：{e}"), ToastLevel::Error, cx);
                 return;
             }
         }
         if let Some(Modal::Config(s)) = self.modal.as_mut() {
             s.busy = true;
-            s.status = Some(("busy".into(), "正在校验并保存…".into()));
+            s.status = Some(("busy".into(), ail_core::i18n::tr("正在校验并保存…").into()));
         }
         spawn_bg(cx, move || {
             let (ok, msg) = write_config_checked(&cf, &cleaned);
@@ -593,14 +594,14 @@ impl Root {
         };
         let key = key.trim().to_string();
         if key.is_empty() || !key.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.')) {
-            self.toast("名称只能包含字母、数字、-、_、.", ToastLevel::Error, cx);
+            self.toast(ail_core::i18n::tr("名称只能包含字母、数字、-、_、."), ToastLevel::Error, cx);
             return;
         }
         let Some(def) = self.defs.iter().find(|d| d.id == sid).cloned() else { return };
         let mut ov = crate::drawer::find_ov(&self.overrides, &sid).cloned().unwrap_or_default();
         let existing_cfs = svcgen::merged_config_files(&def, Some(&ov));
         if existing_cfs.iter().any(|c| c.key.eq_ignore_ascii_case(&key)) {
-            self.toast(format!("配置名称已存在：{key}，请换一个名称"), ToastLevel::Error, cx);
+            self.toast(ail_core::tf!("配置名称已存在：{key}，请换一个名称"), ToastLevel::Error, cx);
             return;
         }
         let template = existing_cfs.first().cloned();
@@ -621,7 +622,7 @@ impl Root {
         };
         let new_path = base_dir.join(format!("{key}.json"));
         if new_path.exists() {
-            self.toast(format!("文件已存在：{}", new_path.display()), ToastLevel::Error, cx);
+            self.toast(ail_core::tf!("文件已存在：{}", new_path.display()), ToastLevel::Error, cx);
             return;
         }
         let body = if copy_from.trim().is_empty() {
@@ -635,18 +636,18 @@ impl Root {
         };
         if let Some(parent) = new_path.parent() {
             if let Err(e) = std::fs::create_dir_all(parent) {
-                self.toast(format!("创建配置目录失败：{e}"), ToastLevel::Error, cx);
+                self.toast(ail_core::tf!("创建配置目录失败：{e}"), ToastLevel::Error, cx);
                 return;
             }
         }
         if let Err(e) = std::fs::write(&new_path, body) {
-            self.toast(format!("创建配置文件失败：{e}"), ToastLevel::Error, cx);
+            self.toast(ail_core::tf!("创建配置文件失败：{e}"), ToastLevel::Error, cx);
             return;
         }
         let desc = if copy_from.trim().is_empty() {
-            "用户新增的配置".to_string()
+            ail_core::i18n::tr("用户新增的配置").to_string()
         } else {
-            format!("用户新增的配置（复制自 {copy_from}）")
+            ail_core::tf!("用户新增的配置（复制自 {copy_from}）")
         };
         let label = if label.trim().is_empty() { key.clone() } else { label.trim().to_string() };
         ov.extra_config_files.get_or_insert_with(Vec::new).push(models::ConfigFileSpec {
@@ -664,19 +665,19 @@ impl Root {
         crate::drawer::put_ov(&mut ovs, &sid, ov);
         if let Err(e) = self.store.save_overrides(&ovs) {
             let _ = std::fs::remove_file(&new_path);
-            self.toast(format!("保存配置覆盖失败：{e}"), ToastLevel::Error, cx);
+            self.toast(ail_core::tf!("保存配置覆盖失败：{e}"), ToastLevel::Error, cx);
             return;
         }
         self.overrides = ovs.clone();
         self.runner.set_overrides(ovs);
         self.close_modal(cx);
-        self.toast(format!("已新增配置 {key}"), ToastLevel::Ok, cx);
+        self.toast(ail_core::tf!("已新增配置 {key}"), ToastLevel::Ok, cx);
         cx.notify();
     }
 
     pub fn delete_config_item(&mut self, sid: &str, key: &str, _w: &mut Window, cx: &mut Context<Root>) {
         let Some(def) = self.defs.iter().find(|d| d.id.eq_ignore_ascii_case(sid)).cloned() else {
-            self.toast("找不到这个服务", ToastLevel::Error, cx);
+            self.toast(ail_core::i18n::tr("找不到这个服务"), ToastLevel::Error, cx);
             return;
         };
         let mut ovs = self.overrides.clone();
@@ -685,7 +686,7 @@ impl Root {
             .into_iter()
             .find(|c| c.key.eq_ignore_ascii_case(key));
         if removed_cf.is_none() {
-            self.toast(format!("未找到配置文件 {key}"), ToastLevel::Error, cx);
+            self.toast(ail_core::tf!("未找到配置文件 {key}"), ToastLevel::Error, cx);
             return;
         }
         let key_eq = |c: &models::ConfigFileSpec| c.key.eq_ignore_ascii_case(key);
@@ -705,7 +706,7 @@ impl Root {
         crate::drawer::put_ov(&mut ovs, sid, ov.clone());
         // 先落盘成功再更新内存状态，避免写盘失败后界面已经认为配置被删除。
         if let Err(e) = self.store.save_overrides(&ovs) {
-            self.toast(format!("保存删除记录失败：{e}"), ToastLevel::Error, cx);
+            self.toast(ail_core::tf!("保存删除记录失败：{e}"), ToastLevel::Error, cx);
             return;
         }
         self.overrides = ovs.clone();
@@ -725,7 +726,7 @@ impl Root {
             self.close_modal(cx);
         }
         self.reload_services(cx);
-        self.toast(format!("已删除配置 {key}"), ToastLevel::Ok, cx);
+        self.toast(ail_core::tf!("已删除配置 {key}"), ToastLevel::Ok, cx);
         cx.notify();
     }
 
@@ -738,7 +739,7 @@ impl Root {
         // 网页地址改为只读展示：支持 Web 的服务由地址/端口字段自动计算，不再把输入框里的值写回实例。
         let web_v = if def.web_access.is_some() { String::new() } else { def.web.clone().unwrap_or_default() };
         if let Err(e) = ail_core::schemas::save_instance_runtime_settings(id, &exe_v, &cwd_v, &web_v, &self.paths) {
-            self.toast(format!("保存实例配置失败：{e}"), ToastLevel::Error, cx);
+            self.toast(ail_core::tf!("保存实例配置失败：{e}"), ToastLevel::Error, cx);
             return;
         }
         let mut ovs = self.overrides.clone();
@@ -759,13 +760,13 @@ impl Root {
         }
         crate::drawer::put_ov(&mut ovs, id, ov.clone());
         if let Err(e) = self.store.save_overrides(&ovs) {
-            self.toast(format!("保存失败：{e}"), ToastLevel::Error, cx);
+            self.toast(ail_core::tf!("保存失败：{e}"), ToastLevel::Error, cx);
             return;
         }
         self.overrides = ovs.clone();
         self.runner.set_overrides(ovs);
         if let Err(e) = ail_core::web::apply_config(&def, Some(&ov)) {
-            self.toast(format!("参数已保存，但 Web 地址/端口同步到配置文件失败：{e}"), ToastLevel::Error, cx);
+            self.toast(ail_core::tf!("参数已保存，但 Web 地址/端口同步到配置文件失败：{e}"), ToastLevel::Error, cx);
         }
         self.reload_services(cx);
         if prev_logo != ov.logo_url {
@@ -780,9 +781,9 @@ impl Root {
             });
         }
         if let Some(st) = self.drawer.as_mut() {
-            st.save_status = Some((true, "已保存到当前服务实例（config/services）、overrides.json，重启该服务后新参数生效。".into()));
+            st.save_status = Some((true, ail_core::i18n::tr("已保存到当前服务实例（config/services）、overrides.json，重启该服务后新参数生效。").into()));
         }
-        self.toast("已保存参数", ToastLevel::Ok, cx);
+        self.toast(ail_core::i18n::tr("已保存参数"), ToastLevel::Ok, cx);
         cx.notify();
     }
 
@@ -837,7 +838,7 @@ impl Root {
                 if resp.code.as_deref() == Some("ai_not_configured") {
                     st.ai.need_setup = true;
                 } else {
-                    st.ai.error = resp.message.clone().unwrap_or_else(|| "AI 分析失败".into());
+                    st.ai.error = resp.message.clone().unwrap_or_else(|| ail_core::i18n::tr("AI 分析失败").into());
                 }
                 cx.notify();
                 return;
@@ -879,16 +880,16 @@ impl Root {
         }
         let mut summary = resp.summary.or(resp.message).unwrap_or_default();
         if !resp.warnings.is_empty() {
-            summary.push_str(&format!("\n提示：{}", resp.warnings.join("；")));
+            summary.push_str(&ail_core::tf!("\n提示：{}", resp.warnings.join("；")));
         }
         if let Some(st) = self.drawer.as_mut() {
             st.ai.summary = summary;
             st.ai.changed = changed;
         }
         if changed > 0 {
-            self.toast(format!("AI 已填入 {changed} 项建议，检查后点保存"), ToastLevel::Ok, cx);
+            self.toast(ail_core::tf!("AI 已填入 {changed} 项建议，检查后点保存"), ToastLevel::Ok, cx);
         } else {
-            self.toast("AI 分析完成，未发现需要修改的参数", ToastLevel::Ok, cx);
+            self.toast(ail_core::i18n::tr("AI 分析完成，未发现需要修改的参数"), ToastLevel::Ok, cx);
         }
         cx.notify();
     }
@@ -912,16 +913,16 @@ impl Root {
                         if !res.model.is_empty() {
                             uf::set_input(self, "set:aiModel", &res.model, window, cx);
                         }
-                        self.basalt_msg = Some((true, format!("已填入（来源：{} · 模型 {}）", res.source, if res.model.is_empty() { "—".into() } else { res.model })));
+                        self.basalt_msg = Some((true, ail_core::tf!("已填入（来源：{} · 模型 {}）", res.source, if res.model.is_empty() { "—".into() } else { res.model })));
                     } else {
-                        self.basalt_msg = Some((false, res.error.unwrap_or_else(|| "未读取到 Basalt AI 配置".into())));
+                        self.basalt_msg = Some((false, res.error.unwrap_or_else(|| ail_core::i18n::tr("未读取到 Basalt AI 配置").into())));
                     }
                 }
                 BgMsg::ModelsDone(res) => {
                     self.ai_models_busy = false;
                     if res.ok {
                         self.ai_models = res.models;
-                        self.ai_models_msg = ("ok".into(), format!("获取到 {} 个模型，点击标签即可填入：", self.ai_models.len()));
+                        self.ai_models_msg = ("ok".into(), ail_core::tf!("获取到 {} 个模型，点击标签即可填入：", self.ai_models.len()));
                         let first_id = self.ai_models.first().map(|m| m.id.clone());
                         if let Some(fid) = first_id {
                             let cur = uf::val_of(self, cx, "set:aiModel");
@@ -931,14 +932,14 @@ impl Root {
                         }
                     } else {
                         self.ai_models = Vec::new();
-                        self.ai_models_msg = ("err".into(), res.message.unwrap_or_else(|| "获取模型列表失败".into()));
+                        self.ai_models_msg = ("err".into(), res.message.unwrap_or_else(|| ail_core::i18n::tr("获取模型列表失败").into()));
                     }
                 }
                 BgMsg::TestDone(res) => {
                     self.ai_test_busy = false;
-                    let msg = format!(
+                    let msg = ail_core::tf!(
                         "{}（耗时 {} ms）",
-                        res.message.unwrap_or_else(|| if res.ok { "连接成功".into() } else { "连接失败".into() }),
+                        res.message.unwrap_or_else(|| if res.ok { ail_core::i18n::tr("连接成功").into() } else { ail_core::i18n::tr("连接失败").into() }),
                         res.latency_ms
                     );
                     self.ai_test_msg = (if res.ok { "ok".into() } else { "err".into() }, msg);
@@ -960,9 +961,9 @@ impl Root {
                         st.busy = false;
                         st.result = Some(res.clone());
                     }
-                    self.toast(format!("已释放 {} 内存", crate::fmt_bytes(res.freed.max(0) as u64)), ToastLevel::Ok, cx);                }
+                    self.toast(ail_core::tf!("已释放 {} 内存", crate::fmt_bytes(res.freed.max(0) as u64)), ToastLevel::Ok, cx);                }
                 BgMsg::LogoReloaded { id: _ } => {
-                    self.toast("图标已更新", ToastLevel::Ok, cx);
+                    self.toast(ail_core::i18n::tr("图标已更新"), ToastLevel::Ok, cx);
                 }
                 BgMsg::LogosBatchDone { loaded: _ } => {}
                 BgMsg::CfgSaved { key, ok, msg } => {
@@ -974,7 +975,7 @@ impl Root {
                         st.status = Some((if ok { "ok".into() } else { "err".into() }, msg.clone()));
                     }
                     if ok {
-                        self.toast(format!("已保存配置 {key}"), ToastLevel::Ok, cx);
+                        self.toast(ail_core::tf!("已保存配置 {key}"), ToastLevel::Ok, cx);
                     } else {
                         self.toast(msg, ToastLevel::Error, cx);
                     }
@@ -993,15 +994,15 @@ impl Root {
                     if ok {
                         self.reload_services(cx);
                         self.select(&id);
-                        self.toast(format!("部署完成：{msg}"), ToastLevel::Ok, cx);
+                        self.toast(ail_core::tf!("部署完成：{msg}"), ToastLevel::Ok, cx);
                     } else {
-                        self.toast(format!("部署失败：{msg}"), ToastLevel::Error, cx);
+                        self.toast(ail_core::tf!("部署失败：{msg}"), ToastLevel::Error, cx);
                     }
                 }
                 BgMsg::SvcActionDone { id: _id, action, ok, msg } => {
                     if !ok {
-                        let label = match action.as_str() { "start" => "启动", "stop" => "停止", _ => "重启" };
-                        self.toast(format!("{label}失败：{msg}"), ToastLevel::Error, cx);
+                        let label = match action.as_str() { "start" => ail_core::i18n::tr("启动"), "stop" => ail_core::i18n::tr("停止"), _ => ail_core::i18n::tr("重启") };
+                        self.toast(ail_core::tf!("{label}失败：{msg}"), ToastLevel::Error, cx);
                     }
                 }
                 BgMsg::SelfUpdateDone(res) => {
@@ -1048,9 +1049,9 @@ impl Root {
                                 st.installing = false;
                                 st.install_done = true;
                                 st.install_error = None;
-                                st.install_msg = format!("v{} 已安装，正在自动重启…", done.version);
+                                st.install_msg = ail_core::tf!("v{} 已安装，正在自动重启…", done.version);
                             }
-                            self.toast(format!("已更新到 v{}，正在重启…", done.version), ToastLevel::Ok, cx);
+                            self.toast(ail_core::tf!("已更新到 v{}，正在重启…", done.version), ToastLevel::Ok, cx);
                             match spawn_restart_after_update(&done.exe_path) {
                                 Ok(()) => {
                                     cx.spawn(async move |this, cx| {
@@ -1062,7 +1063,7 @@ impl Root {
                                 Err(e) => {
                                     if let Some(Modal::SelfUpdate(st)) = self.modal.as_mut() {
                                         st.install_done = false;
-                                        st.install_error = Some(format!("程序已替换为新版本，但自动重启失败：{e}。请手动重新打开 AILancher。"));
+                                        st.install_error = Some(ail_core::tf!("程序已替换为新版本，但自动重启失败：{e}。请手动重新打开 AILancher。"));
                                     }
                                 }
                             }
@@ -1078,7 +1079,7 @@ impl Root {
                 }
                 BgMsg::SvcSaved { ok, id, message, warnings } => {
                     self.reload_services(cx);
-                    let suffix = if warnings.is_empty() { String::new() } else { format!("（{} 条提示：{}）", warnings.len(), warnings[0]) };
+                    let suffix = if warnings.is_empty() { String::new() } else { ail_core::tf!("（{} 条提示：{}）", warnings.len(), warnings[0]) };
                     if ok {
                         if let Some(id) = id {
                             self.close_modal(cx);
@@ -1107,7 +1108,7 @@ pub fn read_config_file_text(cf: &models::ConfigFileSpec) -> String {
     match std::fs::read_to_string(&p) {
         // 读取失败时返回纯注释文本（不能附带 `{}`），避免表单把空对象当成合法配置而覆盖原文件。
         Ok(s) => s,
-        Err(e) => format!("// 读取文件失败：{e}\n"),
+        Err(e) => ail_core::tf!("// 读取文件失败：{e}\n"),
     }
 }
 
@@ -1115,17 +1116,17 @@ pub fn read_config_file_text(cf: &models::ConfigFileSpec) -> String {
 pub fn write_config_checked(cf: &models::ConfigFileSpec, cleaned: &str) -> (bool, String) {
     let raw_norm = match serde_json::from_str::<serde_json::Value>(cleaned) {
         Ok(v @ serde_json::Value::Object(_)) => serde_json::to_string_pretty(&v).unwrap_or_else(|_| cleaned.to_string()),
-        _ => return (false, "根节点必须是 JSON 对象".into()),
+        _ => return (false, ail_core::i18n::tr("根节点必须是 JSON 对象").into()),
     };
     let target = PathBuf::from(command::expand_env_vars(&cf.path));
     let parent = target.parent().map(|p| p.to_path_buf()).unwrap_or_else(|| PathBuf::from("."));
     if let Err(e) = std::fs::create_dir_all(&parent) {
-        return (false, format!("无法创建目录：{e}"));
+        return (false, ail_core::tf!("无法创建目录：{e}"));
     }
     let stem = target.file_stem().map(|s| s.to_string_lossy().to_string()).unwrap_or_else(|| "config".into());
     let tmp = parent.join(format!("{stem}.tmp.json"));
     if let Err(e) = std::fs::write(&tmp, raw_norm.as_bytes()) {
-        return (false, format!("写入临时文件失败：{e}"));
+        return (false, ail_core::tf!("写入临时文件失败：{e}"));
     }
 
     if let Some(cmds) = &cf.validate {
@@ -1139,11 +1140,11 @@ pub fn write_config_checked(cf: &models::ConfigFileSpec, cleaned: &str) -> (bool
                 Ok((code, out)) => {
                     let _ = std::fs::remove_file(&tmp);
                     let snippet: String = out.chars().take(800).collect();
-                    return (false, format!("配置校验未通过（退出码 {code}）：\n{snippet}"));
+                    return (false, ail_core::tf!("配置校验未通过（退出码 {code}）：\n{snippet}"));
                 }
                 Err(e) => {
                     let _ = std::fs::remove_file(&tmp);
-                    return (false, format!("执行校验命令失败：{e}"));
+                    return (false, ail_core::tf!("执行校验命令失败：{e}"));
                 }
             }
         }
@@ -1154,13 +1155,13 @@ pub fn write_config_checked(cf: &models::ConfigFileSpec, cleaned: &str) -> (bool
     if had_target {
         if let Err(e) = std::fs::copy(&target, &bak) {
             let _ = std::fs::remove_file(&tmp);
-            return (false, format!("备份 .bak 失败，未覆盖原文件：{e}"));
+            return (false, ail_core::tf!("备份 .bak 失败，未覆盖原文件：{e}"));
         }
     }
     if had_target {
         if let Err(e) = std::fs::remove_file(&target) {
             let _ = std::fs::remove_file(&tmp);
-            return (false, format!("替换原文件失败：{e}"));
+            return (false, ail_core::tf!("替换原文件失败：{e}"));
         }
     }
     if let Err(e) = std::fs::rename(&tmp, &target) {
@@ -1168,9 +1169,9 @@ pub fn write_config_checked(cf: &models::ConfigFileSpec, cleaned: &str) -> (bool
             let _ = std::fs::copy(&bak, &target);
         }
         let _ = std::fs::remove_file(&tmp);
-        return (false, format!("写入正式文件失败（{}）：{e}", if had_target { "已尝试回滚" } else { "原文件未改动" }));
+        return (false, ail_core::tf!("写入正式文件失败（{}）：{e}", if had_target { ail_core::i18n::tr("已尝试回滚") } else { ail_core::i18n::tr("原文件未改动") }));
     }
-    (true, format!("已保存 {}", target.display()))
+    (true, ail_core::tf!("已保存 {}", target.display()))
 }
 
 fn run_shell_checked(cmd_s: &str, cwd: &Path, timeout: Duration) -> Result<(i32, String), String> {
@@ -1224,7 +1225,7 @@ fn run_shell_checked(cmd_s: &str, cwd: &Path, timeout: Duration) -> Result<(i32,
                 if start.elapsed() > timeout {
                     let _ = child.kill();
                     let _ = child.wait();
-                    return Err(format!("校验超时（{} 秒）已强制结束", timeout.as_secs()));
+                    return Err(ail_core::tf!("校验超时（{} 秒）已强制结束", timeout.as_secs()));
                 }
                 std::thread::sleep(Duration::from_millis(80));
             }

@@ -255,9 +255,9 @@ fn summary_ui(pal: &Palette, d: &HwInfo) -> Vec<SummaryItem> {
     let sys_ver = [
         if !sys.build.is_empty() {
             if sys.display_version.is_empty() {
-                format!("版本号 {}", sys.build)
+                ail_core::tf!("版本号 {}", sys.build)
             } else {
-                format!("版本号 {}（{}）", sys.build, sys.display_version)
+                ail_core::tf!("版本号 {}（{}）", sys.build, sys.display_version)
             }
         } else {
             String::new()
@@ -265,7 +265,7 @@ fn summary_ui(pal: &Palette, d: &HwInfo) -> Vec<SummaryItem> {
         if d.computer_name.is_empty() {
             String::new()
         } else {
-            format!("计算机名 {}", d.computer_name)
+            ail_core::tf!("计算机名 {}", d.computer_name)
         },
     ]
     .into_iter()
@@ -275,7 +275,7 @@ fn summary_ui(pal: &Palette, d: &HwInfo) -> Vec<SummaryItem> {
     items.push(s_item(
         pal,
         "windows",
-        "系统",
+        ail_core::i18n::tr("系统"),
         sys_name,
         if sys_ver.is_empty() { vec![] } else { vec![sys_ver] },
     ));
@@ -284,13 +284,13 @@ fn summary_ui(pal: &Palette, d: &HwInfo) -> Vec<SummaryItem> {
         let sub_parts = [
             c.manufacturer.clone(),
             if c.cores > 0 || c.threads > 0 {
-                format!("{} 核 {} 线程", c.cores, c.threads)
+                ail_core::tf!("{} 核 {} 线程", c.cores, c.threads)
             } else {
                 String::new()
             },
             c.process.clone().unwrap_or_default(),
             if c.max_clock_mhz > 0 {
-                format!("最高 {:.2} GHz", c.max_clock_mhz as f64 / 1000.0)
+                ail_core::tf!("最高 {:.2} GHz", c.max_clock_mhz as f64 / 1000.0)
             } else {
                 String::new()
             },
@@ -299,8 +299,8 @@ fn summary_ui(pal: &Palette, d: &HwInfo) -> Vec<SummaryItem> {
             } else {
                 String::new()
             },
-            c.codename.as_ref().map(|x| format!("代号 {x}")).unwrap_or_default(),
-            if c.socket.is_empty() { String::new() } else { format!("插槽 {}", c.socket) },
+            c.codename.as_ref().map(|x| ail_core::tf!("代号 {x}")).unwrap_or_default(),
+            if c.socket.is_empty() { String::new() } else { ail_core::tf!("插槽 {}", c.socket) },
         ]
         .into_iter()
         .filter(|s| !s.is_empty())
@@ -309,8 +309,8 @@ fn summary_ui(pal: &Palette, d: &HwInfo) -> Vec<SummaryItem> {
         items.push(s_item(
             pal,
             "chip",
-            "处理器",
-            if c.name.is_empty() { "未知处理器".into() } else { c.name.clone() },
+            ail_core::i18n::tr("处理器"),
+            if c.name.is_empty() { ail_core::i18n::tr("未知处理器").into() } else { c.name.clone() },
             vec![sub_parts],
         ));
     }
@@ -337,25 +337,25 @@ fn summary_ui(pal: &Palette, d: &HwInfo) -> Vec<SummaryItem> {
             String::new()
         };
         let sub = [
-            g.cores.map(|c| format!("流处理器 {}", thousands(c as i64))).unwrap_or_default(),
-            if vram.is_empty() || vram == "—" { String::new() } else { format!("显存 {vram}") },
+            g.cores.map(|c| ail_core::tf!("流处理器 {}", thousands(c as i64))).unwrap_or_default(),
+            if vram.is_empty() || vram == "—" { String::new() } else { ail_core::tf!("显存 {vram}") },
             g.bus_width.map(|w| format!("{w}-bit")).unwrap_or_default(),
             g.architecture.clone(),
-            g.power_limit_w.map(|w| format!("功耗上限 {w:.0} W")).unwrap_or_default(),
+            g.power_limit_w.map(|w| ail_core::tf!("功耗上限 {w:.0} W")).unwrap_or_default(),
             g.pcie_gen.map(|pg| format!("PCIe {pg}.0 × {}", g.pcie_width.unwrap_or(0))).unwrap_or_default(),
-            if g.driver_version.is_empty() { String::new() } else { format!("驱动 {}", g.driver_version) },
+            if g.driver_version.is_empty() { String::new() } else { ail_core::tf!("驱动 {}", g.driver_version) },
             if g.vbios.is_empty() { String::new() } else { format!("VBIOS {}", g.vbios) },
         ]
         .into_iter()
         .filter(|s| !s.is_empty())
         .collect::<Vec<_>>()
         .join(" · ");
-        items.push(s_item(pal, "gpu", "显卡", if head.is_empty() { "—".into() } else { head }, vec![sub]));
+        items.push(s_item(pal, "gpu", ail_core::i18n::tr("显卡"), if head.is_empty() { "—".into() } else { head }, vec![sub]));
     }
 
     if let Some(b) = d.board.as_ref().filter(|b| !b.product.is_empty() || !b.manufacturer.is_empty()) {
         let sub = [
-            if b.chipset.is_empty() { String::new() } else { format!("芯片组 {}", b.chipset) },
+            if b.chipset.is_empty() { String::new() } else { ail_core::tf!("芯片组 {}", b.chipset) },
             if b.bios_version.is_empty() {
                 String::new()
             } else {
@@ -369,7 +369,7 @@ fn summary_ui(pal: &Palette, d: &HwInfo) -> Vec<SummaryItem> {
         items.push(s_item(
             pal,
             "board",
-            "主板",
+            ail_core::i18n::tr("主板"),
             format!("{} {}", b.manufacturer, b.product).trim().to_string(),
             vec![sub],
         ));
@@ -380,7 +380,7 @@ fn summary_ui(pal: &Palette, d: &HwInfo) -> Vec<SummaryItem> {
             m.channel.clone(),
             m.generation.clone(),
             if m.speed_mt_s > 0 { format!("{} MT/s", m.speed_mt_s) } else { String::new() },
-            if m.module_count > 0 { format!("{} 条", m.module_count) } else { String::new() },
+            if m.module_count > 0 { ail_core::tf!("{} 条", m.module_count) } else { String::new() },
         ]
         .into_iter()
         .filter(|s| !s.is_empty())
@@ -402,7 +402,7 @@ fn summary_ui(pal: &Palette, d: &HwInfo) -> Vec<SummaryItem> {
                 subs.push(t);
             }
         }
-        items.push(s_item(pal, "memory", "内存", hw_gb(m.total_bytes as f64), subs));
+        items.push(s_item(pal, "memory", ail_core::i18n::tr("内存"), hw_gb(m.total_bytes as f64), subs));
     }
 
     if !d.monitors.is_empty() {
@@ -411,9 +411,9 @@ fn summary_ui(pal: &Palette, d: &HwInfo) -> Vec<SummaryItem> {
             let parts = [
                 mo.resolution.clone(),
                 if mo.refresh_rate > 0 { format!("{} Hz", mo.refresh_rate) } else { String::new() },
-                if mo.size_inch > 0.0 { format!("{:.1} 英寸", mo.size_inch) } else { String::new() },
+                if mo.size_inch > 0.0 { ail_core::tf!("{:.1} 英寸", mo.size_inch) } else { String::new() },
                 if mo.year > 0 {
-                    format!("{} 年第 {} 周", mo.year, if mo.week > 0 { mo.week.to_string() } else { "—".into() })
+                    ail_core::tf!("{} 年第 {} 周", mo.year, if mo.week > 0 { mo.week.to_string() } else { "—".into() })
                 } else {
                     String::new()
                 },
@@ -428,7 +428,7 @@ fn summary_ui(pal: &Palette, d: &HwInfo) -> Vec<SummaryItem> {
         items.push(s_item(
             pal,
             "monitor",
-            if d.monitors.len() > 1 { "显示器" } else { "显示器" },
+            if d.monitors.len() > 1 { ail_core::i18n::tr("显示器") } else { ail_core::i18n::tr("显示器") },
             d.monitors[0].name.clone(),
             lines,
         ));
@@ -436,9 +436,9 @@ fn summary_ui(pal: &Palette, d: &HwInfo) -> Vec<SummaryItem> {
 
     if !d.disks.is_empty() {
         let main = if d.disks.len() == 1 {
-            if d.disks[0].model.is_empty() { "磁盘".into() } else { d.disks[0].model.clone() }
+            if d.disks[0].model.is_empty() { ail_core::i18n::tr("磁盘").into() } else { d.disks[0].model.clone() }
         } else {
-            format!("{} 块存储设备", d.disks.len())
+            ail_core::tf!("{} 块存储设备", d.disks.len())
         };
         let lines: Vec<String> = d
             .disks
@@ -458,7 +458,7 @@ fn summary_ui(pal: &Palette, d: &HwInfo) -> Vec<SummaryItem> {
             })
             .filter(|s| !s.is_empty())
             .collect();
-        items.push(s_item(pal, "disk", "存储设备", main, lines));
+        items.push(s_item(pal, "disk", ail_core::i18n::tr("存储设备"), main, lines));
     }
     items
 }
@@ -481,35 +481,35 @@ pub fn summary_text(d: &HwInfo) -> String {
     let sys_ver = if sys.build.is_empty() {
         String::new()
     } else if sys.display_version.is_empty() {
-        format!("版本号 {}", sys.build)
+        ail_core::tf!("版本号 {}", sys.build)
     } else {
-        format!("版本号 {} ({})", sys.build, sys.display_version)
+        ail_core::tf!("版本号 {} ({})", sys.build, sys.display_version)
     };
     if !sys_name.is_empty() || !sys_ver.is_empty() {
-        l.push(format!("## 系统： {}", [sys_name, sys_ver].into_iter().filter(|s| !s.is_empty()).collect::<Vec<_>>().join(" ")));
+        l.push(ail_core::tf!("## 系统： {}", [sys_name, sys_ver].into_iter().filter(|s| !s.is_empty()).collect::<Vec<_>>().join(" ")));
     }
     if let Some(c) = d.cpu.as_ref() {
         let mut parts = Vec::new();
         if c.cores > 0 || c.threads > 0 {
-            parts.push(format!("{} 核 {} 线程", if c.cores > 0 { c.cores.to_string() } else { "—".into() }, if c.threads > 0 { c.threads.to_string() } else { "—".into() }));
+            parts.push(ail_core::tf!("{} 核 {} 线程", if c.cores > 0 { c.cores.to_string() } else { "—".into() }, if c.threads > 0 { c.threads.to_string() } else { "—".into() }));
         }
         if let Some(p) = c.process.as_ref() {
             parts.push(p.clone());
         }
         if c.max_clock_mhz > 0 {
-            parts.push(format!("最高 {:.2} GHz", c.max_clock_mhz as f64 / 1000.0));
+            parts.push(ail_core::tf!("最高 {:.2} GHz", c.max_clock_mhz as f64 / 1000.0));
         }
         if c.l3_cache_kb > 0 {
             parts.push(format!("L3 {} MB", (c.l3_cache_kb as f64 / 1024.0).round() as i64));
         }
         if let Some(x) = c.codename.as_ref() {
-            parts.push(format!("代号 {x}"));
+            parts.push(ail_core::tf!("代号 {x}"));
         }
         if !c.socket.is_empty() {
-            parts.push(format!("插槽 {}", c.socket));
+            parts.push(ail_core::tf!("插槽 {}", c.socket));
         }
         let head = [c.name.clone(), c.manufacturer.clone()].into_iter().filter(|s| !s.is_empty()).collect::<Vec<_>>().join(" / ");
-        l.push(format!("## 处理器： {}{}", head, if parts.is_empty() { String::new() } else { format!(" · {}", parts.join(" · ")) }));
+        l.push(ail_core::tf!("## 处理器： {}{}", head, if parts.is_empty() { String::new() } else { format!(" · {}", parts.join(" · ")) }));
     }
     if let Some(g) = d.gpu.as_ref() {
         let head = [
@@ -531,10 +531,10 @@ pub fn summary_text(d: &HwInfo) -> String {
         };
         let mut parts = Vec::new();
         if let Some(c) = g.cores {
-            parts.push(format!("流处理器 {}", thousands(c as i64)));
+            parts.push(ail_core::tf!("流处理器 {}", thousands(c as i64)));
         }
         if !vram.is_empty() && vram != "—" {
-            parts.push(format!("显存 {vram}"));
+            parts.push(ail_core::tf!("显存 {vram}"));
         }
         if let Some(w) = g.bus_width {
             parts.push(format!("{w}-bit"));
@@ -543,41 +543,41 @@ pub fn summary_text(d: &HwInfo) -> String {
             parts.push(g.architecture.clone());
         }
         if let Some(w) = g.power_limit_w {
-            parts.push(format!("功耗上限 {w:.0} W"));
+            parts.push(ail_core::tf!("功耗上限 {w:.0} W"));
         }
         if let Some(pg) = g.pcie_gen {
             parts.push(format!("PCIe {pg}.0 × {}", g.pcie_width.unwrap_or(0)));
         }
         if !g.driver_version.is_empty() {
-            parts.push(format!("驱动 {}", g.driver_version));
+            parts.push(ail_core::tf!("驱动 {}", g.driver_version));
         }
         if !g.vbios.is_empty() {
             parts.push(format!("VBIOS {}", g.vbios));
         }
-        l.push(format!("## 显卡： {}{}", head, if parts.is_empty() { String::new() } else { format!(" · {}", parts.join(" · ")) }));
+        l.push(ail_core::tf!("## 显卡： {}{}", head, if parts.is_empty() { String::new() } else { format!(" · {}", parts.join(" · ")) }));
     }
     if let Some(b) = d.board.as_ref().filter(|b| !b.product.is_empty() || !b.manufacturer.is_empty()) {
         let mut parts = Vec::new();
         if !b.chipset.is_empty() {
-            parts.push(format!("芯片组 {}", b.chipset));
+            parts.push(ail_core::tf!("芯片组 {}", b.chipset));
         }
         if !b.bios_version.is_empty() {
             parts.push(format!("BIOS {}", [b.bios_version.clone(), b.bios_date.clone()].into_iter().filter(|s| !s.is_empty()).collect::<Vec<_>>().join(" / ")));
         }
-        l.push(format!("## 主板： {}{}", format!("{} {}", b.manufacturer, b.product).trim(), if parts.is_empty() { String::new() } else { format!(" · {}", parts.join(" · ")) }));
+        l.push(ail_core::tf!("## 主板： {}{}", format!("{} {}", b.manufacturer, b.product).trim(), if parts.is_empty() { String::new() } else { format!(" · {}", parts.join(" · ")) }));
     }
     if let Some(m) = d.memory.as_ref().filter(|m| m.total_bytes > 0) {
         let meta = [
             m.channel.clone(),
             m.generation.clone(),
             if m.speed_mt_s > 0 { format!("{} MT/s", m.speed_mt_s) } else { String::new() },
-            if m.module_count > 0 { format!("{} 条", m.module_count) } else { String::new() },
+            if m.module_count > 0 { ail_core::tf!("{} 条", m.module_count) } else { String::new() },
         ]
         .into_iter()
         .filter(|s| !s.is_empty())
         .collect::<Vec<_>>()
         .join(" · ");
-        l.push(format!("## 内存： {}{}", hw_gb(m.total_bytes as f64), if meta.is_empty() { String::new() } else { format!(" · {meta}") }));
+        l.push(ail_core::tf!("## 内存： {}{}", hw_gb(m.total_bytes as f64), if meta.is_empty() { String::new() } else { format!(" · {meta}") }));
         for mm in &m.modules {
             let t = [
                 mm.manufacturer.clone(),
@@ -598,22 +598,22 @@ pub fn summary_text(d: &HwInfo) -> String {
         let parts = [
             mo.resolution.clone(),
             if mo.refresh_rate > 0 { format!("{} Hz", mo.refresh_rate) } else { String::new() },
-            if mo.size_inch > 0.0 { format!("{:.1} 英寸", mo.size_inch) } else { String::new() },
-            if mo.year > 0 { format!("{} 年第 {} 周", mo.year, if mo.week > 0 { mo.week.to_string() } else { "—".into() }) } else { String::new() },
+            if mo.size_inch > 0.0 { ail_core::tf!("{:.1} 英寸", mo.size_inch) } else { String::new() },
+            if mo.year > 0 { ail_core::tf!("{} 年第 {} 周", mo.year, if mo.week > 0 { mo.week.to_string() } else { "—".into() }) } else { String::new() },
         ]
         .into_iter()
         .filter(|s| !s.is_empty())
         .collect::<Vec<_>>()
         .join(" · ");
-        l.push(format!(
+        l.push(ail_core::tf!(
             "## 显示器{}： {}{}",
             if d.monitors.len() > 1 { format!(" {}", i + 1) } else { String::new() },
-            if mo.name.is_empty() { "显示器".into() } else { mo.name.clone() },
+            if mo.name.is_empty() { ail_core::i18n::tr("显示器").into() } else { mo.name.clone() },
             if parts.is_empty() { String::new() } else { format!(" · {parts}") }
         ));
     }
     if !d.disks.is_empty() {
-        l.push("## 存储设备：".into());
+        l.push(ail_core::i18n::tr("## 存储设备：").into());
         for dk in &d.disks {
             let bits = [
                 if dk.drive_letter.is_empty() { String::new() } else { format!("{}:", dk.drive_letter) },
@@ -639,23 +639,23 @@ pub fn render(v: &View) -> AnyElement {
     let entity = v.entity.clone();
     let d = v.hw;
     let sub = if let Some(d) = d {
-        format!(
+        ail_core::tf!(
             "采集于 {} · 静态硬件配置 · 来自 WMI / NVML / nvidia-smi",
             pages::fmt_clock_ms(d.collected_at as f64)
         )
     } else if v.hw_loading {
-        "正在采集硬件信息…".to_string()
+        ail_core::i18n::tr("正在采集硬件信息…").to_string()
     } else if !v.hw_error.is_empty() {
         v.hw_error.to_string()
     } else {
-        "尚未采集".to_string()
+        ail_core::i18n::tr("尚未采集").to_string()
     };
     let e_ref = entity.clone();
     let refresh_btn: AnyElement = if v.hw_loading {
-        widgets::btn(&pal, BtnKind::Outlined, Some("refresh"), "正在采集…", false, false, move |_, _, _| {})
+        widgets::btn(&pal, BtnKind::Outlined, Some("refresh"), ail_core::i18n::tr("正在采集…"), false, false, move |_, _, _| {})
             .into_any_element()
     } else {
-        widgets::btn(&pal, BtnKind::Outlined, Some("refresh"), "重新采集", false, true, move |_, _, cx| {
+        widgets::btn(&pal, BtnKind::Outlined, Some("refresh"), ail_core::i18n::tr("重新采集"), false, true, move |_, _, cx| {
             e_ref.update(cx, |root, cx| root.refresh_hardware(cx)).ok();
         })
         .into_any_element()
@@ -670,15 +670,15 @@ pub fn render(v: &View) -> AnyElement {
         .pb(px(24.0))
         .flex()
         .flex_col()
-        .child(pages::page_head(&pal, "硬件信息", sub, vec![refresh_btn]));
+        .child(pages::page_head(&pal, ail_core::i18n::tr("硬件信息"), sub, vec![refresh_btn]));
 
     if d.is_none() {
         let (icon, title, desc, err) = if v.hw_loading {
-            ("refresh", "正在读取硬件信息…".to_string(), "WMI、显卡驱动与显示器 EDID 查询通常需要 1 秒左右".to_string(), false)
+            ("refresh", ail_core::i18n::tr("正在读取硬件信息…").to_string(), ail_core::i18n::tr("WMI、显卡驱动与显示器 EDID 查询通常需要 1 秒左右").to_string(), false)
         } else if !v.hw_error.is_empty() {
-            ("warn", "采集失败".to_string(), v.hw_error.to_string(), true)
+            ("warn", ail_core::i18n::tr("采集失败").to_string(), v.hw_error.to_string(), true)
         } else {
-            ("refresh", "准备采集硬件信息…".to_string(), String::new(), false)
+            ("refresh", ail_core::i18n::tr("准备采集硬件信息…").to_string(), String::new(), false)
         };
         let mut col = div()
             .flex()
@@ -713,7 +713,7 @@ pub fn render(v: &View) -> AnyElement {
 
     // ---- 概要一览
     let e_copy = entity.clone();
-    let copy_btn = widgets::btn(&pal, BtnKind::Outlined, Some("copy"), "复制概要", true, true, move |_, _, cx| {
+    let copy_btn = widgets::btn(&pal, BtnKind::Outlined, Some("copy"), ail_core::i18n::tr("复制概要"), true, true, move |_, _, cx| {
         e_copy.update(cx, |root, cx| root.copy_hw_summary(cx)).ok();
     });
     let mut summary = div()
@@ -749,13 +749,13 @@ pub fn render(v: &View) -> AnyElement {
                                 .text_size(px(13.5))
                                 .font_weight(FontWeight::SEMIBOLD)
                                 .text_color(pal.on_surface_var)
-                                .child("概要一览"),
+                                .child(ail_core::i18n::tr("概要一览")),
                         )
                         .child(
                             div()
                                 .text_size(px(10.5))
                                 .text_color(pal.on_surface_dim)
-                                .child("整机配置速览，可一键复制发给别人或留档"),
+                                .child(ail_core::i18n::tr("整机配置速览，可一键复制发给别人或留档")),
                         ),
                 )
                 .child(copy_btn),
@@ -839,9 +839,9 @@ pub fn render(v: &View) -> AnyElement {
         sys.architecture.clone(),
         if !sys.build.is_empty() {
             if sys.display_version.is_empty() {
-                format!("版本 {}", sys.build)
+                ail_core::tf!("版本 {}", sys.build)
             } else {
-                format!("版本 {}（{}）", sys.build, sys.display_version)
+                ail_core::tf!("版本 {}（{}）", sys.build, sys.display_version)
             }
         } else {
             String::new()
@@ -851,7 +851,7 @@ pub fn render(v: &View) -> AnyElement {
     .filter(|s| !s.is_empty())
     .collect::<Vec<_>>()
     .join(" · ");
-    let mut sys_body = vec![hero(&pal, if sys_title.is_empty() { "系统" } else { &sys_title }, sys_sub)];
+    let mut sys_body = vec![hero(&pal, if sys_title.is_empty() { ail_core::i18n::tr("系统") } else { &sys_title }, sys_sub)];
     let total_mem = d
         .memory
         .as_ref()
@@ -861,19 +861,19 @@ pub fn render(v: &View) -> AnyElement {
     if let Some(r) = rows_block(
         &pal,
         vec![
-            ("设备", [sys.manufacturer.clone(), sys.model.clone()].into_iter().filter(|s| !s.is_empty()).collect::<Vec<_>>().join(" ")),
-            ("计算机名", d.computer_name.clone()),
-            ("安装内存", if total_mem > 0 { hw_gb(total_mem as f64) } else { String::new() }),
+            (ail_core::i18n::tr("设备"), [sys.manufacturer.clone(), sys.model.clone()].into_iter().filter(|s| !s.is_empty()).collect::<Vec<_>>().join(" ")),
+            (ail_core::i18n::tr("计算机名"), d.computer_name.clone()),
+            (ail_core::i18n::tr("安装内存"), if total_mem > 0 { hw_gb(total_mem as f64) } else { String::new() }),
         ],
     ) {
         sys_body.push(r);
     }
-    cards.push(hw_card(&pal, "windows", "系统", None, false, sys_body));
+    cards.push(hw_card(&pal, "windows", ail_core::i18n::tr("系统"), None, false, sys_body));
 
     // 处理器
     if let Some(c) = d.cpu.as_ref() {
         let chips: Vec<AnyElement> = [
-            if c.cores > 0 || c.threads > 0 { format!("{} 核 {} 线程", c.cores, c.threads) } else { String::new() },
+            if c.cores > 0 || c.threads > 0 { ail_core::tf!("{} 核 {} 线程", c.cores, c.threads) } else { String::new() },
             c.process.clone().unwrap_or_default(),
             c.architecture.clone().unwrap_or_default(),
         ]
@@ -881,23 +881,23 @@ pub fn render(v: &View) -> AnyElement {
         .filter(|s| !s.is_empty())
         .map(|s| chip(&pal, &s))
         .collect();
-        let mut body = vec![hero(&pal, if c.name.is_empty() { "未知处理器" } else { &c.name }, c.manufacturer.clone())];
+        let mut body = vec![hero(&pal, if c.name.is_empty() { ail_core::i18n::tr("未知处理器") } else { &c.name }, c.manufacturer.clone())];
         if !chips.is_empty() {
             body.push(div().flex().flex_row().flex_wrap().gap(px(6.0)).mt(px(6.0)).children(chips).into_any_element());
         }
         if let Some(sp) = specs_grid(
             &pal,
             vec![
-                ("最高频率", if c.max_clock_mhz > 0 { format!("{:.2} GHz", c.max_clock_mhz as f64 / 1000.0) } else { String::new() }),
-                ("L3 缓存", if c.l3_cache_kb > 0 { format!("{} MB", (c.l3_cache_kb as f64 / 1024.0).round() as i64) } else { String::new() }),
-                ("核心代号", c.codename.clone().unwrap_or_default()),
-                ("插槽", c.socket.clone()),
+                (ail_core::i18n::tr("最高频率"), if c.max_clock_mhz > 0 { format!("{:.2} GHz", c.max_clock_mhz as f64 / 1000.0) } else { String::new() }),
+                (ail_core::i18n::tr("L3 缓存"), if c.l3_cache_kb > 0 { format!("{} MB", (c.l3_cache_kb as f64 / 1024.0).round() as i64) } else { String::new() }),
+                (ail_core::i18n::tr("核心代号"), c.codename.clone().unwrap_or_default()),
+                (ail_core::i18n::tr("插槽"), c.socket.clone()),
             ],
             false,
         ) {
             body.push(sp);
         }
-        cards.push(hw_card(&pal, "chip", "处理器", None, false, body));
+        cards.push(hw_card(&pal, "chip", ail_core::i18n::tr("处理器"), None, false, body));
     }
 
     // 显卡（跨两列）
@@ -914,24 +914,24 @@ pub fn render(v: &View) -> AnyElement {
         } else {
             String::new()
         };
-        let mut body = vec![hero(&pal, if g.name.is_empty() { "未知显卡" } else { &g.name }, gsub)];
+        let mut body = vec![hero(&pal, if g.name.is_empty() { ail_core::i18n::tr("未知显卡") } else { &g.name }, gsub)];
         if let Some(sp) = specs_grid(
             &pal,
             vec![
-                ("流处理器", g.cores.map(|c| thousands(c as i64)).unwrap_or_default()),
-                ("显存", vram),
-                ("位宽", g.bus_width.map(|w| format!("{w}-bit")).unwrap_or_default()),
-                ("功耗上限", g.power_limit_w.map(|w| format!("{w:.0} W")).unwrap_or_default()),
-                ("驱动版本", g.driver_version.clone()),
+                (ail_core::i18n::tr("流处理器"), g.cores.map(|c| thousands(c as i64)).unwrap_or_default()),
+                (ail_core::i18n::tr("显存"), vram),
+                (ail_core::i18n::tr("位宽"), g.bus_width.map(|w| format!("{w}-bit")).unwrap_or_default()),
+                (ail_core::i18n::tr("功耗上限"), g.power_limit_w.map(|w| format!("{w:.0} W")).unwrap_or_default()),
+                (ail_core::i18n::tr("驱动版本"), g.driver_version.clone()),
                 ("VBIOS", g.vbios.clone()),
                 ("PCIe", g.pcie_gen.map(|pg| format!("{pg}.0 × {}", g.pcie_width.unwrap_or(0))).unwrap_or_default()),
-                ("计算能力", g.compute_cap.clone()),
+                (ail_core::i18n::tr("计算能力"), g.compute_cap.clone()),
             ],
             true,
         ) {
             body.push(sp);
         }
-        cards.push(hw_card(&pal, "gpu", "显卡", None, true, body));
+        cards.push(hw_card(&pal, "gpu", ail_core::i18n::tr("显卡"), None, true, body));
     }
 
     // 内存（跨两列）
@@ -940,7 +940,7 @@ pub fn render(v: &View) -> AnyElement {
             m.channel.clone(),
             m.generation.clone(),
             if m.speed_mt_s > 0 { format!("{} MT/s", m.speed_mt_s) } else { String::new() },
-            if m.module_count > 0 { format!("{} 条", m.module_count) } else { String::new() },
+            if m.module_count > 0 { ail_core::tf!("{} 条", m.module_count) } else { String::new() },
         ]
         .into_iter()
         .filter(|s| !s.is_empty())
@@ -975,7 +975,7 @@ pub fn render(v: &View) -> AnyElement {
                                         .font_weight(FontWeight::SEMIBOLD)
                                         .text_color(pal.on_surface)
                                         .truncate()
-                                        .child(if mm.manufacturer.is_empty() { "未知厂商".into() } else { mm.manufacturer.clone() }),
+                                        .child(if mm.manufacturer.is_empty() { ail_core::i18n::tr("未知厂商").into() } else { mm.manufacturer.clone() }),
                                 )
                                 .child(chip(&pal, &hw_gb(mm.capacity_bytes as f64))),
                         )
@@ -1009,7 +1009,7 @@ pub fn render(v: &View) -> AnyElement {
             }
             body.push(grid.into_any_element());
         }
-        cards.push(hw_card(&pal, "memory", "内存", Some(m.channel.clone()), true, body));
+        cards.push(hw_card(&pal, "memory", ail_core::i18n::tr("内存"), Some(m.channel.clone()), true, body));
     }
 
     // 主板
@@ -1021,14 +1021,14 @@ pub fn render(v: &View) -> AnyElement {
         if let Some(r) = rows_block(
             &pal,
             vec![
-                ("BIOS 版本", [b.bios_version.clone(), b.bios_date.clone()].into_iter().filter(|s| !s.is_empty()).collect::<Vec<_>>().join(" · ")),
-                ("BIOS 厂商", b.bios_vendor.clone()),
-                ("主板版本", if b.version.is_empty() || b.version == "x.x" { String::new() } else { b.version.clone() }),
+                (ail_core::i18n::tr("BIOS 版本"), [b.bios_version.clone(), b.bios_date.clone()].into_iter().filter(|s| !s.is_empty()).collect::<Vec<_>>().join(" · ")),
+                (ail_core::i18n::tr("BIOS 厂商"), b.bios_vendor.clone()),
+                (ail_core::i18n::tr("主板版本"), if b.version.is_empty() || b.version == "x.x" { String::new() } else { b.version.clone() }),
             ],
         ) {
             body.push(r);
         }
-        cards.push(hw_card(&pal, "board", "主板", None, false, body));
+        cards.push(hw_card(&pal, "board", ail_core::i18n::tr("主板"), None, false, body));
     }
 
     // 显示器
@@ -1036,7 +1036,7 @@ pub fn render(v: &View) -> AnyElement {
         let mut body: Vec<AnyElement> = Vec::new();
         for (i, mo) in d.monitors.iter().enumerate() {
             let msub = [
-                if mo.size_inch > 0.0 { format!("{:.1} 英寸", mo.size_inch) } else { String::new() },
+                if mo.size_inch > 0.0 { ail_core::tf!("{:.1} 英寸", mo.size_inch) } else { String::new() },
                 mo.resolution.clone(),
                 if mo.refresh_rate > 0 { format!("{} Hz", mo.refresh_rate) } else { String::new() },
             ]
@@ -1047,32 +1047,32 @@ pub fn render(v: &View) -> AnyElement {
             let msub = if mo.manufacturer_code.is_empty() {
                 msub
             } else if msub.is_empty() {
-                format!("厂商代码 {}", mo.manufacturer_code)
+                ail_core::tf!("厂商代码 {}", mo.manufacturer_code)
             } else {
-                format!("{msub} · 厂商代码 {}", mo.manufacturer_code)
+                ail_core::tf!("{msub} · 厂商代码 {}", mo.manufacturer_code)
             };
             let mut mon = div().flex().flex_col().gap(px(12.0));
             if i > 0 {
                 mon = mon.border_t_1().border_color(pal.outline_var).pt(px(14.0)).mt(px(2.0));
             }
-            mon = mon.child(hero(&pal, if mo.name.is_empty() { "显示器" } else { &mo.name }, msub));
+            mon = mon.child(hero(&pal, if mo.name.is_empty() { ail_core::i18n::tr("显示器") } else { &mo.name }, msub));
             if let Some(sp) = specs_grid(
                 &pal,
                 vec![
-                    ("分辨率", mo.resolution.clone()),
-                    ("刷新率", if mo.refresh_rate > 0 { format!("{} Hz", mo.refresh_rate) } else { String::new() }),
+                    (ail_core::i18n::tr("分辨率"), mo.resolution.clone()),
+                    (ail_core::i18n::tr("刷新率"), if mo.refresh_rate > 0 { format!("{} Hz", mo.refresh_rate) } else { String::new() }),
                     (
-                        "屏幕尺寸",
+                        ail_core::i18n::tr("屏幕尺寸"),
                         if mo.size_inch > 0.0 {
-                            format!("{:.1} 英寸（{} × {} cm）", mo.size_inch, mo.width_cm, mo.height_cm)
+                            ail_core::tf!("{:.1} 英寸（{} × {} cm）", mo.size_inch, mo.width_cm, mo.height_cm)
                         } else {
                             String::new()
                         },
                     ),
                     (
-                        "生产日期",
+                        ail_core::i18n::tr("生产日期"),
                         if mo.year > 0 {
-                            format!("{} 年第 {} 周", mo.year, if mo.week > 0 { mo.week.to_string() } else { "—".into() })
+                            ail_core::tf!("{} 年第 {} 周", mo.year, if mo.week > 0 { mo.week.to_string() } else { "—".into() })
                         } else {
                             String::new()
                         },
@@ -1087,8 +1087,8 @@ pub fn render(v: &View) -> AnyElement {
         cards.push(hw_card(
             &pal,
             "monitor",
-            "显示器",
-            if d.monitors.len() > 1 { Some(format!("{} 台", d.monitors.len())) } else { None },
+            ail_core::i18n::tr("显示器"),
+            if d.monitors.len() > 1 { Some(ail_core::tf!("{} 台", d.monitors.len())) } else { None },
             false,
             body,
         ));
@@ -1109,8 +1109,8 @@ pub fn render(v: &View) -> AnyElement {
                 chips_row = chips_row.child(chip(&pal, &dk.bus));
             }
             let meta = [
-                if dk.firmware.is_empty() { String::new() } else { format!("固件 {}", dk.firmware) },
-                if dk.serial.is_empty() { String::new() } else { format!("序列号 {}", dk.serial) },
+                if dk.firmware.is_empty() { String::new() } else { ail_core::tf!("固件 {}", dk.firmware) },
+                if dk.serial.is_empty() { String::new() } else { ail_core::tf!("序列号 {}", dk.serial) },
             ]
             .into_iter()
             .filter(|s| !s.is_empty())
@@ -1147,7 +1147,7 @@ pub fn render(v: &View) -> AnyElement {
                                         .font_weight(FontWeight::SEMIBOLD)
                                         .text_color(pal.on_surface)
                                         .line_height(px(17.0))
-                                        .child(if dk.model.is_empty() { "磁盘".into() } else { dk.model.clone() }),
+                                        .child(if dk.model.is_empty() { ail_core::i18n::tr("磁盘").into() } else { dk.model.clone() }),
                                 )
                                 .child(chips_row),
                         ),
@@ -1166,7 +1166,7 @@ pub fn render(v: &View) -> AnyElement {
                                 .text_color(pal.on_surface)
                                 .child(format!("{} GB", dk.size_gb)),
                         )
-                        .child(div().text_size(px(11.0)).text_color(pal.on_surface_dim).child("实际容量")),
+                        .child(div().text_size(px(11.0)).text_color(pal.on_surface_dim).child(ail_core::i18n::tr("实际容量"))),
                 );
             if !meta.is_empty() {
                 card = card.child(
@@ -1183,8 +1183,8 @@ pub fn render(v: &View) -> AnyElement {
         cards.push(hw_card(
             &pal,
             "disk",
-            "存储设备",
-            Some(format!("{} 块", d.disks.len())),
+            ail_core::i18n::tr("存储设备"),
+            Some(ail_core::tf!("{} 块", d.disks.len())),
             true,
             vec![grid.into_any_element()],
         ));
@@ -1197,7 +1197,7 @@ pub fn render(v: &View) -> AnyElement {
                 .py(px(20.0))
                 .text_size(px(12.5))
                 .text_color(pal.on_surface_dim)
-                .child("没有采集到硬件信息"),
+                .child(ail_core::i18n::tr("没有采集到硬件信息")),
         ));
     } else {
         let mut grid = div().w_full().flex_none().grid().grid_cols(2).gap(px(16.0));

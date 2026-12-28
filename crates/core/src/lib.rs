@@ -17,6 +17,7 @@
 //! - [`proc`]、[`pdh`]、[`nvml`]、[`sys`]：底层数据源封装
 
 pub mod autostart;
+pub mod i18n;
 pub mod command;
 pub mod config;
 pub mod history;

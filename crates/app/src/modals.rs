@@ -214,7 +214,7 @@ fn render_delete(root: &Root, pal: &Palette, owner: &WeakEntity<Root>, st: Delet
     let logo = def.and_then(|d| root.logo_path(&d.id, d));
     let accent = def.map(|d| rail::svc_accent_ov(pal, d, drawer::find_ov(&root.overrides, &st.id))).unwrap_or(pal.p);
 
-    let head = uf::modal_head(pal, "删除服务", "此操作不可撤销", "m-del-close", owner);
+    let head = uf::modal_head(pal, ail_core::i18n::tr("删除服务"), ail_core::i18n::tr("此操作不可撤销"), "m-del-close", owner);
     let body = div()
         .px(px(24.0))
         .py(px(16.0))
@@ -239,8 +239,8 @@ fn render_delete(root: &Root, pal: &Palette, owner: &WeakEntity<Root>, st: Delet
         .child(uf::alert(
             pal,
             "err",
-            "将会停止并删除这个服务",
-            &format!("删除 config\\services\\{}.json 中的服务定义，同时清理该服务的参数覆盖（overrides）与图标缓存。不会删除程序本体、日志历史和配置文件夹里的其它服务。其它服务不受影响。", st.id),
+            ail_core::i18n::tr("将会停止并删除这个服务"),
+            &ail_core::tf!("删除 config\\services\\{}.json 中的服务定义，同时清理该服务的参数覆盖（overrides）与图标缓存。不会删除程序本体、日志历史和配置文件夹里的其它服务。其它服务不受影响。", st.id),
         ));
 
     let sid = st.id.clone();
@@ -250,7 +250,7 @@ fn render_delete(root: &Root, pal: &Palette, owner: &WeakEntity<Root>, st: Delet
     let foot = base_modal_close(
         pal,
         vec![
-            widgets::btn_id(pal, "m-del-cancel", BtnKind::Outlined, None, "取消", false, !busy, {
+            widgets::btn_id(pal, "m-del-cancel", BtnKind::Outlined, None, ail_core::i18n::tr("取消"), false, !busy, {
                 let ow = owner.clone();
                 move |_ev, _w, cx| { ow.update(cx, |r, cx| r.close_modal(cx)).ok(); }
             })
@@ -260,7 +260,7 @@ fn render_delete(root: &Root, pal: &Palette, owner: &WeakEntity<Root>, st: Delet
                 "m-del-confirm",
                 BtnKind::DangerFilled,
                 Some("trash"),
-                if busy { "正在删除…" } else { "确认删除" },
+                if busy { ail_core::i18n::tr("正在删除…") } else { ail_core::i18n::tr("确认删除") },
                 false,
                 !busy,
                 move |_ev, _w, cx| {
@@ -273,11 +273,11 @@ fn render_delete(root: &Root, pal: &Palette, owner: &WeakEntity<Root>, st: Delet
                                 r.logo_svc.invalidate(&sid_c);
                                 r.reload_services(rcx);
                                 r.close_modal(rcx);
-                                r.toast(if msg.is_empty() { format!("已删除服务 {name_c}") } else { msg }, ToastLevel::Ok, rcx);
+                                r.toast(if msg.is_empty() { ail_core::tf!("已删除服务 {name_c}") } else { msg }, ToastLevel::Ok, rcx);
                             }
                             Err(e) => {
                                 r.close_modal(rcx);
-                                r.toast(format!("删除失败：{e}"), ToastLevel::Error, rcx);
+                                r.toast(ail_core::tf!("删除失败：{e}"), ToastLevel::Error, rcx);
                             }
                         }
                     })
@@ -305,8 +305,8 @@ fn render_config(
     let Some(def) = root.defs.iter().find(|d| d.id == st.svc_id).cloned() else {
         return uf::modal_shell(
             pal, "m-cfg", 480.0, 200.0,
-            uf::modal_head(pal, "配置文件", "服务不存在", "m-cfg-close", owner),
-            div().px(px(24.0)).child("该服务已被删除").into_any_element(),
+            uf::modal_head(pal, ail_core::i18n::tr("配置文件"), ail_core::i18n::tr("服务不存在"), "m-cfg-close", owner),
+            div().px(px(24.0)).child(ail_core::i18n::tr("该服务已被删除")).into_any_element(),
             None, owner.clone(),
         );
     };
@@ -354,7 +354,7 @@ fn render_config(
     {
         let sid = st.svc_id.clone();
         let ow = owner.clone();
-        tabs = tabs.child(widgets::btn_id(pal, "m-cfg-new", BtnKind::Outlined, Some("plus"), "新增配置", true, true, move |_ev, _w, cx| {
+        tabs = tabs.child(widgets::btn_id(pal, "m-cfg-new", BtnKind::Outlined, Some("plus"), ail_core::i18n::tr("新增配置"), true, true, move |_ev, _w, cx| {
             ow.update(cx, |r, rcx| {
                 r.modal = Some(Modal::NewConfig(NewConfigModalState::new(&sid)));
                 rcx.notify();
@@ -400,8 +400,8 @@ fn render_config(
             .justify_end()
             .gap(px(10.0))
             .mb(px(6.0))
-            .child(widgets::btn_id(pal, "m-cfg-reveal", BtnKind::Text, Some("folder"), "定位文件", true, true, reveal_cb))
-            .child(widgets::btn_id(pal, "m-cfg-reload-file", BtnKind::Text, Some("refresh"), "重新读取磁盘文件", true, !st.busy, {
+            .child(widgets::btn_id(pal, "m-cfg-reveal", BtnKind::Text, Some("folder"), ail_core::i18n::tr("定位文件"), true, true, reveal_cb))
+            .child(widgets::btn_id(pal, "m-cfg-reload-file", BtnKind::Text, Some("refresh"), ail_core::i18n::tr("重新读取磁盘文件"), true, !st.busy, {
                 let sid = st.svc_id.clone();
                 let key = st.key.clone();
                 let ow = owner.clone();
@@ -425,7 +425,7 @@ fn render_config(
                     .flex()
                     .items_start()
                     .gap(px(8.0))
-                    .child(div().flex_none().child(uf::badge(pal, "校验规则文件", false, pal.on_surface_dim)))
+                    .child(div().flex_none().child(uf::badge(pal, ail_core::i18n::tr("校验规则文件"), false, pal.on_surface_dim)))
                     .child(
                         div()
                             .flex_1()
@@ -440,11 +440,11 @@ fn render_config(
         let mut meta = div().w_full().mb(px(8.0)).flex().flex_wrap().items_center().gap(px(10.0));
         if let Some(v) = &cf.validate {
             if !v.is_empty() {
-                meta = meta.child(uf::badge(pal, &format!("保存前自动校验 {} 条规则", v.len()), false, pal.p));
+                meta = meta.child(uf::badge(pal, &ail_core::tf!("保存前自动校验 {} 条规则", v.len()), false, pal.p));
             }
         }
         if has_schema {
-            meta = meta.child(uf::badge(pal, "中文说明 + 全部参数 + 分区折叠", true, pal.on_surface_dim));
+            meta = meta.child(uf::badge(pal, ail_core::i18n::tr("中文说明 + 全部参数 + 分区折叠"), true, pal.on_surface_dim));
         }
         body = body.child(meta);
 
@@ -452,8 +452,8 @@ fn render_config(
         if has_schema {
             let mut bar = div().w_full().flex().items_center().gap(px(8.0)).mb(px(8.0));
             for (view, label, id) in [
-                (ConfigView::Form, "表单", "m-cfg-view-form"),
-                (ConfigView::Source, "源码", "m-cfg-view-source"),
+                (ConfigView::Form, ail_core::i18n::tr("表单"), "m-cfg-view-form"),
+                (ConfigView::Source, ail_core::i18n::tr("源码"), "m-cfg-view-source"),
             ] {
                 let active = tab == view;
                 let ow = owner.clone();
@@ -471,7 +471,7 @@ fn render_config(
                 ));
             }
             if tab == ConfigView::Form && st.parse_error.is_none() {
-                let search_ent = uf::input_ent(root, "cfg:search", window, cx, "", "搜索参数名 / 中文含义…", false);
+                let search_ent = uf::input_ent(root, "cfg:search", window, cx, "", ail_core::i18n::tr("搜索参数名 / 中文含义…"), false);
                 bar = bar.child(div().flex_1()).child(
                     div()
                         .w(px(300.0))
@@ -481,23 +481,23 @@ fn render_config(
             }
             body = body.child(bar);
         } else {
-            body = body.child(div().w_full().mb(px(8.0)).child(uf::badge(pal, "JSON 源码模式（该配置没有可用 Schema）", true, pal.on_surface_dim)));
+            body = body.child(div().w_full().mb(px(8.0)).child(uf::badge(pal, ail_core::i18n::tr("JSON 源码模式（该配置没有可用 Schema）"), true, pal.on_surface_dim)));
         }
 
         if st.confirm_delete {
-            let kind = if is_extra { "新增配置" } else { "模板预置配置" };
+            let kind = if is_extra { ail_core::i18n::tr("新增配置") } else { ail_core::i18n::tr("模板预置配置") };
             body = body.child(div().mb(px(8.0)).child(uf::alert(
                 pal,
                 "err",
-                &format!("再次点击「确认删除」将永久删除这个{kind}（{}）", st.key),
-                "会删除这个配置项在当前服务实例里的记录，并删除磁盘上的 JSON 与同名 .bak.json；服务模板本身和其他实例不受影响。",
+                &ail_core::tf!("再次点击「确认删除」将永久删除这个{kind}（{}）", st.key),
+                ail_core::i18n::tr("会删除这个配置项在当前服务实例里的记录，并删除磁盘上的 JSON 与同名 .bak.json；服务模板本身和其他实例不受影响。"),
             )));
         }
 
         // 主编辑区：表单或源码
         if tab == ConfigView::Form && has_schema {
             if let Some(err) = &st.parse_error {
-                body = body.child(uf::alert(pal, "err", "当前配置不是合法 JSON，无法用表单编辑", &format!("{err}；请切换到「源码」修正后再切回表单。")));
+                body = body.child(uf::alert(pal, "err", ail_core::i18n::tr("当前配置不是合法 JSON，无法用表单编辑"), &ail_core::tf!("{err}；请切换到「源码」修正后再切回表单。")));
             } else {
                 body = body.child(config_form::render_form(root, pal, owner, window, cx, &st));
             }
@@ -518,7 +518,7 @@ fn render_config(
             );
         }
     } else {
-        body = body.child(uf::alert(pal, "info", "该服务没有声明配置文件", "可点击上方「新增配置」在第一个配置目录下创建 JSON。"));
+        body = body.child(uf::alert(pal, "info", ail_core::i18n::tr("该服务没有声明配置文件"), ail_core::i18n::tr("可点击上方「新增配置」在第一个配置目录下创建 JSON。")));
     }
 
     let save_cb = {
@@ -549,7 +549,7 @@ fn render_config(
             "m-cfg-del",
             if armed { BtnKind::DangerFilled } else { BtnKind::Danger },
             Some("trash"),
-            if armed { "确认删除（再点一次）" } else { "删除配置" },
+            if armed { ail_core::i18n::tr("确认删除（再点一次）") } else { ail_core::i18n::tr("删除配置") },
             true,
             !st.busy,
             move |_ev, w, cx| {
@@ -559,7 +559,7 @@ fn render_config(
                             true
                         } else {
                             s.confirm_delete = true;
-                            s.status = Some(("err".into(), format!("将删除配置 {key} 及其磁盘文件（.bak.json 一并清理），再次点击「确认删除」执行。")));
+                            s.status = Some(("err".into(), ail_core::tf!("将删除配置 {key} 及其磁盘文件（.bak.json 一并清理），再次点击「确认删除」执行。")));
                             false
                         }
                     } else {
@@ -575,11 +575,11 @@ fn render_config(
             },
         ).into_any_element());
     }
-    foot_btns.push(widgets::btn_id(pal, "m-cfg-close-btn", BtnKind::Outlined, None, "关闭", false, !st.busy, {
+    foot_btns.push(widgets::btn_id(pal, "m-cfg-close-btn", BtnKind::Outlined, None, ail_core::i18n::tr("关闭"), false, !st.busy, {
         let ow = owner.clone();
         move |_ev, _w, cx| { ow.update(cx, |r, cx| r.close_modal(cx)).ok(); }
     }).into_any_element());
-    foot_btns.push(widgets::btn_id(pal, "m-cfg-save-btn", BtnKind::Filled, Some("check"), if st.busy { "正在保存…" } else if tab == ConfigView::Form { "校验并保存" } else { "保存" }, false, !st.busy, save_cb).into_any_element());
+    foot_btns.push(widgets::btn_id(pal, "m-cfg-save-btn", BtnKind::Filled, Some("check"), if st.busy { ail_core::i18n::tr("正在保存…") } else if tab == ConfigView::Form { ail_core::i18n::tr("校验并保存") } else { ail_core::i18n::tr("保存") }, false, !st.busy, save_cb).into_any_element());
     let foot = uf::modal_foot(pal, foot_btns);
     uf::modal_shell(
         pal,
@@ -588,8 +588,8 @@ fn render_config(
         modal_h,
         uf::modal_head(
             pal,
-            &cur_cf.as_ref().map(|c| format!("配置 · {}", c.label)).unwrap_or_else(|| "配置文件".into()),
-            &format!("{} · 写入前会先备份原文件为 .bak.json", def.name),
+            &cur_cf.as_ref().map(|c| ail_core::tf!("配置 · {}", c.label)).unwrap_or_else(|| ail_core::i18n::tr("配置文件").into()),
+            &ail_core::tf!("{} · 写入前会先备份原文件为 .bak.json", def.name),
             "m-cfg-close",
             owner,
         ),
@@ -611,17 +611,17 @@ fn render_new_config(
     st: NewConfigModalState,
 ) -> AnyElement {
     let Some(def) = root.defs.iter().find(|d| d.id == st.svc_id).cloned() else {
-        return uf::modal_shell(pal, "m-ncfg", 460.0, 200.0, uf::modal_head(pal, "新增配置", "", "nc-close", owner), div().into_any_element(), None, owner.clone());
+        return uf::modal_shell(pal, "m-ncfg", 460.0, 200.0, uf::modal_head(pal, ail_core::i18n::tr("新增配置"), "", "nc-close", owner), div().into_any_element(), None, owner.clone());
     };
     let ov = drawer::find_ov(&root.overrides, &st.svc_id);
     let cfs = svcgen::merged_config_files(&def, ov);
-    let key_ent = uf::input_ent(root, "nc:key", window, cx, "", "例如 production（只填名称，不带 .json）", false);
-    let label_ent = uf::input_ent(root, "nc:label", window, cx, "", "显示名称，如 生产环境配置（可留空用名称）", false);
+    let key_ent = uf::input_ent(root, "nc:key", window, cx, "", ail_core::i18n::tr("例如 production（只填名称，不带 .json）"), false);
+    let label_ent = uf::input_ent(root, "nc:label", window, cx, "", ail_core::i18n::tr("显示名称，如 生产环境配置（可留空用名称）"), false);
     let key_v = uf::val_of(root, cx, "nc:key");
     let label_v = uf::val_of(root, cx, "nc:label");
 
     let mut copy_row = div().flex().flex_wrap().gap(px(6.0)).mt(px(6.0));
-    let mut choices: Vec<(String, String)> = vec![("".into(), "空白配置 {}".into())];
+    let mut choices: Vec<(String, String)> = vec![("".into(), ail_core::i18n::tr("空白配置 {}").into())];
     for c in &cfs {
         choices.push((c.key.clone(), c.label.clone()));
     }
@@ -660,25 +660,25 @@ fn render_new_config(
     let body = div()
         .px(px(24.0))
         .py(px(14.0))
-        .child(uf::field_block(pal, "配置名称", vec![uf::arg_badge(pal, "key.json")], None, uf::render_input(pal, &key_ent, true, 36.0, true), Some(format!("将创建到目录：{tpl_dir}"))))
-        .child(uf::field_block(pal, "显示名称", vec![uf::arg_badge(pal, "label")], None, uf::render_input(pal, &label_ent, false, 36.0, true), None))
+        .child(uf::field_block(pal, ail_core::i18n::tr("配置名称"), vec![uf::arg_badge(pal, "key.json")], None, uf::render_input(pal, &key_ent, true, 36.0, true), Some(ail_core::tf!("将创建到目录：{tpl_dir}"))))
+        .child(uf::field_block(pal, ail_core::i18n::tr("显示名称"), vec![uf::arg_badge(pal, "label")], None, uf::render_input(pal, &label_ent, false, 36.0, true), None))
         .child(
             div()
-                .child(uf::label_row(pal, "初始内容", vec![uf::badge(pal, "复制自", false, pal.p)], None))
+                .child(uf::label_row(pal, ail_core::i18n::tr("初始内容"), vec![uf::badge(pal, ail_core::i18n::tr("复制自"), false, pal.p)], None))
                 .child(copy_row),
         )
-        .child(div().mt(px(10.0)).child(uf::desc_text(pal, "新增后会出现在「配置文件」列表中，可编辑或删除。服务自带的配置写在服务定义里，可能正被启动参数使用，启动器不会改写或删除它们。")));
+        .child(div().mt(px(10.0)).child(uf::desc_text(pal, ail_core::i18n::tr("新增后会出现在「配置文件」列表中，可编辑或删除。服务自带的配置写在服务定义里，可能正被启动参数使用，启动器不会改写或删除它们。"))));
 
     let copy_from = st.copy_from.clone();
     let foot = uf::modal_foot(
         pal,
         vec![
-            widgets::btn_id(pal, "nc-cancel", BtnKind::Outlined, None, "取消", false, true, {
+            widgets::btn_id(pal, "nc-cancel", BtnKind::Outlined, None, ail_core::i18n::tr("取消"), false, true, {
                 let ow = owner.clone();
                 move |_ev, _w, cx| { ow.update(cx, |r, cx| r.close_modal(cx)).ok(); }
             })
             .into_any_element(),
-            widgets::btn_id(pal, "nc-ok", BtnKind::Filled, Some("plus"), "创建配置", false, true, {
+            widgets::btn_id(pal, "nc-ok", BtnKind::Filled, Some("plus"), ail_core::i18n::tr("创建配置"), false, true, {
                 let ow = owner.clone();
                 let key_v = key_v.clone();
                 let label_v = label_v.clone();
@@ -690,7 +690,7 @@ fn render_new_config(
             .into_any_element(),
         ],
     );
-    uf::modal_shell(pal, "m-ncfg", 540.0, 470.0, uf::modal_head(pal, "新增配置", &format!("{} · 新建一个独立 JSON 配置文件", def.name), "nc-close", owner), body.into_any_element(), Some(foot), owner.clone())
+    uf::modal_shell(pal, "m-ncfg", 540.0, 470.0, uf::modal_head(pal, ail_core::i18n::tr("新增配置"), &ail_core::tf!("{} · 新建一个独立 JSON 配置文件", def.name), "nc-close", owner), body.into_any_element(), Some(foot), owner.clone())
 }
 
 use std::path::Path;
@@ -700,27 +700,27 @@ use std::path::Path;
 // =========================================================================
 fn render_version(root: &Root, pal: &Palette, owner: &WeakEntity<Root>, st: VersionModalState, w: f32, h: f32) -> AnyElement {
     let Some(def) = root.defs.iter().find(|d| d.id == st.svc_id).cloned() else {
-        return uf::modal_shell(pal, "m-ver", 480.0, 200.0, uf::modal_head(pal, "版本与更新", "服务不存在", "v-close", owner), div().into_any_element(), None, owner.clone());
+        return uf::modal_shell(pal, "m-ver", 480.0, 200.0, uf::modal_head(pal, ail_core::i18n::tr("版本与更新"), ail_core::i18n::tr("服务不存在"), "v-close", owner), div().into_any_element(), None, owner.clone());
     };
     let u = root.update_mgr.get(&def.id);
     let selected_tag = st.sel_tag.clone().or_else(|| u.latest_tag.clone()).or_else(|| u.releases.first().map(|r| r.tag.clone()));
     let sel_rel = selected_tag.as_ref().and_then(|t| u.releases.iter().find(|r| r.tag == *t)).or_else(|| u.releases.first());
 
-    let cur_s = u.current.clone().unwrap_or_else(|| "未识别".into());
+    let cur_s = u.current.clone().unwrap_or_else(|| ail_core::i18n::tr("未识别").into());
     let lat_s = u.latest.clone().unwrap_or_else(|| "—".into());
     let status_pill = if u.checking {
-        widgets::pill(pal, "检查中…", pal.p, pal.p_c, 11.5).into_any_element()
+        widgets::pill(pal, ail_core::i18n::tr("检查中…"), pal.p, pal.p_c, 11.5).into_any_element()
     } else if u.installing {
-        widgets::pill(pal, "正在安装", pal.warn, tokens::mix(pal.warn, pal.surface, 18.0), 11.5).into_any_element()
+        widgets::pill(pal, ail_core::i18n::tr("正在安装"), pal.warn, tokens::mix(pal.warn, pal.surface, 18.0), 11.5).into_any_element()
     } else if u.available {
-        widgets::pill(pal, "有可用更新", tokens::c(0xFF8A65), tokens::alpha(tokens::c(0xFF8A65), 0.14), 11.5).into_any_element()
+        widgets::pill(pal, ail_core::i18n::tr("有可用更新"), tokens::c(0xFF8A65), tokens::alpha(tokens::c(0xFF8A65), 0.14), 11.5).into_any_element()
     } else if u.checked {
-        widgets::pill(pal, "已是最新", pal.ok, tokens::alpha(pal.ok, 0.14), 11.5).into_any_element()
+        widgets::pill(pal, ail_core::i18n::tr("已是最新"), pal.ok, tokens::alpha(pal.ok, 0.14), 11.5).into_any_element()
     } else {
-        widgets::pill(pal, "尚未检查", pal.on_surface_dim, pal.surface_2, 11.5).into_any_element()
+        widgets::pill(pal, ail_core::i18n::tr("尚未检查"), pal.on_surface_dim, pal.surface_2, 11.5).into_any_element()
     };
 
-    let head = uf::modal_head(pal, "版本与更新", &format!("{} · {}", def.name, u.source.as_deref().unwrap_or(u.kind.as_deref().unwrap_or("未配置更新源"))), "v-close", owner);
+    let head = uf::modal_head(pal, ail_core::i18n::tr("版本与更新"), &format!("{} · {}", def.name, u.source.as_deref().unwrap_or(u.kind.as_deref().unwrap_or(ail_core::i18n::tr("未配置更新源")))), "v-close", owner);
 
     // 左列 releases
     let mut left = div()
@@ -745,7 +745,7 @@ fn render_version(root: &Root, pal: &Palette, owner: &WeakEntity<Root>, st: Vers
                 .text_size(px(11.5))
                 .line_height(px(17.0))
                 .text_color(pal.on_surface_var)
-                .child(format!(
+                .child(ail_core::tf!(
                     "本机尚未部署：点击底部「安装」会自动克隆到 data\\apps\\{}，按模板释放内置资源、执行准备命令并回填路径与参数。",
                     def.deploy.as_ref().and_then(|d| d.dir.clone()).unwrap_or_else(|| def.id.clone())
                 )),
@@ -761,11 +761,11 @@ fn render_version(root: &Root, pal: &Palette, owner: &WeakEntity<Root>, st: Vers
                 .text_size(px(12.0))
                 .text_color(pal.on_surface_dim)
                 .child(if u.kind.as_deref() == Some("none") || u.kind.is_none() {
-                    "该服务未配置在线更新源（update.kind 为 none）。".to_string()
+                    ail_core::i18n::tr("该服务未配置在线更新源（update.kind 为 none）。").to_string()
                 } else if u.checking {
-                    "正在获取版本列表，请稍候…".to_string()
+                    ail_core::i18n::tr("正在获取版本列表，请稍候…").to_string()
                 } else {
-                    u.error.clone().unwrap_or_else(|| "尚未拉取到版本列表，点底部「检查更新」。".into())
+                    u.error.clone().unwrap_or_else(|| ail_core::i18n::tr("尚未拉取到版本列表，点底部「检查更新」。").into())
                 }),
         );
     } else {
@@ -816,9 +816,9 @@ fn render_version(root: &Root, pal: &Palette, owner: &WeakEntity<Root>, st: Vers
                                     .child(if is_commits { r.version.clone() } else { r.tag.clone() }),
                             )
                             .child(if is_cur {
-                                widgets::pill(pal, "当前", pal.ok, tokens::alpha(pal.ok, 0.14), 10.0).into_any_element()
+                                widgets::pill(pal, ail_core::i18n::tr("当前"), pal.ok, tokens::alpha(pal.ok, 0.14), 10.0).into_any_element()
                             } else if i == 0 && !r.prerelease {
-                                widgets::pill(pal, "最新", pal.p, pal.surface_2, 10.0).into_any_element()
+                                widgets::pill(pal, ail_core::i18n::tr("最新"), pal.p, pal.surface_2, 10.0).into_any_element()
                             } else {
                                 div().into_any_element()
                             }),
@@ -837,7 +837,7 @@ fn render_version(root: &Root, pal: &Palette, owner: &WeakEntity<Root>, st: Vers
                                     .items_center()
                                     .gap(px(6.0))
                                     .child(r.date.clone().unwrap_or_default())
-                                    .child(if r.prerelease { widgets::pill(pal, "预发布", pal.warn, tokens::alpha(pal.warn, 0.14), 9.5).into_any_element() } else { div().into_any_element() }),
+                                    .child(if r.prerelease { widgets::pill(pal, ail_core::i18n::tr("预发布"), pal.warn, tokens::alpha(pal.warn, 0.14), 9.5).into_any_element() } else { div().into_any_element() }),
                             )
                             .child(if commit_title.is_empty() { div().into_any_element() } else { div().truncate().child(commit_title.clone()).into_any_element() }),
                     ),
@@ -865,7 +865,7 @@ fn render_version(root: &Root, pal: &Palette, owner: &WeakEntity<Root>, st: Vers
                             div()
                                 .text_size(px(16.0))
                                 .font_weight(FontWeight::BOLD)
-                                .child(format!("当前：{cur_s}")),
+                                .child(ail_core::tf!("当前：{cur_s}")),
                         )
                         .child(icons::icon("chevron", 16.0, pal.on_surface_dim))
                         .child(
@@ -873,7 +873,7 @@ fn render_version(root: &Root, pal: &Palette, owner: &WeakEntity<Root>, st: Vers
                                 .text_size(px(16.0))
                                 .font_weight(FontWeight::BOLD)
                                 .text_color(if u.available { pal.p } else { pal.on_surface })
-                                .child(format!("最新：{lat_s}")),
+                                .child(ail_core::tf!("最新：{lat_s}")),
                         ),
                 )
                 .child(
@@ -899,7 +899,7 @@ fn render_version(root: &Root, pal: &Palette, owner: &WeakEntity<Root>, st: Vers
     if u.installing {
         let p = prog.clone();
         let pct = p.as_ref().map(|p| p.percent.clamp(0, 100)).unwrap_or(0);
-        let msg = p.as_ref().map(|p| format!("{}（{} · {}%）", p.message, p.phase, p.percent)).unwrap_or_else(|| "正在准备安装…".into());
+        let msg = p.as_ref().map(|p| format!("{}（{} · {}%）", p.message, p.phase, p.percent)).unwrap_or_else(|| ail_core::i18n::tr("正在准备安装…").into());
         right = right.child(
             div()
                 .mt(px(14.0))
@@ -951,16 +951,16 @@ fn render_version(root: &Root, pal: &Palette, owner: &WeakEntity<Root>, st: Vers
                             .child(r.tag.clone()),
                     ),
             );
-        let mut meta_line = format!("版本 {}", r.version);
+        let mut meta_line = ail_core::tf!("版本 {}", r.version);
         if let Some(dt) = &r.date {
             meta_line.push_str(&format!(" · {dt}"));
         }
         if let Some(an) = &r.asset_name {
-            meta_line.push_str(&format!(" · {}（{}）", an, if r.asset_size > 0 { fmt_bytes(r.asset_size as u64) } else { "未知大小".into() }));
+            meta_line.push_str(&format!(" · {}（{}）", an, if r.asset_size > 0 { fmt_bytes(r.asset_size as u64) } else { ail_core::i18n::tr("未知大小").into() }));
         }
         card = card.child(div().mt(px(4.0)).text_size(px(11.5)).text_color(pal.on_surface_dim).child(meta_line));
         if !r.prerelease && !u.available && !u.current.as_deref().map(|c| ail_core::updates::releases_equal(u.kind.as_deref(), c, &r.version)).unwrap_or(false) {
-            card = card.child(div().mt(px(8.0)).text_size(px(11.5)).text_color(pal.warn).child("注意：选中的不是最新版本，安装旧版本后如需回到最新可再次安装最新版。"));
+            card = card.child(div().mt(px(8.0)).text_size(px(11.5)).text_color(pal.warn).child(ail_core::i18n::tr("注意：选中的不是最新版本，安装旧版本后如需回到最新可再次安装最新版。")));
         }
         card = card.child(
             div()
@@ -968,11 +968,11 @@ fn render_version(root: &Root, pal: &Palette, owner: &WeakEntity<Root>, st: Vers
                 .pt(px(10.0))
                 .border_t_1()
                 .border_color(pal.outline_var)
-                .child(uf::md_lite(pal, r.notes.as_deref().filter(|s| !s.trim().is_empty()).unwrap_or("该版本没有填写发布说明。"))),
+                .child(uf::md_lite(pal, r.notes.as_deref().filter(|s| !s.trim().is_empty()).unwrap_or(ail_core::i18n::tr("该版本没有填写发布说明。")))),
         );
         notes_scroll = notes_scroll.child(card);
     } else {
-        notes_scroll = notes_scroll.child(uf::desc_text(pal, "点底部「检查更新」从 GitHub Releases / Tags 获取版本列表，选择任意版本查看发布说明并安装指定版本。"));
+        notes_scroll = notes_scroll.child(uf::desc_text(pal, ail_core::i18n::tr("点底部「检查更新」从 GitHub Releases / Tags 获取版本列表，选择任意版本查看发布说明并安装指定版本。")));
     }
 
     right = right.child(notes_scroll);
@@ -981,15 +981,15 @@ fn render_version(root: &Root, pal: &Palette, owner: &WeakEntity<Root>, st: Vers
     let explicit_tag = st.sel_tag.clone().filter(|t| Some(t) != u.latest_tag.as_ref());
     let deploy_busy = root.deploying.is_some();
     let install_label = if needs_deploy {
-        if deploy_busy { "正在部署…".into() } else { "安装".to_string() }
+        if deploy_busy { ail_core::i18n::tr("正在部署…").into() } else { ail_core::i18n::tr("安装").to_string() }
     } else if u.installing {
-        "正在安装…".into()
+        ail_core::i18n::tr("正在安装…").into()
     } else if let Some(rt) = &explicit_tag {
-        format!("安装 {}", rt)
+        ail_core::tf!("安装 {}", rt)
     } else if u.available {
-        format!("更新到 {}", u.latest.clone().unwrap_or_default())
+        ail_core::tf!("更新到 {}", u.latest.clone().unwrap_or_default())
     } else {
-        "安装最新版本".to_string()
+        ail_core::i18n::tr("安装最新版本").to_string()
     };
     let install_enabled = if needs_deploy {
         !u.installing && !deploy_busy && ail_core::deploy::repo_of(&def).is_some()
@@ -1005,7 +1005,7 @@ fn render_version(root: &Root, pal: &Palette, owner: &WeakEntity<Root>, st: Vers
     let mut foot_btns: Vec<AnyElement> = Vec::new();
     if u.installing {
         let ow = owner.clone();
-        foot_btns.push(widgets::btn_id(pal, "v-cancel-install", BtnKind::Danger, Some("close"), "取消下载/安装", false, true, move |_ev, _w, cx| {
+        foot_btns.push(widgets::btn_id(pal, "v-cancel-install", BtnKind::Danger, Some("close"), ail_core::i18n::tr("取消下载/安装"), false, true, move |_ev, _w, cx| {
             ow.update(cx, |r, rcx| {
                 r.update_mgr.cancel_install();
                 rcx.notify();
@@ -1015,11 +1015,11 @@ fn render_version(root: &Root, pal: &Palette, owner: &WeakEntity<Root>, st: Vers
     }
     if let Some(rurl) = releases_url {
         let ow = owner.clone();
-        foot_btns.push(widgets::btn_id(pal, "v-open-releases", BtnKind::Text, Some("external"), "Releases 页面", false, true, move |_ev, _w, cx| {
+        foot_btns.push(widgets::btn_id(pal, "v-open-releases", BtnKind::Text, Some("external"), ail_core::i18n::tr("Releases 页面"), false, true, move |_ev, _w, cx| {
             ow.update(cx, |r, rcx| r.open_web(&rurl, rcx)).ok();
         }).into_any_element());
     }
-    foot_btns.push(widgets::btn_id(pal, "v-check", BtnKind::Outlined, Some("refresh"), if u.checking { "检查中…" } else { "检查更新" }, false, !u.checking, {
+    foot_btns.push(widgets::btn_id(pal, "v-check", BtnKind::Outlined, Some("refresh"), if u.checking { ail_core::i18n::tr("检查中…") } else { ail_core::i18n::tr("检查更新") }, false, !u.checking, {
         let ow = owner.clone();
         move |_ev, _w, cx| {
             ow.update(cx, |r, rcx| {
@@ -1029,7 +1029,7 @@ fn render_version(root: &Root, pal: &Palette, owner: &WeakEntity<Root>, st: Vers
             .ok();
         }
     }).into_any_element());
-    foot_btns.push(widgets::btn_id(pal, "v-close-btn", BtnKind::Outlined, None, "关闭", false, !u.installing, {
+    foot_btns.push(widgets::btn_id(pal, "v-close-btn", BtnKind::Outlined, None, ail_core::i18n::tr("关闭"), false, !u.installing, {
         let ow = owner.clone();
         move |_ev, _w, cx| { ow.update(cx, |r, cx| r.close_modal(cx)).ok(); }
     }).into_any_element());
@@ -1071,7 +1071,7 @@ fn render_version(root: &Root, pal: &Palette, owner: &WeakEntity<Root>, st: Vers
 // =========================================================================
 fn render_check(root: &Root, pal: &Palette, owner: &WeakEntity<Root>, w: f32, h: f32) -> AnyElement {
     let cs = root.update_mgr.check_state();
-    let head = uf::modal_head(pal, "检查更新", "逐个检查已配置更新源的服务（GitHub Releases / Tags / PyPI）", "chk-close", owner);
+    let head = uf::modal_head(pal, ail_core::i18n::tr("检查更新"), ail_core::i18n::tr("逐个检查已配置更新源的服务（GitHub Releases / Tags / PyPI）"), "chk-close", owner);
 
     let frac = if cs.total > 0 { cs.done as f32 / cs.total as f32 } else if cs.running { 0.0 } else { 1.0 };
     let mut body = div().px(px(24.0)).py(px(14.0)).flex_1().min_h(px(0.0)).flex().flex_col();
@@ -1084,13 +1084,13 @@ fn render_check(root: &Root, pal: &Palette, owner: &WeakEntity<Root>, w: f32, h:
                 div()
                     .text_size(px(13.0))
                     .font_weight(FontWeight::SEMIBOLD)
-                    .child(if cs.running { format!("正在检查… {}/{}", cs.done, cs.total) } else if cs.cancelled { format!("已中止（已完成 {}/{}）", cs.done, cs.total) } else { format!("检查完成：共 {} 项", cs.total) }),
+                    .child(if cs.running { ail_core::tf!("正在检查… {}/{}", cs.done, cs.total) } else if cs.cancelled { ail_core::tf!("已中止（已完成 {}/{}）", cs.done, cs.total) } else { ail_core::tf!("检查完成：共 {} 项", cs.total) }),
             )
             .child(
                 div()
                     .text_size(px(12.0))
                     .text_color(pal.p)
-                    .child(format!("{} 个可更新", cs.items.iter().filter(|i| i.available).count())),
+                    .child(ail_core::tf!("{} 个可更新", cs.items.iter().filter(|i| i.available).count())),
             ),
     );
     body = body.child(
@@ -1111,21 +1111,21 @@ fn render_check(root: &Root, pal: &Palette, owner: &WeakEntity<Root>, w: f32, h:
         let icon = def.map(|d| d.icon.clone()).unwrap_or_else(|| "cube".into());
         let logo = def.and_then(|d| root.logo_path(&d.id, d));
         let (status_label, col) = match item.status.as_str() {
-            "pending" => ("等待检查".into(), pal.on_surface_dim),
-            "checking" => ("检查中…".into(), pal.p),
+            "pending" => (ail_core::i18n::tr("等待检查").into(), pal.on_surface_dim),
+            "checking" => (ail_core::i18n::tr("检查中…").into(), pal.p),
             "ok" => {
                 if item.available {
-                    (format!("可更新 → {}", item.latest.as_deref().unwrap_or("")), tokens::c(0xFF8A65))
+                    (ail_core::tf!("可更新 → {}", item.latest.as_deref().unwrap_or("")), tokens::c(0xFF8A65))
                 } else {
-                    ("已是最新".into(), pal.ok)
+                    (ail_core::i18n::tr("已是最新").into(), pal.ok)
                 }
             }
-            "error" => ("检查失败".into(), pal.err),
-            "cancelled" => ("已取消".into(), pal.on_surface_dim),
+            "error" => (ail_core::i18n::tr("检查失败").into(), pal.err),
+            "cancelled" => (ail_core::i18n::tr("已取消").into(), pal.on_surface_dim),
             s => (s.to_string(), pal.on_surface_dim),
         };
         let detail = item.error.clone().or_else(|| {
-            item.current.as_ref().map(|c| format!("当前 {} → 最新 {}", c, item.latest.as_deref().unwrap_or("—")))
+            item.current.as_ref().map(|c| ail_core::tf!("当前 {} → 最新 {}", c, item.latest.as_deref().unwrap_or("—")))
         }).unwrap_or_else(|| item.source.clone().unwrap_or_default());
 
         let sid = item.id.clone();
@@ -1159,12 +1159,12 @@ fn render_check(root: &Root, pal: &Palette, owner: &WeakEntity<Root>, w: f32, h:
         );
     }
     if cs.items.is_empty() {
-        list = list.child(div().p(px(20.0)).text_color(pal.on_surface_dim).text_size(px(12.5)).child("正在准备检查列表…"));
+        list = list.child(div().p(px(20.0)).text_color(pal.on_surface_dim).text_size(px(12.5)).child(ail_core::i18n::tr("正在准备检查列表…")));
     }
     body = body.child(list);
 
     let mut foot = vec![
-        widgets::btn_id(pal, "chk-close-btn", BtnKind::Outlined, None, "关闭", false, true, {
+        widgets::btn_id(pal, "chk-close-btn", BtnKind::Outlined, None, ail_core::i18n::tr("关闭"), false, true, {
             let ow = owner.clone();
             move |_ev, _w, cx| { ow.update(cx, |r, cx| r.close_modal(cx)).ok(); }
         })
@@ -1173,7 +1173,7 @@ fn render_check(root: &Root, pal: &Palette, owner: &WeakEntity<Root>, w: f32, h:
     if cs.running {
         foot.insert(
             0,
-            widgets::btn_id(pal, "chk-cancel-run", BtnKind::Danger, Some("close"), "中止检查", false, true, {
+            widgets::btn_id(pal, "chk-cancel-run", BtnKind::Danger, Some("close"), ail_core::i18n::tr("中止检查"), false, true, {
                 let ow = owner.clone();
                 move |_ev, _w, cx| {
                     ow.update(cx, |r, rcx| {
@@ -1188,7 +1188,7 @@ fn render_check(root: &Root, pal: &Palette, owner: &WeakEntity<Root>, w: f32, h:
     } else {
         foot.insert(
             0,
-            widgets::btn_id(pal, "chk-retry-all", BtnKind::Tonal, Some("refresh"), "重新检查全部", false, true, {
+            widgets::btn_id(pal, "chk-retry-all", BtnKind::Tonal, Some("refresh"), ail_core::i18n::tr("重新检查全部"), false, true, {
                 let ow = owner.clone();
                 move |_ev, _w, cx| {
                     ow.update(cx, |r, rcx| {
@@ -1215,7 +1215,7 @@ fn render_history(root: &Root, pal: &Palette, owner: &WeakEntity<Root>, st: Hist
 
     let today = ail_core::history::today();
     let is_today = st.date == today;
-    let head = uf::modal_head(pal, "采样历史", &format!("{} · 每 2 秒检查一次 · CPU/内存/显存/3D 达到阈值才记录", st.date), "hist-close", owner);
+    let head = uf::modal_head(pal, ail_core::i18n::tr("采样历史"), &ail_core::tf!("{} · 每 2 秒检查一次 · CPU/内存/显存/3D 达到阈值才记录", st.date), "hist-close", owner);
 
     let mut body = div().px(px(24.0)).py(px(12.0)).flex_1().min_h(px(0.0)).flex().flex_col();
 
@@ -1224,7 +1224,7 @@ fn render_history(root: &Root, pal: &Palette, owner: &WeakEntity<Root>, st: Hist
     {
         let active = st.date == today;
         let today_c = today.clone();
-        days_row = days_row.child(pill_btn(pal, "hist-day-today", &format!("今天（{today_c}）"), active, move |r, cx| {
+        days_row = days_row.child(pill_btn(pal, "hist-day-today", &ail_core::tf!("今天（{today_c}）"), active, move |r, cx| {
             r.modal = r.modal.take().map(|m| if let Modal::History(mut s) = m { s.reload_for(&r.history_store, Some(today_c.clone())); Modal::History(s) } else { m });
             cx.notify();
         }, owner));
@@ -1239,7 +1239,7 @@ fn render_history(root: &Root, pal: &Palette, owner: &WeakEntity<Root>, st: Hist
         }, owner));
     }
     let owner_r = owner.clone();
-    days_row = days_row.child(widgets::btn_id(pal, "hist-refresh", BtnKind::Outlined, Some("refresh"), "刷新", true, true, move |_ev, _w, cx| {
+    days_row = days_row.child(widgets::btn_id(pal, "hist-refresh", BtnKind::Outlined, Some("refresh"), ail_core::i18n::tr("刷新"), true, true, move |_ev, _w, cx| {
         owner_r.update(cx, |r, rcx| {
             if let Some(Modal::History(s)) = r.modal.as_mut() {
                 s.reload_for(&r.history_store, None);
@@ -1248,8 +1248,8 @@ fn render_history(root: &Root, pal: &Palette, owner: &WeakEntity<Root>, st: Hist
         }).ok();
     }));
     // 清空当天 / 全部（二次点击确认）
-    let clear_day_label = if st.clear_day_arm { "再点一次确认清空当天" } else { "清空当天" };
-    let clear_all_label = if st.clear_all_arm { "再点一次确认清空全部" } else { "清空全部" };
+    let clear_day_label = if st.clear_day_arm { ail_core::i18n::tr("再点一次确认清空当天") } else { ail_core::i18n::tr("清空当天") };
+    let clear_all_label = if st.clear_all_arm { ail_core::i18n::tr("再点一次确认清空全部") } else { ail_core::i18n::tr("清空全部") };
     let cur_day = st.date.clone();
     let ow_cd = owner.clone();
     let ow_ca = owner.clone();
@@ -1266,7 +1266,7 @@ fn render_history(root: &Root, pal: &Palette, owner: &WeakEntity<Root>, st: Hist
                     s.reload_for(&r.history_store, Some(cur));
                     s.detail_ts = None;
                 }
-                r.toast("已清空该天的采样记录", ToastLevel::Ok, rcx);
+                r.toast(ail_core::i18n::tr("已清空该天的采样记录"), ToastLevel::Ok, rcx);
             }
             rcx.notify();
         }).ok();
@@ -1283,7 +1283,7 @@ fn render_history(root: &Root, pal: &Palette, owner: &WeakEntity<Root>, st: Hist
                     s.reload_for(&r.history_store, Some(ail_core::history::today()));
                     s.detail_ts = None;
                 }
-                r.toast("已清空全部采样历史", ToastLevel::Ok, rcx);
+                r.toast(ail_core::i18n::tr("已清空全部采样历史"), ToastLevel::Ok, rcx);
             }
             rcx.notify();
         }).ok();
@@ -1311,8 +1311,8 @@ fn render_history(root: &Root, pal: &Palette, owner: &WeakEntity<Root>, st: Hist
             .gap(px(12.0))
             .text_size(px(11.5))
             .text_color(pal.on_surface_var)
-            .child(format!("共 {n} 条采样 · CPU 峰值 {max_cpu:.1}% · 内存峰值 {max_mem:.1}% · 显卡峰值 {max_gpu:.1}%"))
-            .child(div().flex_none().text_size(px(11.0)).text_color(pal.on_surface_dim).child("仅保留达到阈值的时刻")),
+            .child(ail_core::tf!("共 {n} 条采样 · CPU 峰值 {max_cpu:.1}% · 内存峰值 {max_mem:.1}% · 显卡峰值 {max_gpu:.1}%"))
+            .child(div().flex_none().text_size(px(11.0)).text_color(pal.on_surface_dim).child(ail_core::i18n::tr("仅保留达到阈值的时刻"))),
     );
 
     if st.records.is_empty() {
@@ -1324,8 +1324,8 @@ fn render_history(root: &Root, pal: &Palette, owner: &WeakEntity<Root>, st: Hist
                 .items_center()
                 .justify_center()
                 .child(icons::icon("history", 34.0, pal.outline))
-                .child(div().mt(px(10.0)).text_size(px(14.0)).font_weight(FontWeight::MEDIUM).child("这一天还没有采样记录"))
-                .child(uf::desc_text(pal, if is_today { "服务运行中且 CPU / 内存 / 显存 / GPU 3D 任意一项达到阈值（可在设置 → 日志与采样中调整）时，这里才会新增记录。" } else { "当天没有记录或文件已被清理。" })),
+                .child(div().mt(px(10.0)).text_size(px(14.0)).font_weight(FontWeight::MEDIUM).child(ail_core::i18n::tr("这一天还没有采样记录")))
+                .child(uf::desc_text(pal, if is_today { ail_core::i18n::tr("服务运行中且 CPU / 内存 / 显存 / GPU 3D 任意一项达到阈值（可在设置 → 日志与采样中调整）时，这里才会新增记录。") } else { ail_core::i18n::tr("当天没有记录或文件已被清理。") })),
         );
     } else {
         // 表头
@@ -1336,11 +1336,11 @@ fn render_history(root: &Root, pal: &Palette, owner: &WeakEntity<Root>, st: Hist
                 .py(px(6.0))
                 .flex()
                 .items_center()
-                .child(th("时间", 90.0))
+                .child(th(ail_core::i18n::tr("时间"), 90.0))
                 .child(th("CPU", 80.0))
-                .child(th("内存", 150.0))
-                .child(th("显卡", 150.0))
-                .child(div().flex_1().text_size(px(11.0)).font_weight(FontWeight::SEMIBOLD).text_color(pal.on_surface_dim).child("运行中的服务（点击查看这一刻详情）")),
+                .child(th(ail_core::i18n::tr("内存"), 150.0))
+                .child(th(ail_core::i18n::tr("显卡"), 150.0))
+                .child(div().flex_1().text_size(px(11.0)).font_weight(FontWeight::SEMIBOLD).text_color(pal.on_surface_dim).child(ail_core::i18n::tr("运行中的服务（点击查看这一刻详情）"))),
         );
         let mut list = div().id("hist-list").flex_1().min_h(px(0.0)).overflow_y_scrollbar().flex().flex_col();
         for (i, rec) in st.records.iter().rev().take(st.shown).enumerate() {
@@ -1348,9 +1348,9 @@ fn render_history(root: &Root, pal: &Palette, owner: &WeakEntity<Root>, st: Hist
             let tstr = fmt_ts_local(ts);
             let cpu = format!("{:.1}%", rec.cpu);
             let mem = format!("{} / {}（{:.0}%）", fmt_bytes(rec.mem_used), fmt_bytes(rec.mem_total), rec.mem_pct);
-            let gpu = rec.gpu.as_ref().map(|g| format!("{:.0}% · 显存 {}", g.util, fmt_bytes(g.mem_used))).unwrap_or_else(|| "—".into());
+            let gpu = rec.gpu.as_ref().map(|g| ail_core::tf!("{:.0}% · 显存 {}", g.util, fmt_bytes(g.mem_used))).unwrap_or_else(|| "—".into());
             let svcs: Vec<String> = rec.services.iter().map(|s| s.name.clone()).collect();
-            let svc_txt = if svcs.is_empty() { "—".to_string() } else if svcs.len() <= 3 { svcs.join("、") } else { format!("{} 等 {} 个服务", svcs[..3].join("、"), svcs.len()) };
+            let svc_txt = if svcs.is_empty() { "—".to_string() } else if svcs.len() <= 3 { svcs.join("、") } else { ail_core::tf!("{} 等 {} 个服务", svcs[..3].join("、"), svcs.len()) };
             let ow = owner.clone();
 
             list = list.child(
@@ -1382,7 +1382,7 @@ fn render_history(root: &Root, pal: &Palette, owner: &WeakEntity<Root>, st: Hist
     }
 
     let more_btn: Option<AnyElement> = if n > st.shown {
-        Some(widgets::btn_id(pal, "hist-more", BtnKind::Tonal, None, format!("显示更早的 200 条（剩 {} 条）", n - st.shown), false, true, {
+        Some(widgets::btn_id(pal, "hist-more", BtnKind::Tonal, None, ail_core::tf!("显示更早的 200 条（剩 {} 条）", n - st.shown), false, true, {
             let ow = owner.clone();
             move |_ev, _w, cx| {
                 ow.update(cx, |r, rcx| {
@@ -1404,14 +1404,14 @@ fn render_history(root: &Root, pal: &Palette, owner: &WeakEntity<Root>, st: Hist
         .flex()
         .items_center()
         .justify_between()
-        .child(div().text_size(px(11.5)).text_color(pal.on_surface_dim).child(format!("共 {n} 条采样 · 当前显示 {} 条", st.shown.min(n))))
+        .child(div().text_size(px(11.5)).text_color(pal.on_surface_dim).child(ail_core::tf!("共 {n} 条采样 · 当前显示 {} 条", st.shown.min(n))))
         .child(
             div()
                 .flex()
                 .items_center()
                 .gap(px(10.0))
                 .when(more_btn.is_some(), |e| e.child(more_btn.unwrap()))
-                .child(widgets::btn_id(pal, "hist-close-btn", BtnKind::Outlined, None, "关闭", false, true, {
+                .child(widgets::btn_id(pal, "hist-close-btn", BtnKind::Outlined, None, ail_core::i18n::tr("关闭"), false, true, {
                     let ow = owner.clone();
                     move |_ev, _w, cx| { ow.update(cx, |r, cx| r.close_modal(cx)).ok(); }
                 })),
@@ -1424,8 +1424,8 @@ fn render_history_detail(root: &Root, pal: &Palette, owner: &WeakEntity<Root>, s
     let rec = st.records.iter().find(|r| Some(r.ts) == st.detail_ts).cloned();
     let head = uf::modal_head(
         pal,
-        "采样详情",
-        &rec.as_ref().map(|r| format!("{} {} · 每 2 秒采样 · 快照只读", local_ymd_cn(r.ts), fmt_ts_local(r.ts))).unwrap_or_default(),
+        ail_core::i18n::tr("采样详情"),
+        &rec.as_ref().map(|r| ail_core::tf!("{} {} · 每 2 秒采样 · 快照只读", local_ymd_cn(r.ts), fmt_ts_local(r.ts))).unwrap_or_default(),
         "hist-det-close",
         owner,
     );
@@ -1437,7 +1437,7 @@ fn render_history_detail(root: &Root, pal: &Palette, owner: &WeakEntity<Root>, s
         .items_center()
         .justify_between()
         .mb(px(12.0))
-        .child(widgets::btn_id(pal, "hist-back", BtnKind::Outlined, Some("chevron"), "返回历史", false, true, {
+        .child(widgets::btn_id(pal, "hist-back", BtnKind::Outlined, Some("chevron"), ail_core::i18n::tr("返回历史"), false, true, {
             let ow = owner.clone();
             move |_ev, _w, cx| {
                 ow.update(cx, |r, rcx| {
@@ -1448,7 +1448,7 @@ fn render_history_detail(root: &Root, pal: &Palette, owner: &WeakEntity<Root>, s
                 }).ok();
             }
         }))
-        .child(widgets::btn_id(pal, "hist-go-live", BtnKind::Tonal, Some("gauge"), "查看实时监控", false, true, {
+        .child(widgets::btn_id(pal, "hist-go-live", BtnKind::Tonal, Some("gauge"), ail_core::i18n::tr("查看实时监控"), false, true, {
             let ow = owner.clone();
             move |_ev, _w, cx| {
                 ow.update(cx, |r, rcx| {
@@ -1474,7 +1474,7 @@ fn render_history_detail(root: &Root, pal: &Palette, owner: &WeakEntity<Root>, s
             .border_color(pal.outline_var)
             .child(div().flex().items_center().gap(px(6.0)).child(icons::icon("chip", 15.0, pal.p)).child(div().text_size(px(12.5)).font_weight(FontWeight::SEMIBOLD).child("CPU")))
             .child(div().mt(px(6.0)).mb(px(6.0)).text_size(px(28.0)).font_weight(FontWeight::BOLD).child(format!("{:.1}%", r.cpu)))
-            .child(kv("占用率", format!("{:.1}%", r.cpu)));
+            .child(kv(ail_core::i18n::tr("占用率"), format!("{:.1}%", r.cpu)));
 
         let mem_card = div()
             .flex_1()
@@ -1483,9 +1483,9 @@ fn render_history_detail(root: &Root, pal: &Palette, owner: &WeakEntity<Root>, s
             .bg(pal.surface_1)
             .border_1()
             .border_color(pal.outline_var)
-            .child(div().flex().items_center().gap(px(6.0)).child(icons::icon("memory", 15.0, pal.p)).child(div().text_size(px(12.5)).font_weight(FontWeight::SEMIBOLD).child("内存")))
+            .child(div().flex().items_center().gap(px(6.0)).child(icons::icon("memory", 15.0, pal.p)).child(div().text_size(px(12.5)).font_weight(FontWeight::SEMIBOLD).child(ail_core::i18n::tr("内存"))))
             .child(div().mt(px(6.0)).mb(px(6.0)).text_size(px(28.0)).font_weight(FontWeight::BOLD).child(format!("{:.1}%", r.mem_pct)))
-            .child(kv("已用 / 总量", format!("{} / {}", fmt_bytes(r.mem_used), fmt_bytes(r.mem_total))));
+            .child(kv(ail_core::i18n::tr("已用 / 总量"), format!("{} / {}", fmt_bytes(r.mem_used), fmt_bytes(r.mem_total))));
 
         let mut gpu_card = div()
             .flex_1()
@@ -1494,26 +1494,26 @@ fn render_history_detail(root: &Root, pal: &Palette, owner: &WeakEntity<Root>, s
             .bg(pal.surface_1)
             .border_1()
             .border_color(pal.outline_var)
-            .child(div().flex().items_center().gap(px(6.0)).child(icons::icon("gpu", 15.0, pal.p)).child(div().text_size(px(12.5)).font_weight(FontWeight::SEMIBOLD).child("显卡")));
+            .child(div().flex().items_center().gap(px(6.0)).child(icons::icon("gpu", 15.0, pal.p)).child(div().text_size(px(12.5)).font_weight(FontWeight::SEMIBOLD).child(ail_core::i18n::tr("显卡"))));
         if let Some(g) = &g {
             gpu_card = gpu_card
                 .child(div().mt(px(6.0)).mb(px(6.0)).text_size(px(28.0)).font_weight(FontWeight::BOLD).child(format!("{:.0}%", g.util)))
-                .child(kv("利用率", format!("{:.0}%", g.util)))
-                .child(kv("显存", format!("{} / {}", fmt_bytes(g.mem_used), fmt_bytes(g.mem_total))))
-                .child(kv("共享显存", format!("{} / {}", fmt_bytes(g.shared_used), fmt_bytes(g.shared_total))))
+                .child(kv(ail_core::i18n::tr("利用率"), format!("{:.0}%", g.util)))
+                .child(kv(ail_core::i18n::tr("显存"), format!("{} / {}", fmt_bytes(g.mem_used), fmt_bytes(g.mem_total))))
+                .child(kv(ail_core::i18n::tr("共享显存"), format!("{} / {}", fmt_bytes(g.shared_used), fmt_bytes(g.shared_total))))
                 .child(kv("3D", format!("{:.0}%", g.three_d)))
-                .child(kv("温度", temp(g.temp)));
+                .child(kv(ail_core::i18n::tr("温度"), temp(g.temp)));
             if let Some(p) = g.power {
-                gpu_card = gpu_card.child(kv("功耗", format!("{p:.1} W")));
+                gpu_card = gpu_card.child(kv(ail_core::i18n::tr("功耗"), format!("{p:.1} W")));
             }
         } else {
             gpu_card = gpu_card
                 .child(div().mt(px(6.0)).mb(px(6.0)).text_size(px(28.0)).font_weight(FontWeight::BOLD).child("—"))
-                .child(kv("利用率", "—".into()))
-                .child(kv("显存", "—".into()))
-                .child(kv("共享显存", "—".into()))
+                .child(kv(ail_core::i18n::tr("利用率"), "—".into()))
+                .child(kv(ail_core::i18n::tr("显存"), "—".into()))
+                .child(kv(ail_core::i18n::tr("共享显存"), "—".into()))
                 .child(kv("3D", "—".into()))
-                .child(kv("温度", "—".into()));
+                .child(kv(ail_core::i18n::tr("温度"), "—".into()));
         }
 
         top = top.child(div().flex().gap(px(12.0)).child(cpu_card).child(mem_card).child(gpu_card));
@@ -1524,20 +1524,20 @@ fn render_history_detail(root: &Root, pal: &Palette, owner: &WeakEntity<Root>, s
                 .flex()
                 .items_center()
                 .justify_between()
-                .child(div().text_size(px(13.5)).font_weight(FontWeight::SEMIBOLD).child("运行中的服务"))
+                .child(div().text_size(px(13.5)).font_weight(FontWeight::SEMIBOLD).child(ail_core::i18n::tr("运行中的服务")))
                 .child(
                     div().text_size(px(11.5)).text_color(pal.on_surface_dim).child(
-                        if r.services.is_empty() { "这条记录里没有服务在运行".to_string() } else { format!("{} 个服务在运行", r.services.len()) },
+                        if r.services.is_empty() { ail_core::i18n::tr("这条记录里没有服务在运行").to_string() } else { ail_core::tf!("{} 个服务在运行", r.services.len()) },
                     ),
                 ),
         );
         let th_cell = |s: &str, w: f32| div().w(px(w)).flex_none().text_size(px(11.0)).font_weight(FontWeight::SEMIBOLD).text_color(pal.on_surface_dim).child(s.to_string());
         let mut svc_table = div().mt(px(8.0)).radius(tokens::R_M).bg(pal.surface_1).border_1().border_color(pal.outline_var).p(px(10.0)).child(
             div().flex().items_center().gap(px(8.0)).pb(px(6.0)).border_b_1().border_color(pal.outline_var)
-                .child(th_cell("服务", 200.0)).child(th_cell("CPU", 80.0)).child(th_cell("内存", 110.0)).child(th_cell("显存", 100.0)).child(th_cell("共享显存", 110.0)).child(th_cell("3D", 70.0)).child(th_cell("跳转", 100.0)),
+                .child(th_cell(ail_core::i18n::tr("服务"), 200.0)).child(th_cell("CPU", 80.0)).child(th_cell(ail_core::i18n::tr("内存"), 110.0)).child(th_cell(ail_core::i18n::tr("显存"), 100.0)).child(th_cell(ail_core::i18n::tr("共享显存"), 110.0)).child(th_cell("3D", 70.0)).child(th_cell(ail_core::i18n::tr("跳转"), 100.0)),
         );
         if r.services.is_empty() {
-            svc_table = svc_table.child(div().py(px(14.0)).text_size(px(12.0)).text_color(pal.on_surface_dim).child("无运行中的服务"));
+            svc_table = svc_table.child(div().py(px(14.0)).text_size(px(12.0)).text_color(pal.on_surface_dim).child(ail_core::i18n::tr("无运行中的服务")));
         } else {
             for (i, s) in r.services.iter().enumerate() {
                 let exists = root.defs.iter().any(|d| d.id == s.id);
@@ -1552,7 +1552,7 @@ fn render_history_detail(root: &Root, pal: &Palette, owner: &WeakEntity<Root>, s
                         .child(div().w(px(110.0)).flex_none().text_size(px(11.5)).child(if s.gpu_shared > 0 { fmt_bytes(s.gpu_shared) } else { "—".into() }))
                         .child(div().w(px(70.0)).flex_none().text_size(px(11.5)).child(if s.gpu_3d > 0.0 { format!("{:.0}%", s.gpu_3d) } else { "—".into() }))
                         .child(div().w(px(100.0)).flex_none().child(if exists {
-                            widgets::btn_id(pal, format!("hist-svc-go-{i}"), BtnKind::Tonal, None, "查看服务", true, true, {
+                            widgets::btn_id(pal, format!("hist-svc-go-{i}"), BtnKind::Tonal, None, ail_core::i18n::tr("查看服务"), true, true, {
                                 let ow = owner.clone();
                                 move |_ev, _w, cx| {
                                     let id = sid.clone();
@@ -1563,7 +1563,7 @@ fn render_history_detail(root: &Root, pal: &Palette, owner: &WeakEntity<Root>, s
                                 }
                             }).into_any_element()
                         } else {
-                            div().text_size(px(11.0)).text_color(pal.on_surface_dim).child("配置已移除").into_any_element()
+                            div().text_size(px(11.0)).text_color(pal.on_surface_dim).child(ail_core::i18n::tr("配置已移除")).into_any_element()
                         })),
                 );
             }
@@ -1574,16 +1574,16 @@ fn render_history_detail(root: &Root, pal: &Palette, owner: &WeakEntity<Root>, s
         let sec2 = div().mt(px(16.0)).w_full().child(
             div()
                 .flex().items_center().justify_between()
-                .child(div().text_size(px(13.5)).font_weight(FontWeight::SEMIBOLD).child("占用靠前的进程"))
-                .child(div().text_size(px(11.5)).text_color(pal.on_surface_dim).child("按 CPU / 内存 / 显存取前几名（去重后最多 8 个）")),
+                .child(div().text_size(px(13.5)).font_weight(FontWeight::SEMIBOLD).child(ail_core::i18n::tr("占用靠前的进程")))
+                .child(div().text_size(px(11.5)).text_color(pal.on_surface_dim).child(ail_core::i18n::tr("按 CPU / 内存 / 显存取前几名（去重后最多 8 个）"))),
         );
         let mut p_table = div().mt(px(8.0)).radius(tokens::R_M).bg(pal.surface_1).border_1().border_color(pal.outline_var).p(px(10.0)).child(
             div().flex().items_center().gap(px(8.0)).pb(px(6.0)).border_b_1().border_color(pal.outline_var)
-                .child(div().flex_1().text_size(px(11.0)).font_weight(FontWeight::SEMIBOLD).text_color(pal.on_surface_dim).child("进程"))
-                .child(th_cell("CPU", 90.0)).child(th_cell("内存", 110.0)).child(th_cell("显存", 100.0)).child(th_cell("3D", 80.0)),
+                .child(div().flex_1().text_size(px(11.0)).font_weight(FontWeight::SEMIBOLD).text_color(pal.on_surface_dim).child(ail_core::i18n::tr("进程")))
+                .child(th_cell("CPU", 90.0)).child(th_cell(ail_core::i18n::tr("内存"), 110.0)).child(th_cell(ail_core::i18n::tr("显存"), 100.0)).child(th_cell("3D", 80.0)),
         );
         if r.top_procs.is_empty() {
-            p_table = p_table.child(div().py(px(14.0)).text_size(px(12.0)).text_color(pal.on_surface_dim).child("这条记录没有进程明细"));
+            p_table = p_table.child(div().py(px(14.0)).text_size(px(12.0)).text_color(pal.on_surface_dim).child(ail_core::i18n::tr("这条记录没有进程明细")));
         } else {
             for p in &r.top_procs {
                 p_table = p_table.child(
@@ -1602,12 +1602,12 @@ fn render_history_detail(root: &Root, pal: &Palette, owner: &WeakEntity<Root>, s
         }
         top = top.child(sec2).child(p_table);
     } else {
-        top = top.child(uf::alert(pal, "info", "这条采样已不在内存中", "点击右上角关闭后重新打开采样历史。"));
+        top = top.child(uf::alert(pal, "info", ail_core::i18n::tr("这条采样已不在内存中"), ail_core::i18n::tr("点击右上角关闭后重新打开采样历史。")));
     }
     body = body.child(top);
 
     let foot = base_modal_close(pal, vec![
-        widgets::btn_id(pal, "hist-det-close-btn", BtnKind::Outlined, None, "关闭", false, true, {
+        widgets::btn_id(pal, "hist-det-close-btn", BtnKind::Outlined, None, ail_core::i18n::tr("关闭"), false, true, {
             let ow = owner.clone();
             move |_ev, _w, cx| { ow.update(cx, |r, cx| r.close_modal(cx)).ok(); }
         }).into_any_element(),
@@ -1720,7 +1720,7 @@ fn hist_chart(pal: &Palette, cpu: Vec<f64>, mem: Vec<f64>, gpu: Vec<f64>) -> Any
 // 释放内存弹窗
 // =========================================================================
 fn render_release(_root: &Root, pal: &Palette, owner: &WeakEntity<Root>, st: ReleaseModalState, vh: f32) -> AnyElement {
-    let head = uf::modal_head(pal, "释放内存", "选择一种释放方式 · 完成后显示实际释放了多少内存", "rel-close", owner);
+    let head = uf::modal_head(pal, ail_core::i18n::tr("释放内存"), ail_core::i18n::tr("选择一种释放方式 · 完成后显示实际释放了多少内存"), "rel-close", owner);
     let mut body = div()
         .id("rel-body")
         .px(px(24.0))
@@ -1733,7 +1733,7 @@ fn render_release(_root: &Root, pal: &Palette, owner: &WeakEntity<Root>, st: Rel
         .flex_col();
 
     if st.busy {
-        body = body.child(uf::alert(pal, "info", "正在释放，请稍候…", "正在收缩进程工作集或结束选中的非关键进程，通常需要几秒。"));
+        body = body.child(uf::alert(pal, "info", ail_core::i18n::tr("正在释放，请稍候…"), ail_core::i18n::tr("正在收缩进程工作集或结束选中的非关键进程，通常需要几秒。")));
     }
 
     let safe_card = div()
@@ -1757,10 +1757,10 @@ fn render_release(_root: &Root, pal: &Palette, owner: &WeakEntity<Root>, st: Rel
                 .items_center()
                 .gap(px(10.0))
                 .child(icons::icon("refresh", 19.0, pal.ok))
-                .child(div().text_size(px(14.0)).font_weight(FontWeight::SEMIBOLD).child("仅清理工作集"))
-                .child(widgets::pill(pal, "安全", pal.ok, tokens::alpha(pal.ok, 0.14), 10.5)),
+                .child(div().text_size(px(14.0)).font_weight(FontWeight::SEMIBOLD).child(ail_core::i18n::tr("仅清理工作集")))
+                .child(widgets::pill(pal, ail_core::i18n::tr("安全"), pal.ok, tokens::alpha(pal.ok, 0.14), 10.5)),
         )
-        .child(uf::desc_text(pal, "让 Windows 把各进程暂时不用的内存页交还系统（EmptyWorkingSet），不结束任何进程。适合日常随手释放。"));
+        .child(uf::desc_text(pal, ail_core::i18n::tr("让 Windows 把各进程暂时不用的内存页交还系统（EmptyWorkingSet），不结束任何进程。适合日常随手释放。")));
 
     let armed = st.confirm_full;
     let full_card = div()
@@ -1794,10 +1794,10 @@ fn render_release(_root: &Root, pal: &Palette, owner: &WeakEntity<Root>, st: Rel
                 .items_center()
                 .gap(px(10.0))
                 .child(icons::icon("bolt", 19.0, pal.warn))
-                .child(div().text_size(px(14.0)).font_weight(FontWeight::SEMIBOLD).child("结束非关键进程 + 清理工作集"))
-                .child(widgets::pill(pal, if armed { "再点一次确认" } else { "仅保留关键进程" }, if armed { pal.warn } else { pal.warn }, tokens::alpha(pal.warn, if armed { 0.24 } else { 0.14 }), 10.5)),
+                .child(div().text_size(px(14.0)).font_weight(FontWeight::SEMIBOLD).child(ail_core::i18n::tr("结束非关键进程 + 清理工作集")))
+                .child(widgets::pill(pal, if armed { ail_core::i18n::tr("再点一次确认") } else { ail_core::i18n::tr("仅保留关键进程") }, if armed { pal.warn } else { pal.warn }, tokens::alpha(pal.warn, if armed { 0.24 } else { 0.14 }), 10.5)),
         )
-        .child(uf::desc_text(pal, "结束所有「非关键」用户程序后再收缩工作集。会保留：Windows 系统进程与外壳（资源管理器、任务栏、输入法）、AILancher 自身、正在运行 / 启动中的服务、Windows 目录下的程序，以及 Doubao、Alma、Clash/mihomo 等常驻关键应用。未保存文档的程序请先保存。"));
+        .child(uf::desc_text(pal, ail_core::i18n::tr("结束所有「非关键」用户程序后再收缩工作集。会保留：Windows 系统进程与外壳（资源管理器、任务栏、输入法）、AILancher 自身、正在运行 / 启动中的服务、Windows 目录下的程序，以及 Doubao、Alma、Clash/mihomo 等常驻关键应用。未保存文档的程序请先保存。")));
 
     body = body.child(safe_card).child(full_card);
 
@@ -1805,7 +1805,7 @@ fn render_release(_root: &Root, pal: &Palette, owner: &WeakEntity<Root>, st: Rel
         let freed = res.freed;
         let arrow = if freed >= 0 { "↓" } else { "↑" };
         let ab = freed.unsigned_abs();
-        let desc = if freed >= 0 { format!("已释放 {} · {} → {}", fmt_bytes(ab), fmt_bytes(res.before), fmt_bytes(res.after)) } else { format!("内存反而增加 {} · {} → {}", fmt_bytes(ab), fmt_bytes(res.before), fmt_bytes(res.after)) };
+        let desc = if freed >= 0 { ail_core::tf!("已释放 {} · {} → {}", fmt_bytes(ab), fmt_bytes(res.before), fmt_bytes(res.after)) } else { ail_core::tf!("内存反而增加 {} · {} → {}", fmt_bytes(ab), fmt_bytes(res.before), fmt_bytes(res.after)) };
         let mut card = div()
             .mt(px(14.0))
             .p(px(16.0))
@@ -1817,9 +1817,9 @@ fn render_release(_root: &Root, pal: &Palette, owner: &WeakEntity<Root>, st: Rel
             .child(div().mt(px(4.0)).text_size(px(12.0)).text_color(pal.on_surface_var).child(desc));
         if res.killed > 0 {
             let names = if res.killed_names.is_empty() { String::new() } else { format!("：{}", res.killed_names.join("、")) };
-            card = card.child(div().mt(px(6.0)).text_size(px(12.0)).child(format!("结束了 {} 个进程{names}", res.killed)));
+            card = card.child(div().mt(px(6.0)).text_size(px(12.0)).child(ail_core::tf!("结束了 {} 个进程{names}", res.killed)));
         }
-        card = card.child(div().mt(px(4.0)).text_size(px(12.0)).child(format!("收缩了 {} 个进程的工作集", res.trimmed)));
+        card = card.child(div().mt(px(4.0)).text_size(px(12.0)).child(ail_core::tf!("收缩了 {} 个进程的工作集", res.trimmed)));
         if let Some(m) = &res.message {
             if !m.is_empty() {
                 card = card.child(div().mt(px(4.0)).text_size(px(11.5)).text_color(pal.on_surface_dim).child(m.clone()));
@@ -1829,7 +1829,7 @@ fn render_release(_root: &Root, pal: &Palette, owner: &WeakEntity<Root>, st: Rel
     }
 
     let foot = uf::modal_foot(pal, vec![
-        widgets::btn_id(pal, "rel-close-btn", BtnKind::Outlined, None, "关闭", false, !st.busy, {
+        widgets::btn_id(pal, "rel-close-btn", BtnKind::Outlined, None, ail_core::i18n::tr("关闭"), false, !st.busy, {
             let ow = owner.clone();
             move |_ev, _w, cx| { ow.update(cx, |r, cx| r.close_modal(cx)).ok(); }
         }).into_any_element(),
@@ -1851,8 +1851,8 @@ fn render_self_update(
 ) -> AnyElement {
     let head = uf::modal_head(
         pal,
-        "检查更新",
-        &format!("当前版本 v{VERSION} · 来源 GitHub {}", ail_core::updates::SELF_REPO),
+        ail_core::i18n::tr("检查更新"),
+        &ail_core::tf!("当前版本 v{VERSION} · 来源 GitHub {}", ail_core::updates::SELF_REPO),
         "su-close",
         owner,
     );
@@ -1868,20 +1868,20 @@ fn render_self_update(
         .gap(px(10.0));
 
     if st.checking {
-        body = body.child(uf::desc_text(pal, "正在从 GitHub 查询 AILancher 的最新正式版本…"));
+        body = body.child(uf::desc_text(pal, ail_core::i18n::tr("正在从 GitHub 查询 AILancher 的最新正式版本…")));
     } else if let Some(err) = &st.error {
-        body = body.child(uf::alert(pal, "err", "检查更新失败", err));
+        body = body.child(uf::alert(pal, "err", ail_core::i18n::tr("检查更新失败"), err));
         body = body.child(uf::desc_text(
             pal,
-            "请确认网络可以访问 GitHub（可在设置中配置代理或 GitHub Token），然后点「重新检查」。",
+            ail_core::i18n::tr("请确认网络可以访问 GitHub（可在设置中配置代理或 GitHub Token），然后点「重新检查」。"),
         ));
     } else if let Some(info) = &st.info {
         if info.has_update {
             body = body.child(uf::alert(
                 pal,
                 "warn",
-                &format!("发现新版本 v{}", info.latest),
-                &format!(
+                &ail_core::tf!("发现新版本 v{}", info.latest),
+                &ail_core::tf!(
                     "当前版本 v{}，GitHub 上最新正式版为 v{}，可点击「立即更新」下载并安装。",
                     info.current, info.latest
                 ),
@@ -1890,20 +1890,20 @@ fn render_self_update(
             body = body.child(uf::alert(
                 pal,
                 "ok",
-                "已是最新版本",
-                &format!("当前 v{}，GitHub 上最新正式版为 v{}。", info.current, info.latest),
+                ail_core::i18n::tr("已是最新版本"),
+                &ail_core::tf!("当前 v{}，GitHub 上最新正式版为 v{}。", info.current, info.latest),
             ));
         }
         let date = if info.published_at.len() >= 10 { &info.published_at[..10] } else { &info.published_at };
-        let mut meta = format!("最新版本：{}（{}）", info.name, info.tag);
+        let mut meta = ail_core::tf!("最新版本：{}（{}）", info.name, info.tag);
         if !date.is_empty() {
-            meta.push_str(&format!(" · 发布时间 {date}"));
+            meta.push_str(&ail_core::tf!(" · 发布时间 {date}"));
         }
         if let Some(an) = &info.asset_name {
             meta.push_str(&format!(
                 " · {}（{}）",
                 an,
-                if info.asset_size > 0 { fmt_bytes(info.asset_size as u64) } else { "未知大小".into() }
+                if info.asset_size > 0 { fmt_bytes(info.asset_size as u64) } else { ail_core::i18n::tr("未知大小").into() }
             ));
         }
         body = body.child(
@@ -1923,7 +1923,7 @@ fn render_self_update(
                     .text_size(px(11.5))
                     .font_weight(FontWeight::MEDIUM)
                     .text_color(pal.on_surface_dim)
-                    .child("更新说明"),
+                    .child(ail_core::i18n::tr("更新说明")),
             );
             body = body.child(
                 div()
@@ -1938,21 +1938,21 @@ fn render_self_update(
             );
         }
     } else {
-        body = body.child(uf::desc_text(pal, "尚未检查。"));
+        body = body.child(uf::desc_text(pal, ail_core::i18n::tr("尚未检查。")));
     }
     if st.installing {
-        let msg = if st.install_msg.is_empty() { "正在下载并安装新版本，请勿关闭应用…" } else { &st.install_msg };
-        body = body.child(uf::alert(pal, "info", "正在更新", msg));
+        let msg = if st.install_msg.is_empty() { ail_core::i18n::tr("正在下载并安装新版本，请勿关闭应用…") } else { &st.install_msg };
+        body = body.child(uf::alert(pal, "info", ail_core::i18n::tr("正在更新"), msg));
     }
     if st.install_done {
-        let msg = if st.install_msg.is_empty() { "更新已安装，即将自动重启 AILancher…" } else { &st.install_msg };
-        body = body.child(uf::alert(pal, "ok", "更新完成", msg));
+        let msg = if st.install_msg.is_empty() { ail_core::i18n::tr("更新已安装，即将自动重启 AILancher…") } else { &st.install_msg };
+        body = body.child(uf::alert(pal, "ok", ail_core::i18n::tr("更新完成"), msg));
     }
     if let Some(err) = &st.install_error {
-        body = body.child(uf::alert(pal, "err", "自动更新失败", err));
+        body = body.child(uf::alert(pal, "err", ail_core::i18n::tr("自动更新失败"), err));
         body = body.child(uf::desc_text(
             pal,
-            "程序文件未被改动或已回滚；可点「重新检查」重试，或点「前往下载」手动下载发布包覆盖 ailauncher.exe。",
+            ail_core::i18n::tr("程序文件未被改动或已回滚；可点「重新检查」重试，或点「前往下载」手动下载发布包覆盖 ailauncher.exe。"),
         ));
     }
 
@@ -1969,7 +1969,7 @@ fn render_self_update(
                     "su-install",
                     BtnKind::Filled,
                     Some("download"),
-                    if installing { "更新中…" } else { "立即更新" },
+                    if installing { ail_core::i18n::tr("更新中…") } else { ail_core::i18n::tr("立即更新") },
                     installing,
                     enabled,
                     {
@@ -1986,7 +1986,7 @@ fn render_self_update(
             if !dl.is_empty() {
                 let enabled = !busy;
                 btns.push(
-                    widgets::btn_id(pal, "su-download", BtnKind::Filled, Some("download"), "前往下载", false, enabled, {
+                    widgets::btn_id(pal, "su-download", BtnKind::Filled, Some("download"), ail_core::i18n::tr("前往下载"), false, enabled, {
                         let ow = owner.clone();
                         move |_ev, _w, cx| {
                             ow.update(cx, |r, rcx| r.open_web(&dl, rcx)).ok();
@@ -2000,7 +2000,7 @@ fn render_self_update(
         if can_install && !dl.is_empty() {
             let enabled = !busy;
             btns.push(
-                widgets::btn_id(pal, "su-download", BtnKind::Outlined, Some("download"), "手动下载", false, enabled, {
+                widgets::btn_id(pal, "su-download", BtnKind::Outlined, Some("download"), ail_core::i18n::tr("手动下载"), false, enabled, {
                     let ow = owner.clone();
                     move |_ev, _w, cx| {
                         ow.update(cx, |r, rcx| r.open_web(&dl, rcx)).ok();
@@ -2013,7 +2013,7 @@ fn render_self_update(
             let url = info.html_url.clone();
             let enabled = !busy;
             btns.push(
-                widgets::btn_id(pal, "su-releases", BtnKind::Text, Some("external"), "打开发布页", false, enabled, {
+                widgets::btn_id(pal, "su-releases", BtnKind::Text, Some("external"), ail_core::i18n::tr("打开发布页"), false, enabled, {
                     let ow = owner.clone();
                     move |_ev, _w, cx| {
                         ow.update(cx, |r, rcx| r.open_web(&url, rcx)).ok();
@@ -2029,7 +2029,7 @@ fn render_self_update(
             "su-recheck",
             BtnKind::Outlined,
             Some("refresh"),
-            if st.checking { "检查中…" } else { "重新检查" },
+            if st.checking { ail_core::i18n::tr("检查中…") } else { ail_core::i18n::tr("重新检查") },
             false,
             !busy,
             {
@@ -2046,7 +2046,7 @@ fn render_self_update(
         .into_any_element(),
     );
     btns.push(
-        widgets::btn_id(pal, "su-close-btn", BtnKind::Outlined, None, "关闭", false, !busy, {
+        widgets::btn_id(pal, "su-close-btn", BtnKind::Outlined, None, ail_core::i18n::tr("关闭"), false, !busy, {
             let ow = owner.clone();
             move |_ev, _w, cx| {
                 ow.update(cx, |r, cx| r.close_modal(cx)).ok();
@@ -2063,12 +2063,14 @@ fn render_self_update(
 // =========================================================================
 fn render_notes(root: &Root, pal: &Palette, owner: &WeakEntity<Root>, w: f32, h: f32) -> AnyElement {
     let notes = root.store.load_release_notes();
-    let head = uf::modal_head(pal, "更新日志", "AILancher 各版本更新记录（config/release-notes.json）", "notes-close", owner);
+    let head = uf::modal_head(pal, ail_core::i18n::tr("更新日志"), ail_core::i18n::tr("AILancher 各版本更新记录（config/release-notes.json）"), "notes-close", owner);
     let mut list = div().id("notes-list").px(px(24.0)).py(px(14.0)).flex_1().min_h(px(0.0)).overflow_y_scrollbar().flex().flex_col().gap(px(10.0));
+    let use_en = ail_core::i18n::is_en();
     for v in &notes.versions {
         let cur = v.version.trim_start_matches('v') == VERSION;
         let mut items = div().mt(px(8.0));
-        for it in &v.items {
+        let shown = if use_en && !v.items_en.is_empty() { &v.items_en } else { &v.items };
+        for it in shown {
             items = items.child(
                 div()
                     .flex()
@@ -2097,7 +2099,7 @@ fn render_notes(root: &Root, pal: &Palette, owner: &WeakEntity<Root>, w: f32, h:
                                 .items_center()
                                 .gap(px(8.0))
                                 .child(div().font_family(tokens::MONO).text_size(px(14.5)).font_weight(FontWeight::BOLD).child(format!("v{}", v.version.trim_start_matches('v'))))
-                                .child(if cur { widgets::pill(pal, "当前版本", pal.on_p, pal.p, 10.5).into_any_element() } else { div().into_any_element() }),
+                                .child(if cur { widgets::pill(pal, ail_core::i18n::tr("当前版本"), pal.on_p, pal.p, 10.5).into_any_element() } else { div().into_any_element() }),
                         )
                         .child(div().text_size(px(11.5)).text_color(pal.on_surface_dim).child(v.date.clone().unwrap_or_default())),
                 )
@@ -2105,10 +2107,10 @@ fn render_notes(root: &Root, pal: &Palette, owner: &WeakEntity<Root>, w: f32, h:
         );
     }
     if notes.versions.is_empty() {
-        list = list.child(uf::desc_text(pal, "未找到 release-notes.json 或文件为空。"));
+        list = list.child(uf::desc_text(pal, ail_core::i18n::tr("未找到 release-notes.json 或文件为空。")));
     }
     let foot = base_modal_close(pal, vec![
-        widgets::btn_id(pal, "notes-close-btn", BtnKind::Outlined, None, "关闭", false, true, {
+        widgets::btn_id(pal, "notes-close-btn", BtnKind::Outlined, None, ail_core::i18n::tr("关闭"), false, true, {
             let ow = owner.clone();
             move |_ev, _w, cx| { ow.update(cx, |r, cx| r.close_modal(cx)).ok(); }
         }).into_any_element(),
@@ -2125,7 +2127,7 @@ fn render_quit(root: &Root, pal: &Palette, owner: &WeakEntity<Root>) -> AnyEleme
     }).cloned().collect();
 
     let mut body = div().px(px(24.0)).py(px(14.0));
-    body = body.child(uf::alert(pal, "err", &format!("还有 {} 个服务正在运行", running.len()), "退出 AILancher 会停止下面这些服务。如果只是想让窗口收进托盘、服务继续跑，请点「最小化到托盘」。"));
+    body = body.child(uf::alert(pal, "err", &ail_core::tf!("还有 {} 个服务正在运行", running.len()), ail_core::i18n::tr("退出 AILancher 会停止下面这些服务。如果只是想让窗口收进托盘、服务继续跑，请点「最小化到托盘」。")));
     let mut list = div().mt(px(12.0)).radius(tokens::R_M).bg(pal.surface_2).p(px(12.0)).max_h(px(220.0)).overflow_y_scrollbar();
     for d in &running {
         list = list.child(
@@ -2139,7 +2141,7 @@ fn render_quit(root: &Root, pal: &Palette, owner: &WeakEntity<Root>) -> AnyEleme
     let foot = uf::modal_foot(
         pal,
         vec![
-            widgets::btn_id(pal, "q-tray-btn", BtnKind::Tonal, Some("minimize"), "最小化到托盘", false, true, {
+            widgets::btn_id(pal, "q-tray-btn", BtnKind::Tonal, Some("minimize"), ail_core::i18n::tr("最小化到托盘"), false, true, {
                 let ow = owner.clone();
                 move |_ev, _w, cx| {
                     ow.update(cx, |r, rcx| {
@@ -2148,15 +2150,15 @@ fn render_quit(root: &Root, pal: &Palette, owner: &WeakEntity<Root>) -> AnyEleme
                     }).ok();
                 }
             }).into_any_element(),
-            widgets::btn_id(pal, "q-cancel-btn", BtnKind::Outlined, None, "取消", false, true, {
+            widgets::btn_id(pal, "q-cancel-btn", BtnKind::Outlined, None, ail_core::i18n::tr("取消"), false, true, {
                 let ow = owner.clone();
                 move |_ev, _w, cx| { ow.update(cx, |r, cx| r.close_modal(cx)).ok(); }
             }).into_any_element(),
-            widgets::btn_id(pal, "q-quit-btn", BtnKind::DangerFilled, Some("exit"), "全部停止并退出", false, true, {
+            widgets::btn_id(pal, "q-quit-btn", BtnKind::DangerFilled, Some("exit"), ail_core::i18n::tr("全部停止并退出"), false, true, {
                 let ow = owner.clone();
                 move |_ev, _w, cx| { ow.update(cx, |r, cx| r.request_exit(cx)).ok(); }
             }).into_any_element(),
         ],
     );
-    uf::modal_shell(pal, "m-quit", 540.0, 420.0, uf::modal_head(pal, "退出 AILancher", "确认停止服务并退出程序", "q-close", owner), body.into_any_element(), Some(foot), owner.clone())
+    uf::modal_shell(pal, "m-quit", 540.0, 420.0, uf::modal_head(pal, ail_core::i18n::tr("退出 AILancher"), ail_core::i18n::tr("确认停止服务并退出程序"), "q-close", owner), body.into_any_element(), Some(foot), owner.clone())
 }

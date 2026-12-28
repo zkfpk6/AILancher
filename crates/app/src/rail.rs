@@ -97,7 +97,7 @@ pub fn rail(
         .flex_col()
         .gap(px(2.0))
         .overflow_y_scroll()
-        .child(rail_sec(pal, "资源", true));
+        .child(rail_sec(pal, ail_core::i18n::tr("资源"), true));
 
     for item in RES_ITEMS.iter() {
         list = list.child(res_item(pal, item, selected == Some(item.id), entity));
@@ -210,8 +210,8 @@ fn res_item(
             None,
         ))
         .child(meta(
-            item.name.to_string(),
-            item.sub.to_string(),
+            ail_core::i18n::tr(item.name).to_string(),
+            ail_core::i18n::tr(item.sub).to_string(),
             if active {
                 tokens::mix(pal.on_p_c, tokens::transparent(), 68.0)
             } else {
@@ -237,7 +237,7 @@ fn rail_head(pal: &Palette, entity: &WeakEntity<Root>) -> impl IntoElement {
                 .text_color(pal.on_surface_dim)
                 .pt(px(10.0))
                 .pb(px(1.0))
-                .child("服务"),
+                .child(ail_core::i18n::tr("服务")),
         )
         .child(
             div()
@@ -298,7 +298,7 @@ fn rail_empty(pal: &Palette) -> impl IntoElement {
         .text_color(pal.on_surface_dim)
         .py(px(14.0))
         .px(px(12.0))
-        .child("config/services 里还没有服务定义 JSON")
+        .child(ail_core::i18n::tr("config/services 里还没有服务定义 JSON"))
 }
 
 /// `.rail-item.has-svc`

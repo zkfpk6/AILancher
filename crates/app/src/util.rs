@@ -42,20 +42,20 @@ pub fn uptime(secs: f64) -> String {
     let h = (s % 86_400) / 3600;
     let m = (s % 3600) / 60;
     if d > 0 {
-        format!("{d} 天 {h} 小时")
+        ail_core::tf!("{d} 天 {h} 小时")
     } else if h > 0 {
-        format!("{h} 小时 {m} 分")
+        ail_core::tf!("{h} 小时 {m} 分")
     } else {
-        format!("{m} 分钟")
+        ail_core::tf!("{m} 分钟")
     }
 }
 
 pub fn state_label(state: SvcState) -> &'static str {
     match state {
-        SvcState::Stopped => "已停止",
-        SvcState::Starting => "启动中",
-        SvcState::Running => "运行中",
-        SvcState::Stopping => "停止中",
-        SvcState::Error => "异常",
+        SvcState::Stopped => ail_core::i18n::tr("已停止"),
+        SvcState::Starting => ail_core::i18n::tr("启动中"),
+        SvcState::Running => ail_core::i18n::tr("运行中"),
+        SvcState::Stopping => ail_core::i18n::tr("停止中"),
+        SvcState::Error => ail_core::i18n::tr("异常"),
     }
 }

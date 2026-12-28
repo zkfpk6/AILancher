@@ -201,6 +201,8 @@ pub struct ReleaseNote {
     pub version: String,
     pub date: Option<String>,
     pub items: Vec<String>,
+    /// 英文更新条目（itemsEn）；为空时英文界面回退 items。
+    pub items_en: Vec<String>,
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -409,6 +411,8 @@ pub struct AppSettings {
     pub traffic_custom: TrafficCustom,
     /// 每次打开应用时自动检查 AILancher 自身新版本并弹窗提示（默认开启）。
     pub auto_check_self_update: bool,
+    /// 界面语言：zh | en（默认 zh，旧配置缺省自动兼容为 zh）。
+    pub language: String,
 }
 
 /// 流量悬浮窗「自定义主题」参数：布局、配色、不透明度、字号、圆角、尺寸均可调。
@@ -548,6 +552,7 @@ impl Default for AppSettings {
             traffic_x: None,
             traffic_y: None,
             auto_check_self_update: true,
+            language: "zh".into(),
         }
     }
 }

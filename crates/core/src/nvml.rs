@@ -269,7 +269,7 @@ impl Nvml {
     pub fn debug_symbols(&self) -> Vec<String> {
         let mut out = Vec::new();
         if self.module.is_null() {
-            out.push("nvml.dll 未加载".into());
+            out.push(crate::i18n::tr("nvml.dll 未加载").into());
             return out;
         }
         for name in [
@@ -288,7 +288,7 @@ impl Nvml {
             let mut w = name.as_bytes().to_vec();
             w.push(0);
             let p = unsafe { sys::GetProcAddress(self.module, w.as_ptr()) };
-            out.push(format!("{name}: {}", if p.is_null() { "缺失" } else { "有" }));
+            out.push(format!("{name}: {}", if p.is_null() { crate::i18n::tr("缺失") } else { crate::i18n::tr("有") }));
         }
         out
     }
@@ -297,7 +297,7 @@ impl Nvml {
     pub fn debug_extras(&self) -> Vec<String> {
         let mut out = Vec::new();
         if !self.available || self.module.is_null() {
-            out.push("NVML 不可用".into());
+            out.push(crate::i18n::tr("NVML 不可用").into());
             return out;
         }
         unsafe {
@@ -316,7 +316,7 @@ impl Nvml {
                 let rc = f(self.device, &mut v);
                 out.push(format!("MaxPcieLinkGeneration rc={rc} v={v}"));
             } else {
-                out.push("MaxPcieLinkGeneration 符号缺失".into());
+                out.push(crate::i18n::tr("MaxPcieLinkGeneration 符号缺失").into());
             }
             if let Some(f) = sym!("nvmlDeviceGetCurrPcieLinkGeneration", FnU32Out) {
                 let rc = f(self.device, &mut v);

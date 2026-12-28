@@ -24,11 +24,11 @@ pub fn state_text_key(st: SvcState) -> &'static str {
 
 pub fn state_text(st: SvcState) -> &'static str {
     match st {
-        SvcState::Running => "运行中",
-        SvcState::Starting => "启动中",
-        SvcState::Stopping => "停止中",
-        SvcState::Error => "异常",
-        SvcState::Stopped => "已停止",
+        SvcState::Running => ail_core::i18n::tr("运行中"),
+        SvcState::Starting => ail_core::i18n::tr("启动中"),
+        SvcState::Stopping => ail_core::i18n::tr("停止中"),
+        SvcState::Error => ail_core::i18n::tr("异常"),
+        SvcState::Stopped => ail_core::i18n::tr("已停止"),
     }
 }
 
@@ -151,13 +151,13 @@ pub enum LineKind {
 }
 
 pub fn line_kind(text: &str) -> LineKind {
-    for p in ["[启动", "[停止", "[进程退出", "[提权启动", "[env]"] {
+    for p in [ail_core::i18n::tr("[启动"), ail_core::i18n::tr("[停止"), ail_core::i18n::tr("[进程退出"), ail_core::i18n::tr("[提权启动"), "[env]"] {
         if text.starts_with(p) {
             return LineKind::Sys;
         }
     }
     let lower = text.to_lowercase();
-    for k in ["error", "fail", "exception", "错误", "失败", "denied", "refused"] {
+    for k in ["error", "fail", "exception", ail_core::i18n::tr("错误"), ail_core::i18n::tr("失败"), "denied", "refused"] {
         if lower.contains(k) {
             return LineKind::Err;
         }
@@ -268,7 +268,7 @@ pub fn render(v: &View) -> AnyElement {
         }
         (Some(c), _) => brief_v(c),
         (None, Some(l)) => brief_v(l),
-        _ => "检查版本".to_string(),
+        _ => ail_core::i18n::tr("检查版本").to_string(),
     };
     let (vfg, vbg) = if has_upd {
         (tokens::c(0xE8912D), tokens::mix(tokens::c(0xE8912D), tokens::transparent(), 14.0))
@@ -347,7 +347,7 @@ pub fn render(v: &View) -> AnyElement {
                 "btn-stop",
                 BtnKind::DangerFilled,
                 Some("stop"),
-                "停止",
+                ail_core::i18n::tr("停止"),
                 false,
                 true,
                 move |_, _, cx| {
@@ -359,7 +359,7 @@ pub fn render(v: &View) -> AnyElement {
                 "btn-restart",
                 BtnKind::Outlined,
                 Some("restart"),
-                "重启",
+                ail_core::i18n::tr("重启"),
                 false,
                 true,
                 move |_, _, cx| {
@@ -373,7 +373,7 @@ pub fn render(v: &View) -> AnyElement {
                 "btn-start",
                 BtnKind::Filled,
                 Some("bolt"),
-                "启动",
+                ail_core::i18n::tr("启动"),
                 false,
                 true,
                 move |_, _, cx| {
@@ -390,7 +390,7 @@ pub fn render(v: &View) -> AnyElement {
             "btn-tune",
             BtnKind::Outlined,
             Some("tune"),
-            "编辑参数",
+            ail_core::i18n::tr("编辑参数"),
             false,
             true,
             move |_, _, cx| {
@@ -406,7 +406,7 @@ pub fn render(v: &View) -> AnyElement {
             "btn-open",
             BtnKind::Outlined,
             Some("external"),
-            "打开",
+            ail_core::i18n::tr("打开"),
             false,
             true,
             move |_, _, cx| {
@@ -455,9 +455,9 @@ pub fn render(v: &View) -> AnyElement {
                             .text_size(px(10.5))
                             .text_color(pal.p)
                             .child(if i == 0 {
-                                "主进程".to_string()
+                                ail_core::i18n::tr("主进程").to_string()
                             } else {
-                                format!("进程 {}", i + 1)
+                                ail_core::tf!("进程 {}", i + 1)
                             }),
                     )
                     .child(div().min_w(px(0.0)).truncate().child(l.clone())),
@@ -496,7 +496,7 @@ pub fn render(v: &View) -> AnyElement {
                 .on_click(move |_, _, cx| {
                     let t = copy_text.clone();
                     cx.write_to_clipboard(arc_gpui::gpui_kit::ClipboardItem::new_string(t));
-                    e_copy.update(cx, |root, cx| root.toast("命令已复制", crate::shell::ToastLevel::Ok, cx)).ok();
+                    e_copy.update(cx, |root, cx| root.toast(ail_core::i18n::tr("命令已复制"), crate::shell::ToastLevel::Ok, cx)).ok();
                 })
                 .child(icons::icon("copy", 15.0, pal.on_surface_dim)),
         );
@@ -559,8 +559,8 @@ pub fn render(v: &View) -> AnyElement {
                 .bg(pal.surface_2)
                 .border_1()
                 .border_color(pal.outline_var)
-                .child(seg_btn("console", "控制台"))
-                .child(seg_btn("file", "日志文件")),
+                .child(seg_btn("console", ail_core::i18n::tr("控制台")))
+                .child(seg_btn("file", ail_core::i18n::tr("日志文件"))),
         )
         .child(div().flex_1())
         .child(
@@ -610,7 +610,7 @@ pub fn render(v: &View) -> AnyElement {
                 .flex()
                 .flex_col()
                 .gap(px(2.0))
-                .child("当前显示的日志会同时写入磁盘：")
+                .child(ail_core::i18n::tr("当前显示的日志会同时写入磁盘："))
                 .child(
                     div()
                         .font_family(tokens::MONO)
@@ -618,15 +618,15 @@ pub fn render(v: &View) -> AnyElement {
                         .child(log_path.clone()),
                 )
                 .child(div().h(px(6.0)))
-                .child("点右上角文件夹图标可直接定位。两份内容一致，切换仅影响查看方式。"),
+                .child(ail_core::i18n::tr("点右上角文件夹图标可直接定位。两份内容一致，切换仅影响查看方式。")),
         );
     } else if v.log_lines.is_empty() {
         let ph = if st == SvcState::Running {
-            format!(
+            ail_core::tf!(
                 "这个进程不是由启动器拉起的，所以没有输出可看。\n停止后从启动器重新启动，输出就会出现在这里。"
             )
         } else {
-            "等待输出…\n启动后这里会实时显示进程的 stdout 与 stderr。".to_string()
+            ail_core::i18n::tr("等待输出…\n启动后这里会实时显示进程的 stdout 与 stderr。").to_string()
         };
         for seg in ph.split('\n') {
             logbody = logbody.child(

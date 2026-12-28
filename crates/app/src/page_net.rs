@@ -15,12 +15,12 @@ pub fn render(v: &View) -> AnyElement {
     let pal = *v.pal;
     let s = v.snap;
     let sub = if s.ts > 0.0 {
-        format!(
+        ail_core::tf!(
             "采样于 {} · 每 2 秒刷新 · 曲线最近约 2 分钟",
             pages::fmt_clock_ms(s.ts)
         )
     } else {
-        "等待采样…".to_string()
+        ail_core::i18n::tr("等待采样…").to_string()
     };
 
     let _ = SvcState::Stopped;
@@ -29,21 +29,21 @@ pub fn render(v: &View) -> AnyElement {
         &pal,
         "up",
         "arrowup",
-        "上传",
+        ail_core::i18n::tr("上传"),
         pal.ok,
         pages::fmt_rate(s.net_up),
         &v.hist.up,
-        format!("累计上传 {} · 最近约 2 分钟", pages::fmt_bytes(s.net_up_total)),
+        ail_core::tf!("累计上传 {} · 最近约 2 分钟", pages::fmt_bytes(s.net_up_total)),
     );
     let down_tile = net_tile(
         &pal,
         "down",
         "arrowdown",
-        "下载",
+        ail_core::i18n::tr("下载"),
         pal.net_down,
         pages::fmt_rate(s.net_down),
         &v.hist.down,
-        format!("累计下载 {} · 最近约 2 分钟", pages::fmt_bytes(s.net_down_total)),
+        ail_core::tf!("累计下载 {} · 最近约 2 分钟", pages::fmt_bytes(s.net_down_total)),
     );
 
     let mut disks = div().w_full().flex_none().grid().grid_cols(2).gap(px(16.0)).items_start();
@@ -52,7 +52,7 @@ pub fn render(v: &View) -> AnyElement {
             div()
                 .text_size(px(12.0))
                 .text_color(pal.on_surface_dim)
-                .child("没有磁盘信息"),
+                .child(ail_core::i18n::tr("没有磁盘信息")),
         );
     }
     for d in &s.disks {
@@ -105,7 +105,7 @@ pub fn render(v: &View) -> AnyElement {
                     .font_weight(FontWeight::BOLD)
                     .text_color(pal.on_surface)
                     .child(icons::icon("folder", 14.0, pal.p))
-                    .child(if d.name.is_empty() { "磁盘".to_string() } else { d.name.clone() }),
+                    .child(if d.name.is_empty() { ail_core::i18n::tr("磁盘").to_string() } else { d.name.clone() }),
             );
         if let Some(media) = d.media.as_ref().filter(|m| !m.is_empty()) {
             head = head.child(
@@ -121,7 +121,7 @@ pub fn render(v: &View) -> AnyElement {
                     .child(media.clone()),
             );
         }
-        let model = d.model.clone().filter(|m| !m.is_empty()).unwrap_or_else(|| "磁盘设备".into());
+        let model = d.model.clone().filter(|m| !m.is_empty()).unwrap_or_else(|| ail_core::i18n::tr("磁盘设备").into());
         head = head
             .child(
                 div()
@@ -172,7 +172,7 @@ pub fn render(v: &View) -> AnyElement {
                                     .ml(px(6.0))
                                     .text_size(px(11.5))
                                     .text_color(pal.on_surface_dim)
-                                    .child("活动时间"),
+                                    .child(ail_core::i18n::tr("活动时间")),
                             ),
                     )
                     .child(
@@ -185,14 +185,14 @@ pub fn render(v: &View) -> AnyElement {
                             .text_size(px(11.0))
                             .text_color(pal.on_surface_dim)
                             .whitespace_nowrap()
-                            .child("读")
+                            .child(ail_core::i18n::tr("读"))
                             .child(
                                 div()
                                     .text_color(pal.on_surface_var)
                                     .font_weight(FontWeight::MEDIUM)
                                     .child(pages::fmt_rate(d.read)),
                             )
-                            .child("· 写")
+                            .child(ail_core::i18n::tr("· 写"))
                             .child(
                                 div()
                                     .text_color(pal.on_surface_var)
@@ -234,7 +234,7 @@ pub fn render(v: &View) -> AnyElement {
                                     cap_pct
                                 )
                             } else {
-                                "容量未知".into()
+                                ail_core::i18n::tr("容量未知").into()
                             }),
                     ),
             )
@@ -248,9 +248,9 @@ pub fn render(v: &View) -> AnyElement {
                     .text_size(px(10.5))
                     .text_color(pal.on_surface_dim)
                     .child(if total > 0.0 {
-                        format!("可用 {}", pages::fmt_bytes(free))
+                        ail_core::tf!("可用 {}", pages::fmt_bytes(free))
                     } else {
-                        "未挂载盘符".into()
+                        ail_core::i18n::tr("未挂载盘符").into()
                     }),
             );
         disks = disks.child(tile);
@@ -265,11 +265,11 @@ pub fn render(v: &View) -> AnyElement {
         .pb(px(24.0))
         .flex()
         .flex_col()
-        .child(pages::page_head(&pal, "网络与磁盘", sub, Vec::new()))
+        .child(pages::page_head(&pal, ail_core::i18n::tr("网络与磁盘"), sub, Vec::new()))
         .child(pages::sec_head(
             &pal,
-            "网络",
-            "上传与下载分开统计 · 实时速率 + 近 2 分钟曲线（纵轴自动量程）",
+            ail_core::i18n::tr("网络"),
+            ail_core::i18n::tr("上传与下载分开统计 · 实时速率 + 近 2 分钟曲线（纵轴自动量程）"),
         ))
         .child(
             div()
@@ -283,8 +283,8 @@ pub fn render(v: &View) -> AnyElement {
         )
         .child(pages::sec_head(
             &pal,
-            "磁盘",
-            "活动时间 = 磁盘繁忙占比（参考任务管理器） · 每个物理磁盘独立磁贴，含活动时间曲线、读写、温度、容量",
+            ail_core::i18n::tr("磁盘"),
+            ail_core::i18n::tr("活动时间 = 磁盘繁忙占比（参考任务管理器） · 每个物理磁盘独立磁贴，含活动时间曲线、读写、温度、容量"),
         ))
         .child(disks)
         .into_any_element()
@@ -338,7 +338,7 @@ fn net_tile(
                     div()
                         .text_size(px(11.0))
                         .text_color(pal.on_surface_dim)
-                        .child("实时速率"),
+                        .child(ail_core::i18n::tr("实时速率")),
                 ),
         )
         .child(

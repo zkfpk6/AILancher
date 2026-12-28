@@ -157,13 +157,13 @@ pub fn render(v: &View) -> AnyElement {
     let _ = SvcState::Stopped;
 
     let sub = if s.ts > 0.0 {
-        format!(
+        ail_core::tf!(
             "采样于 {} · 每 2 秒刷新 · 候选进程 {} 个 · 点击表头排序",
             pages::fmt_clock_ms(s.ts),
             s.procs.len()
         )
     } else {
-        "等待采样…".to_string()
+        ail_core::i18n::tr("等待采样…").to_string()
     };
 
     // 表头：name 列固定宽，其余 8 列等分
@@ -329,7 +329,7 @@ pub fn render(v: &View) -> AnyElement {
                 .justify_center()
                 .text_size(px(12.0))
                 .text_color(pal.on_surface_dim)
-                .child(if s.ts > 0.0 { "没有候选进程" } else { "等待第一次采样…" }),
+                .child(if s.ts > 0.0 { ail_core::i18n::tr("没有候选进程") } else { ail_core::i18n::tr("等待第一次采样…") }),
         );
     }
 
@@ -340,7 +340,7 @@ pub fn render(v: &View) -> AnyElement {
             .pb(px(16.0))
             .flex()
             .flex_col()
-            .child(pages::page_head(&pal, "进程", sub, Vec::new()))
+            .child(pages::page_head(&pal, ail_core::i18n::tr("进程"), sub, Vec::new()))
             .child(
                 div()
                     .flex_none()
@@ -354,13 +354,13 @@ pub fn render(v: &View) -> AnyElement {
                             .text_size(px(14.0))
                             .font_weight(FontWeight::SEMIBOLD)
                             .text_color(pal.on_surface)
-                            .child("进程占用"),
+                            .child(ail_core::i18n::tr("进程占用")),
                     )
                     .child(
                         div()
                             .text_size(px(11.5))
                             .text_color(pal.on_surface_dim)
-                            .child("表头固定吸顶 · 行区独立滚动 · 点击表头切换排序 · 右键可定位/结束"),
+                            .child(ail_core::i18n::tr("表头固定吸顶 · 行区独立滚动 · 点击表头切换排序 · 右键可定位/结束")),
                     ),
             )
             .child(

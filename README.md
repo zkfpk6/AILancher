@@ -1,3 +1,5 @@
+English | [简体中文](README.zh-CN.md)
+
 <div align="center">
   <img src="docs/assets/banner.svg" alt="AILancher Banner" width="100%" />
 </div>
@@ -12,191 +14,194 @@
 </p>
 
 <p align="center">
-  把散落在各处的本地服务，收进一个原生、清爽、好用的 Windows 启动器。<br/>
-  单文件绿色运行 · 模板化一键部署 · 实时资源监控 · 服务更新与 AI 辅助配置。
+  Bring scattered local services into one native, clean Windows launcher.<br/>
+  Single portable executable · template-based one-click deployment · real-time resource monitoring · service updates and AI-assisted configuration.
 </p>
 
 ---
 
-## 界面预览
+## Preview
 
 <p align="center">
-  <img src="docs/assets/screenshot-overview.png" alt="AILancher 主界面 — CPU、内存、显卡与进程占用总览" width="860" />
+  <img src="docs/assets/screenshot-overview.png" alt="AILancher main window — CPU, memory, GPU and process usage overview" width="860" />
 </p>
 
 <p align="center">
-  <sub>资源概览：CPU、内存、显卡磁贴与占用分布，左侧为服务列表与实时状态点。</sub>
+  <sub>Resource overview: CPU, memory and GPU tiles plus usage distribution; the left rail lists services and live status.</sub>
 </p>
 
 <p align="center">
-  <img src="docs/assets/screenshot-memory-release.png" alt="AILancher 释放内存弹窗" width="760" />
+  <img src="docs/assets/screenshot-memory-release.png" alt="AILancher memory release dialog" width="760" />
 </p>
 
 <p align="center">
-  <sub>一键释放内存：仅清理工作集或结束后台非关键进程，关键进程白名单可在设置中调整。</sub>
+  <sub>One-click memory release: trim working sets or end non-critical background processes, with an editable whitelist in Settings.</sub>
 </p>
 
-## 主要特性
+## Highlights
 
-### 服务管理
+### Service management
 
-- **模板（Schema）与实例分层**：模板保存可复用的蓝图（字段、参数、默认值、更新源），实例只保存本机路径与用户参数；升级不覆盖个人配置。
-- **内置 8 个常用服务模板**：支持一键克隆与部署、自动回填路径与参数；也可以从零自定义新增任意 exe、bat、cmd、ps1 或脚本服务。
-- **完整的生命周期管理**：启动、停止、重启、端口与进程状态检测、多进程附加启动、Job Object 进程树回收、GBK 中文日志捕获与日志文件轮转。
-- **抽屉式参数调校**：JSON 配置结构化表单（中文标签 + 原始键名 + 源码模式切换）、搜索、校验保存、配置文件增删改与二次确认删除。
-- **Web 访问置顶**：Basalt、Open WebUI、New API、PanSou、LibreTV、Alma 等 Web 服务的地址与端口置顶展示，并在启动时自动写回引擎配置文件。
+- **Schema and instance separation**: schemas store reusable blueprints (fields, arguments, defaults, update sources); instances store only local paths and user parameters. Upgrades never overwrite personal configuration.
+- **8 built-in service templates**: one-click clone and deployment with automatic path and argument fill-in; custom services can be added from scratch as any exe, bat, cmd, ps1 or script service.
+- **Complete lifecycle management**: start, stop, restart, port and process detection, multi-process attachment, Job Object process-tree cleanup, GBK Chinese log capture and log rotation.
+- **Drawer-based configuration**: structured forms for JSON configuration (labels plus raw keys and a source mode), search, validation, and add/edit/delete with confirmation.
+- **Pinned web access**: Basalt, Open WebUI, New API, PanSou, LibreTV and Alma show their address and port at the top of the service page, and write them back to engine configuration files on start.
 
-### 资源监控
+### Resource monitoring
 
-- **实时资源总览**：CPU、内存、显卡（利用率、显存、共享显存、3D 占用）2×2 磁贴与折线图，支持 NVML 直读。
-- **进程与流量监控**：按 CPU、内存、显存、3D、上传、下载排序，支持右键定位文件与结束进程；进程级网速与总网速一致。
-- **网络与磁盘**：上传、下载速率、磁盘活动时间、容量与温度磁贴。
-- **采样历史**：按天保存 JSONL，支持阈值触发记录、按日查询与清理。
-- **一键释放内存**：清理工作集或结束非关键进程，白名单可配置。
-- **硬件信息页**：CPU、主板、显卡、内存条、显示器与存储设备信息卡片。
+- **Real-time overview**: CPU, memory and GPU (utilization, dedicated memory, shared memory, 3D usage) in a 2×2 tile layout with line charts and direct NVML reads.
+- **Process and traffic monitoring**: sort by CPU, memory, GPU memory, 3D, upload or download; locate files or end processes from the context menu; per-process network speed matches total network speed.
+- **Network and disk**: upload/download speed, disk active time, capacity and temperature tiles.
+- **Sampling history**: daily JSONL files with threshold-triggered recording, per-day browsing and cleanup.
+- **One-click memory release**: trim working sets or end non-critical processes with a configurable whitelist.
+- **Hardware information page**: cards for CPU, motherboard, graphics card, memory modules, monitors and storage devices.
 
-### 原生桌面体验
+### Native desktop experience
 
-- **Rust + GPUI + Direct3D**：单进程原生渲染，无 WebView、无 .NET 运行时，体积小、常驻内存低。
-- **明暗主题与多种配色**：种子色主题联动，圆角、动画、托盘菜单一致。
-- **托盘与悬浮窗**：关闭最小化到托盘、单实例；流量悬浮窗（火绒风格白底半透明，全屏应用或游戏时自动隐藏）与鼠标悬停详情窗。
-- **开机自启（可选）**：只有你在设置中主动开启时才会写入 Windows 计划任务，程序启动本身不改动任何系统项。
-- **绿色便携**：所有路径相对程序所在目录推导，配置、日志、缓存、采样历史都放在 exe 旁边，可整体移动。
+- **Rust + GPUI + Direct3D**: single-process native rendering with no WebView and no .NET runtime; small footprint and low idle memory usage.
+- **Light, dark and color schemes**: seed-color themes keep corners, animations and tray menus consistent.
+- **Tray and floating windows**: close to tray, single instance; a Huorong-style translucent traffic monitor (auto-hides in fullscreen apps and games) and a hover detail window.
+- **Optional launch at startup**: Windows Task Scheduler entries are written only when you enable the option in Settings; starting the app never changes system settings on its own.
+- **Portable by design**: all paths are derived from the executable directory; configuration, logs, caches and sample history live next to the exe and can be moved together.
 
-### 更新与 AI
+### Updates and AI
 
-- **多源服务更新**：GitHub Release、Tags、Commits、PyPI，支持批量检查（可中止）与逐服务版本列表、更新日志预览。
-- **多种安装方式**：`file`、`zip`、`targz`、`command`，支持预发布版本比较与版本固定；未部署的模板服务点击「安装」即自动克隆部署。
-- **应用内自身更新**：每次打开主界面自动检查 GitHub 上的最新正式版，有新版本即弹窗提示（可在「设置 → 关于」关闭）；检查到更新后可直接点「立即更新」下载替换程序、同步内置模板与更新记录并自动重启。
-- **GitHub Token 支持**：在「设置 → 网络与启动」填写 Token 后按 5000 次/小时额度访问，Token 测试展示 GitHub 账号、类型、权限摘要以及 Core / Search / GraphQL 剩余额度与重置时间；未配置 Token 导致 GitHub 请求失败时会自动引导前往填写。
-- **AI 辅助配置**：接入任意 OpenAI 兼容接口（也支持从 Basalt 一键填入地址、Key 与模型），根据本地探测与 GitHub 联网资料生成或优化服务 JSON，支持模型列表与连接测速。
+- **Multi-source service updates**: GitHub Releases, Tags, Commits and PyPI, with cancellable batch checks, per-service version lists and release-note previews.
+- **Multiple install methods**: `file`, `zip`, `targz` and `command`, with pre-release comparison and version pinning. Clicking Install on an undeployed template service clones and deploys it automatically.
+- **In-app self-update**: checks the latest stable GitHub release whenever the main window opens and shows a pop-up when an update is available (can be disabled in Settings → About). Clicking Update Now downloads the release zip, replaces the executable, syncs built-in templates, release notes, hardware database and README, and restarts automatically.
+- **GitHub Token support**: add a token in Settings → Network & Startup for a 5,000 requests/hour quota. Token tests show the GitHub account, token type, permission summary, and Core / Search / GraphQL remaining quotas with reset times; when a GitHub request fails without a token, the app guides you to the token setting.
+- **AI-assisted configuration**: connect any OpenAI-compatible endpoint (or fill address, key and model from Basalt), and generate or tune service JSON from local probing and GitHub documentation, with model listing and connection tests.
+- **Bilingual interface**: switch between Simplified Chinese and English under Settings → Appearance. The language applies immediately, is saved with other settings, and can be canceled to restore the previous language.
 
-## 快速开始
+## Quick start
 
-### 下载即用
+### Download and run
 
-前往 **[Releases](https://github.com/zkfpk6/AILancher/releases/latest)** 下载最新版本，任选一种方式：
+Download the latest release from **[Releases](https://github.com/zkfpk6/AILancher/releases/latest)**:
 
-| 资产 | 适合场景 | 内容 |
+| Asset | Best for | Contents |
 |---|---|---|
-| `AILancher-v1.6.11-win64.zip` | 推荐，离线完整包 | `ailauncher.exe` + `config/schemas/*.json` + `config/release-notes.json` + `config/hardware-db.json` |
-| `AILancher-v1.6.11-win64.exe` | 只要主程序 | 单文件 exe，首次运行自动补齐模板与配置目录 |
-| `AILancher-v1.6.11-SHA256SUMS.txt` | 校验完整性 | 以上资产的 SHA-256 校验值 |
+| `AILancher-v1.6.12-win64.zip` | Recommended, complete offline package | `ailauncher.exe` + `README.md` + `README.zh-CN.md` + `config/schemas/*.json` + `config/release-notes.json` + `config/hardware-db.json` |
+| `AILancher-v1.6.12-win64.exe` | Executable only | Single exe; templates and configuration files are created on first run |
+| `AILancher-v1.6.12-SHA256SUMS.txt` | Integrity verification | SHA-256 checksums for the assets above |
 
-1. 解压 zip（或直接把 exe 放进一个空目录，例如 `D:\Tools\AILancher\`），双击 `ailauncher.exe` 运行。
-2. 首次启动会请求管理员权限（UAC），这是管理本地服务端口与进程所需的正常行为。
-3. 程序会在同目录使用或生成 `config/`、`data/`、`logs/`。首次运行自动补齐 8 个内置服务模板，但**不会**自动启动任何服务。
-4. 点击侧栏「服务」右侧的 **＋**，选择模板或自定义新增，填入程序路径与参数，保存后点击「启动」即可。
+1. Extract the zip (or place the exe in an empty directory such as `D:\Tools\AILancher\`) and run `ailauncher.exe`.
+2. The app requests administrator privileges (UAC) on first launch, which is required to manage local service ports and processes.
+3. It creates and uses `config/`, `data/` and `logs/` next to the executable. The 8 built-in service templates are added automatically on first run, but **no service is started automatically**.
+4. Click **+** next to Services in the left rail, choose a template or add a custom service, fill in the executable path and arguments, save, then click Start.
 
 > [!TIP]
-> 关闭主窗口默认最小化到托盘；需要真正退出请使用托盘右键菜单或设置页底部「退出 AILANCHER」。
-> 当前 exe 未做代码签名，Windows SmartScreen 可能会提示未知发布者，选择「更多信息 → 仍要运行」即可。
+> Closing the main window minimizes it to the tray by default. To exit completely, use the tray context menu or **Exit AILancher** at the bottom of Settings.
+> The executable is not code-signed yet, so Windows SmartScreen may warn about an unknown publisher. Choose **More info → Run anyway**.
 
-### 添加一个服务
+### Add a service
 
 ```text
-1. 点击「＋」→ 选择内置模板（如 Basalt、Open WebUI、PanSou）或「自定义新增」
-2. 在「编辑参数」抽屉里选择本机可执行文件、工作目录与端口
-3. 保存 → 启动 → 在服务详情页查看实时控制台与日志
+1. Click + and choose a built-in template (Basalt, Open WebUI, PanSou, ...) or Custom service
+2. In the Edit parameters drawer, select the local executable, working directory and port
+3. Save → Start → view the live console and logs on the service detail page
 ```
 
-## 内置服务模板
+## Built-in service templates
 
-| 模板 | 说明 | 默认地址 | 上游仓库 |
+| Template | Description | Default address | Upstream |
 |---|---|---|---|
-| **Basalt** | 本地推理 · 多配置切换 | `http://127.0.0.1:5000` | [jesdga95/basalt](https://github.com/jesdga95/basalt) |
-| **Alma** | Alma AI Agent 桌面客户端（herdr 图形界面） | `http://localhost:23001` | [yetone/alma](https://github.com/yetone/alma) |
-| **Open WebUI** | 对话界面 · 通过 uvx 运行 | `http://127.0.0.1:5001` | — |
-| **NewAPI** | API 网关 · 令牌与额度管理 | `http://127.0.0.1:3000` | [QuantumNous/new-api](https://github.com/QuantumNous/new-api) |
-| **PanSou** | 网盘搜索 · 后端 + 网关（内置网关，支持一键克隆部署） | `http://127.0.0.1:8080` | [fish2018/pansou](https://github.com/fish2018/pansou) |
-| **Cloudflare 隧道** | 内网穿透 · 公网入口 | — | [cloudflare/cloudflared](https://github.com/cloudflare/cloudflared) |
-| **LibreTV** | 影视聚合 · Node 服务 | `http://127.0.0.1:8081` | [LibreSpark/LibreTV](https://github.com/LibreSpark/LibreTV) |
-| **EasyTier** | 虚拟组网 · 默认免管理员 | — | [EasyTier/EasyTier](https://github.com/EasyTier/EasyTier) |
+| **Basalt** | Local inference with multiple configuration profiles | `http://127.0.0.1:5000` | [jesdga95/basalt](https://github.com/jesdga95/basalt) |
+| **Alma** | Alma AI Agent desktop client (herdr GUI) | `http://localhost:23001` | [yetone/alma](https://github.com/yetone/alma) |
+| **Open WebUI** | Chat interface running through uvx | `http://127.0.0.1:5001` | — |
+| **NewAPI** | API gateway with tokens and quotas | `http://127.0.0.1:3000` | [QuantumNous/new-api](https://github.com/QuantumNous/new-api) |
+| **PanSou** | Cloud-drive search with built-in gateway and one-click deployment | `http://127.0.0.1:8080` | [fish2018/pansou](https://github.com/fish2018/pansou) |
+| **Cloudflare Tunnel** | Public tunnel to local services | — | [cloudflare/cloudflared](https://github.com/cloudflare/cloudflared) |
+| **LibreTV** | Video aggregation service (Node) | `http://127.0.0.1:8081` | [LibreSpark/LibreTV](https://github.com/LibreSpark/LibreTV) |
+| **EasyTier** | Virtual networking, no admin required by default | — | [EasyTier/EasyTier](https://github.com/EasyTier/EasyTier) |
 
-模板定义统一放在 [`config/schemas/`](config/schemas)，随仓库和 Release zip 一并分发；新增或修改模板无需改动代码。
+Template definitions live in [`config/schemas/`](config/schemas) and are distributed with the repository and the release zip. New or modified templates do not require code changes.
 
-## 工程结构
+## Project structure
 
 ```text
 AILancher/
 ├─ crates/
-│  ├─ core/                    # ail-core：数据模型、配置、模板合并、命令构建、运行器、监控、更新、部署
+│  ├─ core/                    # ail-core: models, configuration, schema merging, command building, runner, monitoring, updates, deployment
 │  │  ├─ assets/pansou-gateway.exe
-│  │  └─ tests/                #   集成测试、回归、表驱动矩阵、真实全链路 E2E
-│  └─ app/                     # ail-app → ailauncher.exe：GPUI 界面与桌面集成
+│  │  ├─ i18n/                 # built-in translation tables (app.json, core.json)
+│  │  └─ tests/                # integration, regression, matrix and real end-to-end tests
+│  └─ app/                     # ail-app → ailauncher.exe: GPUI interface and desktop integration
 ├─ config/
-│  ├─ schemas/*.json           # 8 个内置服务模板（编译期嵌入，随 Release 分发）
-│  ├─ release-notes.json       # 版本更新日志（编译期内置兜底）
-│  └─ hardware-db.json         # 硬件资料库
-├─ docs/                       # 架构设计、机能文档（F-00 ~ F-23）、版本历史与预览图
-└─ Cargo.toml                  # Cargo workspace（version = 1.6.11）
+│  ├─ schemas/*.json           # 8 built-in service templates (embedded at build time and shipped in releases)
+│  ├─ release-notes.json       # bilingual release notes (embedded fallback and shipped in releases)
+│  └─ hardware-db.json         # hardware reference database
+├─ docs/                       # architecture, functional docs (F-00 ~ F-23), version history and preview images
+└─ Cargo.toml                  # Cargo workspace (version = 1.6.12)
 ```
 
-运行时数据全部位于 exe 同目录：
+Runtime data lives next to the executable:
 
 ```text
 app/
 ├─ ailauncher.exe
 ├─ config/
-│  ├─ schemas/*.json           # 服务模板（首次运行自动补齐）
-│  ├─ services/*.json          # 服务实例（本机路径与参数引用）
-│  ├─ release-notes.json       # 更新日志（用于更新日志与版本弹窗）
-│  └─ hardware-db.json         # 可选硬件资料库
+│  ├─ schemas/*.json           # service templates (created automatically on first run)
+│  ├─ services/*.json          # service instances (local paths and parameter references)
+│  ├─ release-notes.json       # release notes used by the notes dialog and version popup
+│  └─ hardware-db.json         # optional hardware reference database
 ├─ data/
-│  ├─ settings.json            # 全局设置（密钥仅存本机，不会上传）
-│  ├─ overrides.json           # 用户参数覆盖、主题色、额外配置等
-│  ├─ logos/                   # 服务图标缓存
-│  └─ sample-history/          # 按天采样历史 YYYY-MM-DD.jsonl
-└─ logs/                       # 服务控制台日志与更新日志
+│  ├─ settings.json            # global settings (secrets stay local and are never uploaded)
+│  ├─ overrides.json           # parameter overrides, accent color, extra configuration
+│  ├─ logos/                   # cached service icons
+│  └─ sample-history/          # daily sampling history YYYY-MM-DD.jsonl
+└─ logs/                       # service console logs and update logs
 ```
 
-## 从源码构建
+## Build from source
 
-**环境要求**
+**Requirements**
 
 - Windows 10 / 11 x64
-- Rust 工具链 **1.101+**（含 MSVC 链接器与 Windows SDK `rc.exe`）
-- Git（用于拉取代码；模板一键部署功能也需要本机 Git）
-- 安装 Go 后可使用 PanSou 模板的「本机编译」部署配方
+- Rust toolchain **1.101+** (with the MSVC linker and Windows SDK `rc.exe`)
+- Git (for cloning the repository and for template deployment)
+- Go for the PanSou template's local build recipe
 
 ```powershell
 git clone https://github.com/zkfpk6/AILancher.git
 cd AILancher
 
-# 运行全部测试（核心单元、集成、回归、E2E）
+# Run all tests (core unit, integration, regression, E2E)
 cargo test --workspace
 
-# 构建发布版（产物：target\release\ailauncher.exe）
+# Build a release binary (target\release\ailauncher.exe)
 cargo build --release -p ail-app
 ```
 
-构建完成后，把 `target\release\ailauncher.exe` 放到任意目录直接运行即可。程序会自动创建 `config/` 与 `data/`；如果希望带上模板与更新记录，可直接使用 Release 中的 zip 包结构。
+After building, place `target\release\ailauncher.exe` in any directory and run it. The app creates `config/` and `data/` automatically; use the release zip layout if you want templates and release notes included out of the box.
 
-## 技术架构
+## Architecture
 
-| 层 | 选型 | 说明 |
+| Layer | Choice | Notes |
 |---|---|---|
-| 语言 | Rust 2024 Edition | 无 GC，单二进制发布 |
-| 界面 | GPUI（`arc-gpui` 0.4） | 原生 Direct3D 渲染、组件库与动画 |
-| 核心 | `ail-core` | 纯逻辑 crate：模板与实例、命令构建、进程运行器、监控、更新与部署 |
-| 平台 | Windows API（`windows` 0.62） | Job Object、PDH、NVML、WinHTTP、任务计划、托盘与无边框窗口 |
-| 序列化 | `serde` / `serde_json` | 所有配置均为可读可编辑的 JSON |
+| Language | Rust 2024 Edition | No GC, single binary distribution |
+| UI | GPUI (`arc-gpui` 0.4) | Native Direct3D rendering, component library and animations |
+| Core | `ail-core` | Pure logic crate: templates and instances, command building, process runner, monitoring, updates and deployment |
+| Platform | Windows API (`windows` 0.62) | Job Objects, PDH, NVML, WinHTTP, Task Scheduler, tray and borderless windows |
+| Serialization | `serde` / `serde_json` | All configuration files are human-readable JSON |
+| Localization | Built-in i18n tables | `ail_core::i18n` with runtime switching between Chinese and English |
 
-更多设计细节见 [docs/架构设计-Rust版.md](docs/架构设计-Rust版.md)。
+See [docs/架构设计-Rust版.md](docs/架构设计-Rust版.md) for design details.
 
-## 文档
+## Documentation
 
-- [文档索引](docs/00_索引.md) — 机能 ID 对照与各阶段文档入口
-- [Rust 版架构设计](docs/架构设计-Rust版.md) — 工程结构、数据目录、模板分层、Web 门面、一键部署、自身更新
-- [更新日志](docs/CHANGELOG.md) · [v1.6.11 版本说明](docs/versions/v1.6.11.md)
-- [机能文档](docs/02_要件定义/F-00_非功能与约束.md) — 需求、基本设计与详细设计
+- [Documentation index](docs/00_索引.md) — functional ID map and stage documents
+- [Rust architecture](docs/架构设计-Rust版.md) — project structure, data directories, schema layers, web facade, deployment and self-update
+- [Changelog](docs/CHANGELOG.md) · [v1.6.12 release notes](docs/versions/v1.6.12.md)
+- [Functional documentation](docs/02_要件定义/F-00_非功能与约束.md) — requirements, basic design and detailed design
 
-## 说明
+## Notes
 
-- **权限与系统改动**：应用以管理员权限运行，用于读取硬件传感器、管理本地服务进程与端口；除你主动开启「开机自启」外，不会写入注册表、计划任务或开机启动项。
-- **隐私**：配置、API Key、AI 提示词与服务日志只保存在本机的 `data/` 与 `logs/` 中，不会上传到任何服务器；本仓库不包含任何个人配置或密钥。
-- **第三方商标**：文档中出现的 Basalt、Alma、Open WebUI、New API、PanSou、Cloudflare、LibreTV、EasyTier 等名称与图标归各自项目所有。
+- **Permissions and system changes**: the app runs as administrator to read hardware sensors and manage local service processes and ports. It does not write registry entries, scheduled tasks or startup items unless you explicitly enable Launch at startup.
+- **Privacy**: configuration, API keys, AI prompts and service logs stay in the local `data/` and `logs/` directories and are never uploaded. This repository contains no personal configuration or secrets.
+- **Third-party trademarks**: Basalt, Alma, Open WebUI, New API, PanSou, Cloudflare, LibreTV, EasyTier and their icons belong to their respective projects.
 
 ## License
 
-本项目尚未声明开源许可证；在作者补充许可证前，请勿用于商业分发。欢迎通过 Issue 反馈问题或建议。
+No open-source license has been declared yet. Do not redistribute commercially until a license is added. Issues and suggestions are welcome.

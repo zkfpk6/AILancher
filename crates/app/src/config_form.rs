@@ -483,13 +483,13 @@ fn field_row(
                     .on_click(move |_ev: &ClickEvent, _w: &mut Window, cx: &mut App| {
                         apply_field_change(cx, &ow, &sc, &f, None);
                     })
-                    .child("未设置"),
+                    .child(ail_core::i18n::tr("未设置")),
             );
         }
         for (i, opt) in en.iter().enumerate() {
             let sel = cur.as_ref().map(|c| c == opt).unwrap_or(false);
             let ov = display_value(Some(opt));
-            let shown = if ov.is_empty() { "（空）".to_string() } else { ov };
+            let shown = if ov.is_empty() { ail_core::i18n::tr("（空）").to_string() } else { ov };
             let ow = owner.clone();
             let sc = scope.to_string();
             let f = field.to_string();
@@ -551,7 +551,7 @@ fn section_title(pal: &Palette, title: &str, count: usize, icon_name: &str) -> A
         .border_color(pal.outline_var)
         .child(icons::icon(icon_name, 15.0, pal.p))
         .child(div().flex_1().text_size(px(12.5)).font_weight(FontWeight::SEMIBOLD).text_color(pal.on_surface).child(title.to_string()))
-        .child(uf::badge(pal, &format!("{count} 项"), true, pal.on_surface_dim))
+        .child(uf::badge(pal, &ail_core::tf!("{count} 项"), true, pal.on_surface_dim))
         .into_any_element()
 }
 
@@ -591,7 +591,7 @@ fn collapse_header(
         })
         .child(icons::icon(if open { "chevron_down" } else { "chevron_right" }, 15.0, pal.on_surface_var))
         .child(div().flex_1().text_size(px(12.5)).font_weight(FontWeight::MEDIUM).text_color(pal.on_surface).child(title.to_string()))
-        .child(div().text_size(px(11.0)).text_color(pal.on_surface_dim).child(format!("{count} 项 · 点击{}", if open { "收起" } else { "展开" })))
+        .child(div().text_size(px(11.0)).text_color(pal.on_surface_dim).child(ail_core::tf!("{count} 项 · 点击{}", if open { ail_core::i18n::tr("收起") } else { ail_core::i18n::tr("展开") })))
         .into_any_element()
 }
 
@@ -605,7 +605,7 @@ pub fn render_form(
     st: &crate::modals::ConfigModalState,
 ) -> AnyElement {
     let Some(schema) = st.schema.as_ref() else {
-        return uf::alert(pal, "info", "当前配置没有可用的 Schema", "只能使用「源码」模式编辑 JSON。");
+        return uf::alert(pal, "info", ail_core::i18n::tr("当前配置没有可用的 Schema"), ail_core::i18n::tr("只能使用「源码」模式编辑 JSON。"));
     };
     let data = &st.data;
     let model = model_props(schema);
@@ -667,9 +667,9 @@ pub fn render_form(
             }
         }
         let mut card = card(pal);
-        card = card.child(section_title(pal, &format!("搜索结果 · “{}”", query), count, "search"));
+        card = card.child(section_title(pal, &ail_core::tf!("搜索结果 · “{}”", query), count, "search"));
         if rows.is_empty() {
-            card = card.child(div().px(px(14.0)).py(px(18.0)).child(uf::desc_text(pal, "没有匹配的参数，试试参数名、中文名称或说明关键词。")));
+            card = card.child(div().px(px(14.0)).py(px(18.0)).child(uf::desc_text(pal, ail_core::i18n::tr("没有匹配的参数，试试参数名、中文名称或说明关键词。"))));
         } else {
             for r in rows {
                 card = card.child(r);
@@ -688,8 +688,8 @@ pub fn render_form(
     let rest_model: Vec<String> = model.keys().filter(|k| !common_model.iter().any(|c| c == *k)).cloned().collect();
 
     let mut mcard = card(pal);
-    mcard = mcard.child(section_title(pal, "模型参数 · models[0]", common_model.len(), "cube"));
-    mcard = mcard.child(div().px(px(14.0)).py(px(6.0)).child(uf::desc_text(pal, "常用模型参数直接编辑；其余选项在下方折叠区完整列出（全部来自 modelSettings + engineFlags）。")));
+    mcard = mcard.child(section_title(pal, ail_core::i18n::tr("模型参数 · models[0]"), common_model.len(), "cube"));
+    mcard = mcard.child(div().px(px(14.0)).py(px(6.0)).child(uf::desc_text(pal, ail_core::i18n::tr("常用模型参数直接编辑；其余选项在下方折叠区完整列出（全部来自 modelSettings + engineFlags）。"))));
     for k in &common_model {
         if let Some(prop) = model.get(k) {
             mcard = mcard.child(field_row(root, pal, owner, window, cx, "model", k, prop, data, row_id));
@@ -699,7 +699,7 @@ pub fn render_form(
     scroll = scroll.child(mcard);
 
     let mut mall = card(pal);
-    mall = mall.child(collapse_header(pal, owner, "全部模型选项（engineFlags）", rest_model.len(), st.show_all_model, "model", "cfg-collapse-model"));
+    mall = mall.child(collapse_header(pal, owner, ail_core::i18n::tr("全部模型选项（engineFlags）"), rest_model.len(), st.show_all_model, "model", "cfg-collapse-model"));
     if st.show_all_model {
         for k in &rest_model {
             if let Some(prop) = model.get(k) {
@@ -725,8 +725,8 @@ pub fn render_form(
         .collect();
 
     let mut scard = card(pal);
-    scard = scard.child(section_title(pal, "服务器参数 · server", common_server.len(), "network"));
-    scard = scard.child(div().px(px(14.0)).py(px(6.0)).child(uf::desc_text(pal, "整个服务共享的监听、并发、队列、采样默认值和费用统计等设置。")));
+    scard = scard.child(section_title(pal, ail_core::i18n::tr("服务器参数 · server"), common_server.len(), "network"));
+    scard = scard.child(div().px(px(14.0)).py(px(6.0)).child(uf::desc_text(pal, ail_core::i18n::tr("整个服务共享的监听、并发、队列、采样默认值和费用统计等设置。"))));
     for k in &common_server {
         if let Some(prop) = server.get(k) {
             scard = scard.child(field_row(root, pal, owner, window, cx, "server", k, prop, data, row_id));
@@ -736,7 +736,7 @@ pub fn render_form(
     scroll = scroll.child(scard);
 
     let mut sall = card(pal);
-    sall = sall.child(collapse_header(pal, owner, "全部服务器选项", rest_server.len(), st.show_all_server, "server", "cfg-collapse-server"));
+    sall = sall.child(collapse_header(pal, owner, ail_core::i18n::tr("全部服务器选项"), rest_server.len(), st.show_all_server, "server", "cfg-collapse-server"));
     if st.show_all_server {
         for k in &rest_server {
             if let Some(prop) = server.get(k) {

@@ -219,44 +219,44 @@ pub struct AiPromptContext {
 
 fn build_online_prompt(online: Option<&OnlineLookupResult>, probe: &ServiceProbeResult) -> String {
     let mut sb = String::new();
-    sb.push_str(&format!("当前本地已检测版本（version 占位符）：{}\n", probe.version.as_deref().unwrap_or("未检测到")));
+    sb.push_str(&crate::tf!("当前本地已检测版本（version 占位符）：{}\n", probe.version.as_deref().unwrap_or(crate::i18n::tr("未检测到"))));
     let Some(o) = online else {
-        sb.push_str("（未执行联网查询）\n");
+        sb.push_str(crate::i18n::tr("（未执行联网查询）\n"));
         return sb;
     };
     if !o.ok {
-        sb.push_str(&format!("联网资料未获取成功：{}\n", o.error.as_deref().unwrap_or("未知原因")));
+        sb.push_str(&crate::tf!("联网资料未获取成功：{}\n", o.error.as_deref().unwrap_or(crate::i18n::tr("未知原因"))));
         if !o.search_candidates.is_empty() {
-            sb.push_str(&format!("GitHub 搜索候选（仅供参考）：{}\n", o.search_candidates.iter().take(5).cloned().collect::<Vec<_>>().join("、")));
+            sb.push_str(&crate::tf!("GitHub 搜索候选（仅供参考）：{}\n", o.search_candidates.iter().take(5).cloned().collect::<Vec<_>>().join("、")));
         }
         return sb;
     }
     let repo = o.repo.as_deref().unwrap_or("");
-    sb.push_str(&format!("仓库：{}（{}，来源：{}）\n", o.repo.as_deref().unwrap_or(""), o.repo_url.as_deref().unwrap_or(""), o.source.as_deref().unwrap_or("")));
-    sb.push_str(&format!("仓库热度：Star {}，Fork {}\n", o.stars, o.forks));
-    if let Some(d) = &o.description { sb.push_str(&format!("仓库简介：{d}\n")); }
-    if let Some(h) = &o.homepage { sb.push_str(&format!("项目主页：{h}\n")); }
+    sb.push_str(&crate::tf!("仓库：{}（{}，来源：{}）\n", o.repo.as_deref().unwrap_or(""), o.repo_url.as_deref().unwrap_or(""), o.source.as_deref().unwrap_or("")));
+    sb.push_str(&crate::tf!("仓库热度：Star {}，Fork {}\n", o.stars, o.forks));
+    if let Some(d) = &o.description { sb.push_str(&crate::tf!("仓库简介：{d}\n")); }
+    if let Some(h) = &o.homepage { sb.push_str(&crate::tf!("项目主页：{h}\n")); }
     let lsrc = if o.logo_source.as_deref() == Some("repo") {
-        format!("仓库内 {}", o.logo_path.as_deref().unwrap_or(""))
-    } else { "仓库所有者头像兜底".into() };
-    sb.push_str(&format!("图标 logoUrl：{}（来源：{lsrc}）\n", o.logo_url.as_deref().unwrap_or("未找到")));
-    sb.push_str(&format!("默认分支：{}\n", o.default_branch.as_deref().unwrap_or("main")));
+        crate::tf!("仓库内 {}", o.logo_path.as_deref().unwrap_or(""))
+    } else { crate::i18n::tr("仓库所有者头像兜底").into() };
+    sb.push_str(&crate::tf!("图标 logoUrl：{}（来源：{lsrc}）\n", o.logo_url.as_deref().unwrap_or(crate::i18n::tr("未找到"))));
+    sb.push_str(&crate::tf!("默认分支：{}\n", o.default_branch.as_deref().unwrap_or("main")));
     if let Some(tag) = &o.latest_tag {
-        sb.push_str(&format!("最新 Release：{tag}（版本 {}）\n", o.latest_version.as_deref().unwrap_or("")));
-        if let Some(u) = &o.latest_release_url { sb.push_str(&format!("发布页（下载页）：{u}\n")); }
-        if let Some(u) = &o.latest_download_url { sb.push_str(&format!("最新 Windows 首选下载地址：{u}\n")); }
-        if let Some(an) = &o.latest_asset_name { sb.push_str(&format!("最新首选资产文件名（assetRegex 请精确匹配它）：{an}\n")); }
+        sb.push_str(&crate::tf!("最新 Release：{tag}（版本 {}）\n", o.latest_version.as_deref().unwrap_or("")));
+        if let Some(u) = &o.latest_release_url { sb.push_str(&crate::tf!("发布页（下载页）：{u}\n")); }
+        if let Some(u) = &o.latest_download_url { sb.push_str(&crate::tf!("最新 Windows 首选下载地址：{u}\n")); }
+        if let Some(an) = &o.latest_asset_name { sb.push_str(&crate::tf!("最新首选资产文件名（assetRegex 请精确匹配它）：{an}\n")); }
         if !o.assets.is_empty() {
-            let list = o.assets.iter().map(|a| format!("{}（{} 字节）", a.name, a.size)).collect::<Vec<_>>().join("；");
-            sb.push_str(&format!("本次 Release 全部资产：{list}\n"));
+            let list = o.assets.iter().map(|a| crate::tf!("{}（{} 字节）", a.name, a.size)).collect::<Vec<_>>().join("；");
+            sb.push_str(&crate::tf!("本次 Release 全部资产：{list}\n"));
         }
         if !o.release_tags.is_empty() {
-            sb.push_str(&format!("最近标签：{}\n", o.release_tags.join("、")));
+            sb.push_str(&crate::tf!("最近标签：{}\n", o.release_tags.join("、")));
         }
     } else {
-        sb.push_str(&format!("仓库没有 Release 资产；若存在 vX.Y.Z 版本 tag 可用 github-tags，否则可用 github-commits；下载/发布页：{}\n", o.releases_page_url.clone().unwrap_or_else(|| format!("https://github.com/{repo}/releases"))));
+        sb.push_str(&crate::tf!("仓库没有 Release 资产；若存在 vX.Y.Z 版本 tag 可用 github-tags，否则可用 github-commits；下载/发布页：{}\n", o.releases_page_url.clone().unwrap_or_else(|| format!("https://github.com/{repo}/releases"))));
     }
-    sb.push_str(&format!("已抓取 README {} 字符{}（内容已并入文档摘录）。\n", o.readme_chars, if o.doc_files > 0 { format!("，另有 {} 篇 docs 文档", o.doc_files) } else { String::new() }));
+    sb.push_str(&crate::tf!("已抓取 README {} 字符{}（内容已并入文档摘录）。\n", o.readme_chars, if o.doc_files > 0 { crate::tf!("，另有 {} 篇 docs 文档", o.doc_files) } else { String::new() }));
     sb
 }
 
@@ -268,7 +268,7 @@ pub fn build_prompt(settings: &AppSettings, probe: &ServiceProbeResult, existing
     let tpl = custom.map(str::trim).filter(|s| !s.is_empty()).unwrap_or(fallback);
 
     let services = if existing.is_empty() {
-        "（暂无）".into()
+        crate::i18n::tr("（暂无）").into()
     } else {
         existing.iter().map(|s| {
             let p = s.processes.first();
@@ -279,27 +279,27 @@ pub fn build_prompt(settings: &AppSettings, probe: &ServiceProbeResult, existing
     };
     let probe_json = serde_json::to_string(probe).unwrap_or_else(|_| "{}".into());
     let candidates = if probe.candidates.is_empty() {
-        "（未探测到常见启动项）".into()
+        crate::i18n::tr("（未探测到常见启动项）").into()
     } else {
         probe.candidates.iter().enumerate().map(|(i, c)| {
             format!("{}. [{}] {} → {} {}{}", i + 1, c.kind, c.label, c.exe, c.args.join(" "), c.note.as_ref().map(|n| format!(" ({n})")).unwrap_or_default())
         }).collect::<Vec<_>>().join("\n")
     };
     let files = if probe.doc_excerpts.is_empty() {
-        "（没有找到 README 或配置文件）".into()
+        crate::i18n::tr("（没有找到 README 或配置文件）").into()
     } else {
         probe.doc_excerpts.iter().map(|(k, v)| format!("----- {k} -----\n{v}")).collect::<Vec<_>>().join("\n\n")
     };
-    let exe_text = if probe.exe.trim().is_empty() { "（未探测到，请根据候选启动项与文档选择）".into() } else { format!("{} {}", probe.exe, probe.args.join(" ")) };
+    let exe_text = if probe.exe.trim().is_empty() { crate::i18n::tr("（未探测到，请根据候选启动项与文档选择）").into() } else { format!("{} {}", probe.exe, probe.args.join(" ")) };
     let online_text = build_online_prompt(online, probe);
-    let current_json = ctx.current.as_ref().map(|c| serde_json::to_string(c).unwrap_or_default()).unwrap_or_else(|| "（无）".into());
-    let values_json = ctx.values.as_ref().filter(|v| !v.is_empty()).map(|v| serde_json::to_string(v).unwrap_or_default()).unwrap_or_else(|| "（空）".into());
+    let current_json = ctx.current.as_ref().map(|c| serde_json::to_string(c).unwrap_or_default()).unwrap_or_else(|| crate::i18n::tr("（无）").into());
+    let values_json = ctx.values.as_ref().filter(|v| !v.is_empty()).map(|v| serde_json::to_string(v).unwrap_or_default()).unwrap_or_else(|| crate::i18n::tr("（空）").into());
     let extra_args_json = ctx.extra_args.as_ref().filter(|v| !v.is_empty()).map(|v| serde_json::to_string(v).unwrap_or_default()).unwrap_or_else(|| "[]".into());
     let extra_env_json = ctx.extra_env.as_ref().filter(|v| !v.is_empty()).map(|v| serde_json::to_string(v).unwrap_or_default()).unwrap_or_else(|| "{}".into());
     let taskmode = match mode.as_str() {
-        "drawer" => "侧边抽屉参数调优：重点审查参数默认值、fields、追加参数与环境变量，在 values / extraArgs / extraEnv 中给出推荐；service 仍需返回完整定义。",
-        "edit" => "编辑服务：全面完善当前服务定义（应用信息、启动命令、状态检测、图标、版本更新、参数字段）。",
-        _ => "新增服务：生成完整服务定义。",
+        "drawer" => crate::i18n::tr("侧边抽屉参数调优：重点审查参数默认值、fields、追加参数与环境变量，在 values / extraArgs / extraEnv 中给出推荐；service 仍需返回完整定义。"),
+        "edit" => crate::i18n::tr("编辑服务：全面完善当前服务定义（应用信息、启动命令、状态检测、图标、版本更新、参数字段）。"),
+        _ => crate::i18n::tr("新增服务：生成完整服务定义。"),
     };
     let cur = ctx.current.as_ref();
     let map: BTreeMap<String, String> = BTreeMap::from([
@@ -309,8 +309,8 @@ pub fn build_prompt(settings: &AppSettings, probe: &ServiceProbeResult, existing
         ("id".into(), cur.map(|c| c.id.clone()).unwrap_or_else(|| probe.id.clone())),
         ("cwd".into(), probe.cwd.clone()),
         ("exe".into(), exe_text),
-        ("version".into(), cur.and_then(|c| c.update.as_ref()).and_then(|u| u.current_version.clone()).filter(|v| !v.trim().is_empty()).unwrap_or_else(|| probe.version.clone().unwrap_or_else(|| "未知".into()))),
-        ("notes".into(), notes.map(str::trim).filter(|s| !s.is_empty()).unwrap_or("（无）").to_string()),
+        ("version".into(), cur.and_then(|c| c.update.as_ref()).and_then(|u| u.current_version.clone()).filter(|v| !v.trim().is_empty()).unwrap_or_else(|| probe.version.clone().unwrap_or_else(|| crate::i18n::tr("未知").into()))),
+        ("notes".into(), notes.map(str::trim).filter(|s| !s.is_empty()).unwrap_or(crate::i18n::tr("（无）")).to_string()),
         ("probe".into(), probe_json),
         ("files".into(), files),
         ("candidates".into(), candidates),
@@ -332,7 +332,7 @@ pub fn build_prompt(settings: &AppSettings, probe: &ServiceProbeResult, existing
         rendered.push_str(&format!("\n\n【当前服务（正在编辑 / 调参的 ServiceDef）】\n{current_json}\n【当前参数值覆盖】\n{values_json}\n【当前追加命令行参数】\n{extra_args_json}\n【当前追加环境变量】\n{extra_env_json}"));
     }
     if !tpl.to_lowercase().contains("{{online}}") {
-        rendered.push_str(&format!("\n\n【联网查到的 GitHub 资料（真实抓取）】\n{online_text}"));
+        rendered.push_str(&crate::tf!("\n\n【联网查到的 GitHub 资料（真实抓取）】\n{online_text}"));
     }
     rendered
 }
@@ -340,11 +340,11 @@ pub fn build_prompt(settings: &AppSettings, probe: &ServiceProbeResult, existing
 pub fn normalize_ai_base(raw: &str) -> Result<String, String> {
     let text = raw.trim();
     if text.is_empty() {
-        return Err("请先填写接口地址（例如 http://127.0.0.1:5000/v1）".into());
+        return Err(crate::i18n::tr("请先填写接口地址（例如 http://127.0.0.1:5000/v1）").into());
     }
     let low = text.to_lowercase();
     if !low.starts_with("http://") && !low.starts_with("https://") {
-        return Err("AI 接口地址无效，需要是 http:// 或 https:// 开头的完整地址（例如 http://127.0.0.1:5000/v1）".into());
+        return Err(crate::i18n::tr("AI 接口地址无效，需要是 http:// 或 https:// 开头的完整地址（例如 http://127.0.0.1:5000/v1）").into());
     }
     let mut t = text.trim_end_matches('/').to_string();
     for suffix in ["/chat/completions", "/models"] {
@@ -355,7 +355,7 @@ pub fn normalize_ai_base(raw: &str) -> Result<String, String> {
         }
     }
     if t.len() <= 8 {
-        return Err("AI 接口地址无效，请填写完整地址（例如 http://127.0.0.1:5000/v1）".into());
+        return Err(crate::i18n::tr("AI 接口地址无效，请填写完整地址（例如 http://127.0.0.1:5000/v1）").into());
     }
     Ok(t)
 }
@@ -385,30 +385,30 @@ fn host_of(url: &str) -> String {
 fn describe_http_status(status: u32, body: &str, label: &str) -> String {
     let snip = body_snippet(body, 300);
     if status == 401 || status == 403 {
-        return format!("{label}鉴权失败（HTTP {status}）：API Key 不正确、缺失或无权限。若使用本地 Basalt，可点「从 Basalt 填入」重新同步接口地址与 Key。");
+        return crate::tf!("{label}鉴权失败（HTTP {status}）：API Key 不正确、缺失或无权限。若使用本地 Basalt，可点「从 Basalt 填入」重新同步接口地址与 Key。");
     }
     if status == 404 {
-        return format!("{label}返回 HTTP 404：接口路径或模型不存在。请检查接口地址（通常以 /v1 结尾）与模型名称，可用「自动获取」查看该接口提供的模型。{}", if snip.is_empty() { String::new() } else { format!(" 返回：{snip}") });
+        return crate::tf!("{label}返回 HTTP 404：接口路径或模型不存在。请检查接口地址（通常以 /v1 结尾）与模型名称，可用「自动获取」查看该接口提供的模型。{}", if snip.is_empty() { String::new() } else { crate::tf!(" 返回：{snip}") });
     }
     if status == 429 {
-        return format!("{label}返回 HTTP 429：请求过于频繁或触发限流，请稍后重试。{}", if snip.is_empty() { String::new() } else { format!(" 返回：{snip}") });
+        return crate::tf!("{label}返回 HTTP 429：请求过于频繁或触发限流，请稍后重试。{}", if snip.is_empty() { String::new() } else { crate::tf!(" 返回：{snip}") });
     }
-    format!("{label}返回 HTTP {status}：{snip}")
+    crate::tf!("{label}返回 HTTP {status}：{snip}")
 }
 
 fn describe_err(err: &str, url: &str, timeout_sec: u32) -> String {
     let low = err.to_lowercase();
     let h = host_of(url);
     if low.contains("timeout") || low.contains("timed out") || low.contains("超时") {
-        return format!("请求超时（{timeout_sec} 秒）：本地模型首次加载权重或推理可能较慢，请稍后重试；可在 Basalt 日志确认模型是否仍在加载。");
+        return crate::tf!("请求超时（{timeout_sec} 秒）：本地模型首次加载权重或推理可能较慢，请稍后重试；可在 Basalt 日志确认模型是否仍在加载。");
     }
     if low.contains("refused") || low.contains("拒绝") || low.contains("12029") || low.contains("10061") {
-        return format!("无法连接 {h}：该端口没有服务在监听。若这是本地模型（如 Basalt），请先在 AILancher 中启动对应服务，再重试或点「测试连接」。");
+        return crate::tf!("无法连接 {h}：该端口没有服务在监听。若这是本地模型（如 Basalt），请先在 AILancher 中启动对应服务，再重试或点「测试连接」。");
     }
     if low.contains("resolve") || low.contains("12007") || low.contains("host not found") {
-        return format!("无法解析主机名 {h}：请检查接口地址或网络 / 代理设置。");
+        return crate::tf!("无法解析主机名 {h}：请检查接口地址或网络 / 代理设置。");
     }
-    format!("调用 AI 失败：{err}")
+    crate::tf!("调用 AI 失败：{err}")
 }
 
 fn extract_message_content(root: &Value) -> String {
@@ -558,7 +558,7 @@ fn snip(s: &str, max: usize) -> String {
 
 pub fn analyze(settings: &AppSettings, mut probe: ServiceProbeResult, existing: Vec<ServiceDef>, notes: Option<String>, repo_hint: Option<String>, ctx: AiPromptContext) -> AiAnalyzeResponse {
     if !is_configured(settings) {
-        return AiAnalyzeResponse { ok: false, code: Some("ai_not_configured".into()), message: Some("尚未配置 AI 节点：请先在 设置 → AI 分析 中填写接口地址与模型名称".into()), ..Default::default() };
+        return AiAnalyzeResponse { ok: false, code: Some("ai_not_configured".into()), message: Some(crate::i18n::tr("尚未配置 AI 节点：请先在 设置 → AI 分析 中填写接口地址与模型名称").into()), ..Default::default() };
     }
     let api_root = match normalize_ai_base(settings.ai_base_url.as_deref().unwrap_or("")) {
         Ok(r) => r,
@@ -575,7 +575,7 @@ pub fn analyze(settings: &AppSettings, mut probe: ServiceProbeResult, existing: 
     let payload = json!({
         "model": model,
         "messages": [
-            {"role": "system", "content": "你只输出合法 JSON，不输出 Markdown 代码块或任何解释。"},
+            {"role": "system", "content": crate::i18n::tr("你只输出合法 JSON，不输出 Markdown 代码块或任何解释。")},
             {"role": "user", "content": prompt}
         ],
         "temperature": 0.1,
@@ -587,15 +587,15 @@ pub fn analyze(settings: &AppSettings, mut probe: ServiceProbeResult, existing: 
     let content = match client.post_json(&endpoint, &body_bytes, 240_000, &ai_headers(key)) {
         Ok(r) => {
             if !r.ok() {
-                return AiAnalyzeResponse { ok: false, code: Some("ai_error".into()), message: Some(describe_http_status(r.status, &r.text(), "AI 接口")), online: Some(online), ..Default::default() };
+                return AiAnalyzeResponse { ok: false, code: Some("ai_error".into()), message: Some(describe_http_status(r.status, &r.text(), crate::i18n::tr("AI 接口"))), online: Some(online), ..Default::default() };
             }
             let txt = r.text();
             let Ok(doc) = serde_json::from_str::<Value>(&txt) else {
-                return AiAnalyzeResponse { ok: false, code: Some("ai_error".into()), message: Some("AI 接口返回成功，但响应不是合法 JSON".into()), online: Some(online), ..Default::default() };
+                return AiAnalyzeResponse { ok: false, code: Some("ai_error".into()), message: Some(crate::i18n::tr("AI 接口返回成功，但响应不是合法 JSON").into()), online: Some(online), ..Default::default() };
             };
             let c = extract_message_content(&doc);
             if c.trim().is_empty() {
-                return AiAnalyzeResponse { ok: false, code: Some("ai_error".into()), message: Some("AI 接口返回成功，但没有 choices[0].message.content 内容".into()), online: Some(online), ..Default::default() };
+                return AiAnalyzeResponse { ok: false, code: Some("ai_error".into()), message: Some(crate::i18n::tr("AI 接口返回成功，但没有 choices[0].message.content 内容").into()), online: Some(online), ..Default::default() };
             }
             c
         }
@@ -604,11 +604,11 @@ pub fn analyze(settings: &AppSettings, mut probe: ServiceProbeResult, existing: 
         }
     };
     let Some(json_str) = extract_json(&content) else {
-        return AiAnalyzeResponse { ok: false, code: Some("ai_parse_error".into()), message: Some("AI 返回的内容里没有找到 JSON 对象，可重试或在设置里换一个模型 / 调整提示词".into()), raw: Some(snip(&content, 600)), online: Some(online), ..Default::default() };
+        return AiAnalyzeResponse { ok: false, code: Some("ai_parse_error".into()), message: Some(crate::i18n::tr("AI 返回的内容里没有找到 JSON 对象，可重试或在设置里换一个模型 / 调整提示词").into()), raw: Some(snip(&content, 600)), online: Some(online), ..Default::default() };
     };
     let mut root: Value = match serde_json::from_str::<Value>(&json_str) {
         Ok(v) if v.is_object() => v,
-        _ => return AiAnalyzeResponse { ok: false, code: Some("ai_parse_error".into()), message: Some("AI 返回的 JSON 根节点不是对象".into()), raw: Some(snip(&json_str, 800)), online: Some(online), ..Default::default() },
+        _ => return AiAnalyzeResponse { ok: false, code: Some("ai_parse_error".into()), message: Some(crate::i18n::tr("AI 返回的 JSON 根节点不是对象").into()), raw: Some(snip(&json_str, 800)), online: Some(online), ..Default::default() },
     };
     coerce_service_json(&mut root);
     let svc_val = if root.get("service").map(|s| s.is_object()).unwrap_or(false) {
@@ -620,7 +620,7 @@ pub fn analyze(settings: &AppSettings, mut probe: ServiceProbeResult, existing: 
     };
     let mut def: ServiceDef = match serde_json::from_value(svc_val) {
         Ok(d) => d,
-        Err(e) => return AiAnalyzeResponse { ok: false, code: Some("ai_parse_error".into()), message: Some(format!("AI 返回的 JSON 无法解析：{e}")), raw: Some(snip(&json_str, 800)), online: Some(online), ..Default::default() },
+        Err(e) => return AiAnalyzeResponse { ok: false, code: Some("ai_parse_error".into()), message: Some(crate::tf!("AI 返回的 JSON 无法解析：{e}")), raw: Some(snip(&json_str, 800)), online: Some(online), ..Default::default() },
     };
     let mut values: Option<BTreeMap<String, String>> = None;
     if let Some(obj) = root.get("values").and_then(|x| x.as_object()) {
@@ -742,7 +742,7 @@ fn parse_ai_models(body: &str) -> Vec<AiModelInfo> {
 pub fn list_models(settings: &AppSettings, base_override: Option<&str>, key_override: Option<&str>) -> AiListModelsResult {
     let raw_base = base_override.map(str::trim).map(str::to_string).unwrap_or_else(|| settings.ai_base_url.as_deref().unwrap_or("").trim().to_string());
     let Ok(api_root) = normalize_ai_base(&raw_base) else {
-        return AiListModelsResult { ok: false, code: Some("ai_not_configured".into()), message: Some("请先填写接口地址（例如 http://127.0.0.1:5000/v1）".into()), ..Default::default() };
+        return AiListModelsResult { ok: false, code: Some("ai_not_configured".into()), message: Some(crate::i18n::tr("请先填写接口地址（例如 http://127.0.0.1:5000/v1）").into()), ..Default::default() };
     };
     let key = key_override.map(str::trim).map(str::to_string).unwrap_or_else(|| settings.ai_api_key.as_deref().unwrap_or("").trim().to_string());
     let models_url = ai_models_endpoint(&api_root);
@@ -757,15 +757,15 @@ pub fn list_models(settings: &AppSettings, base_override: Option<&str>, key_over
                     code: Some(if r.status == 401 || r.status == 403 { "ai_auth" } else { "ai_http" }.into()),
                     status_code: Some(r.status as i64),
                     base_url: Some(api_root),
-                    message: Some(describe_http_status(r.status, &r.text(), "模型列表接口")),
+                    message: Some(describe_http_status(r.status, &r.text(), crate::i18n::tr("模型列表接口"))),
                     models: vec![],
                 };
             }
             let models = parse_ai_models(&r.text());
             if models.is_empty() {
-                return AiListModelsResult { ok: false, code: Some("no_models".into()), base_url: Some(api_root), message: Some("接口连接成功，但没有返回任何模型。请确认该接口兼容 OpenAI /models。".into()), status_code: Some(r.status as i64), models };
+                return AiListModelsResult { ok: false, code: Some("no_models".into()), base_url: Some(api_root), message: Some(crate::i18n::tr("接口连接成功，但没有返回任何模型。请确认该接口兼容 OpenAI /models。").into()), status_code: Some(r.status as i64), models };
             }
-            AiListModelsResult { ok: true, code: None, message: Some(format!("已获取 {} 个模型", models.len())), status_code: Some(r.status as i64), base_url: Some(api_root), models }
+            AiListModelsResult { ok: true, code: None, message: Some(crate::tf!("已获取 {} 个模型", models.len())), status_code: Some(r.status as i64), base_url: Some(api_root), models }
         }
         Err(e) => AiListModelsResult { ok: false, code: Some("ai_connect".into()), base_url: Some(api_root), message: Some(describe_err(&e, &models_url, 15)), ..Default::default() },
     }
@@ -787,7 +787,7 @@ pub struct AiTestResult {
 pub fn test_connection(settings: &AppSettings, base_override: Option<&str>, key_override: Option<&str>, model_override: Option<&str>) -> AiTestResult {
     let raw_base = base_override.map(str::trim).map(str::to_string).unwrap_or_else(|| settings.ai_base_url.as_deref().unwrap_or("").trim().to_string());
     let Ok(api_root) = normalize_ai_base(&raw_base) else {
-        return AiTestResult { ok: false, code: Some("ai_not_configured".into()), message: Some("请先填写接口地址（例如 http://127.0.0.1:5000/v1）".into()), ..Default::default() };
+        return AiTestResult { ok: false, code: Some("ai_not_configured".into()), message: Some(crate::i18n::tr("请先填写接口地址（例如 http://127.0.0.1:5000/v1）").into()), ..Default::default() };
     };
     let key = key_override.map(str::trim).map(str::to_string).unwrap_or_else(|| settings.ai_api_key.as_deref().unwrap_or("").trim().to_string());
     let model = model_override.map(str::trim).map(str::to_string).unwrap_or_else(|| settings.ai_model.as_deref().unwrap_or("").trim().to_string());
@@ -802,18 +802,18 @@ pub fn test_connection(settings: &AppSettings, base_override: Option<&str>, key_
         models = list_res.models;
     }
     if model.is_empty() {
-        let avail = if models.is_empty() { String::new() } else { format!(" 可用模型：{}", models.iter().take(8).map(|m| m.id.as_str()).collect::<Vec<_>>().join("、")) };
-        return AiTestResult { ok: false, code: Some("model_missing".into()), message: Some(format!("接口连接成功，但还没有填写模型名称。{avail}")), base_url: Some(api_root), model: Some(model), models, ..Default::default() };
+        let avail = if models.is_empty() { String::new() } else { crate::tf!(" 可用模型：{}", models.iter().take(8).map(|m| m.id.as_str()).collect::<Vec<_>>().join("、")) };
+        return AiTestResult { ok: false, code: Some("model_missing".into()), message: Some(crate::tf!("接口连接成功，但还没有填写模型名称。{avail}")), base_url: Some(api_root), model: Some(model), models, ..Default::default() };
     }
     if !models.is_empty() {
         let hit = models.iter().find(|m| m.id.eq_ignore_ascii_case(&model));
         match hit {
             None => {
                 let avail = models.iter().take(8).map(|m| m.id.as_str()).collect::<Vec<_>>().join("、");
-                return AiTestResult { ok: false, code: Some("model_not_found".into()), message: Some(format!("接口已连通，但模型列表里没有「{model}」。可用模型：{avail}。可点「自动获取」选择。")), base_url: Some(api_root), model: Some(model), models, ..Default::default() };
+                return AiTestResult { ok: false, code: Some("model_not_found".into()), message: Some(crate::tf!("接口已连通，但模型列表里没有「{model}」。可用模型：{avail}。可点「自动获取」选择。")), base_url: Some(api_root), model: Some(model), models, ..Default::default() };
             }
             Some(h) if h.state.eq_ignore_ascii_case("failed") => {
-                return AiTestResult { ok: false, code: Some("model_failed".into()), message: Some(format!("接口已连通，但模型「{model}」在服务端处于 failed 状态（加载检查失败）。请查看服务日志（如 Basalt 日志）排查配置后重启服务。")), base_url: Some(api_root), model: Some(model), model_state: Some(h.state.clone()), models, ..Default::default() };
+                return AiTestResult { ok: false, code: Some("model_failed".into()), message: Some(crate::tf!("接口已连通，但模型「{model}」在服务端处于 failed 状态（加载检查失败）。请查看服务日志（如 Basalt 日志）排查配置后重启服务。")), base_url: Some(api_root), model: Some(model), model_state: Some(h.state.clone()), models, ..Default::default() };
             }
             _ => {}
         }
@@ -821,7 +821,7 @@ pub fn test_connection(settings: &AppSettings, base_override: Option<&str>, key_
     let chat_url = ai_chat_endpoint(&api_root);
     let payload = json!({
         "model": model,
-        "messages": [{"role": "user", "content": "这是一次连接测试，请只回复 OK。"}],
+        "messages": [{"role": "user", "content": crate::i18n::tr("这是一次连接测试，请只回复 OK。")}],
         "stream": false
     });
     let client = HttpClient::new(settings);
@@ -831,23 +831,23 @@ pub fn test_connection(settings: &AppSettings, base_override: Option<&str>, key_
         Ok(r) => {
             let lat = start.elapsed().as_millis() as i64;
             if !r.ok() {
-                let msg = describe_http_status(r.status, &r.text(), "对话接口");
+                let msg = describe_http_status(r.status, &r.text(), crate::i18n::tr("对话接口"));
                 return AiTestResult { ok: false, code: Some("ai_chat_failed".into()), message: Some(msg), base_url: Some(api_root), model: Some(model), latency_ms: lat, models, ..Default::default() };
             }
             let txt = r.text();
             let Ok(doc) = serde_json::from_str::<Value>(&txt) else {
-                return AiTestResult { ok: false, code: Some("ai_bad_response".into()), message: Some(format!("接口返回 HTTP 200，但响应不是 JSON：{}", body_snippet(&txt, 300))), base_url: Some(api_root), model: Some(model), latency_ms: lat, models, ..Default::default() };
+                return AiTestResult { ok: false, code: Some("ai_bad_response".into()), message: Some(crate::tf!("接口返回 HTTP 200，但响应不是 JSON：{}", body_snippet(&txt, 300))), base_url: Some(api_root), model: Some(model), latency_ms: lat, models, ..Default::default() };
             };
             let has_choices = doc.get("choices").and_then(|c| c.as_array()).map(|a| !a.is_empty()).unwrap_or(false);
             if !has_choices {
-                return AiTestResult { ok: false, code: Some("ai_bad_response".into()), message: Some(format!("接口返回 HTTP 200，但响应中没有 choices，无法确认模型可用。返回：{}", body_snippet(&txt, 300))), base_url: Some(api_root), model: Some(model), latency_ms: lat, models, ..Default::default() };
+                return AiTestResult { ok: false, code: Some("ai_bad_response".into()), message: Some(crate::tf!("接口返回 HTTP 200，但响应中没有 choices，无法确认模型可用。返回：{}", body_snippet(&txt, 300))), base_url: Some(api_root), model: Some(model), latency_ms: lat, models, ..Default::default() };
             }
             let reply = extract_message_content(&doc);
             let preview = Regex::new(r"\s+").unwrap().replace_all(&reply, " ").trim().to_string();
             let preview_short = snip(&preview, 40);
-            let mut msg_ok = format!("连接成功 · 模型 {model} 已响应（{:.1} 秒）", lat as f64 / 1000.0);
+            let mut msg_ok = crate::tf!("连接成功 · 模型 {model} 已响应（{:.1} 秒）", lat as f64 / 1000.0);
             if !preview_short.is_empty() {
-                msg_ok.push_str(&format!(" · 回复：{preview_short}"));
+                msg_ok.push_str(&crate::tf!(" · 回复：{preview_short}"));
             }
             AiTestResult { ok: true, message: Some(msg_ok), base_url: Some(api_root), model: Some(model), model_state: Some("loaded".into()), latency_ms: lat, models, ..Default::default() }
         }
@@ -895,9 +895,9 @@ pub fn github_token_kind(token: &str) -> String {
     } else if t.starts_with("ghu_") {
         "GitHub App User Token".into()
     } else if t.is_empty() {
-        "匿名访问".into()
+        crate::i18n::tr("匿名访问").into()
     } else {
-        "未识别类型 Token".into()
+        crate::i18n::tr("未识别类型 Token").into()
     }
 }
 
@@ -953,9 +953,9 @@ pub fn check_github_token(settings: &AppSettings, token: &str) -> TokenCheckResu
     let res = client.request("GET", "https://api.github.com/rate_limit", 15_000, &extra, None);
     let has_token = !t.is_empty();
     match res {
-        Err(e) => TokenCheckResult { ok: false, has_token, message: format!("无法连接 GitHub：{e}"), ..Default::default() },
-        Ok(r) if r.status == 401 => TokenCheckResult { ok: false, has_token, message: "Token 无效或已过期（401），请重新生成后再粘贴".into(), ..Default::default() },
-        Ok(r) if !r.ok() => TokenCheckResult { ok: false, has_token, message: format!("GitHub API 返回 {}", r.status), ..Default::default() },
+        Err(e) => TokenCheckResult { ok: false, has_token, message: crate::tf!("无法连接 GitHub：{e}"), ..Default::default() },
+        Ok(r) if r.status == 401 => TokenCheckResult { ok: false, has_token, message: crate::i18n::tr("Token 无效或已过期（401），请重新生成后再粘贴").into(), ..Default::default() },
+        Ok(r) if !r.ok() => TokenCheckResult { ok: false, has_token, message: crate::tf!("GitHub API 返回 {}", r.status), ..Default::default() },
         Ok(r) => {
             let v: Value = serde_json::from_str(&r.text()).unwrap_or(Value::Null);
             let (limit, remaining, reset, search_limit, search_remaining, graphql_limit, graphql_remaining) = parse_rate_resources(&v);
@@ -976,17 +976,17 @@ pub fn check_github_token(settings: &AppSettings, token: &str) -> TokenCheckResu
                     search_remaining,
                     graphql_limit,
                     graphql_remaining,
-                    message: "GitHub 仍按匿名身份返回 60 次/小时额度：Token 未被识别，请检查是否粘贴了完整字符串或已过期".into(),
+                    message: crate::i18n::tr("GitHub 仍按匿名身份返回 60 次/小时额度：Token 未被识别，请检查是否粘贴了完整字符串或已过期").into(),
                 };
             }
             let text = if has_token {
                 if login.is_empty() {
-                    "Token 有效".to_string()
+                    crate::i18n::tr("Token 有效").to_string()
                 } else {
-                    format!("Token 有效 · @{login}")
+                    crate::tf!("Token 有效 · @{login}")
                 }
             } else {
-                format!("未填写 Token，当前匿名额度 {remaining}/{limit} 次/小时")
+                crate::tf!("未填写 Token，当前匿名额度 {remaining}/{limit} 次/小时")
             };
             TokenCheckResult {
                 ok: true,
@@ -1106,7 +1106,7 @@ fn try_running_basalt_model(settings: &AppSettings, base_url: &str, api_key: &st
 
 pub fn basalt_ai_config(settings: &AppSettings, defs: &[ServiceDef], ovs: &OverridesFile) -> BasaltAiConfigResult {
     let Some(def) = defs.iter().find(|d| d.id.eq_ignore_ascii_case("basalt")) else {
-        return BasaltAiConfigResult { ok: false, error: Some("未检测到 Basalt 服务".into()), ..Default::default() };
+        return BasaltAiConfigResult { ok: false, error: Some(crate::i18n::tr("未检测到 Basalt 服务").into()), ..Default::default() };
     };
     let ov_key = ovs.services.keys().find(|k| k.eq_ignore_ascii_case(&def.id)).cloned();
     let ov = ov_key.as_ref().and_then(|k| ovs.service(k));
@@ -1124,7 +1124,7 @@ pub fn basalt_ai_config(settings: &AppSettings, defs: &[ServiceDef], ovs: &Overr
     };
     let web = def.web.as_deref().unwrap_or("").trim();
     if web.is_empty() {
-        return BasaltAiConfigResult { ok: false, error: Some("Basalt 服务未配置 Web 地址".into()), ..Default::default() };
+        return BasaltAiConfigResult { ok: false, error: Some(crate::i18n::tr("Basalt 服务未配置 Web 地址").into()), ..Default::default() };
     }
     let mut base_url = web.trim_end_matches('/').to_string();
     if !base_url.to_lowercase().ends_with("/v1") { base_url.push_str("/v1"); }

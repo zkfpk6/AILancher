@@ -187,7 +187,7 @@ pub fn run_with_whitelist(runner: &ServiceRunner, kill_non_critical: bool, keep_
 
     let list = proc::enum_processes();
     if list.is_empty() {
-        res.message = Some("枚举进程失败".into());
+        res.message = Some(crate::i18n::tr("枚举进程失败").into());
         res.after = before;
         return res;
     }

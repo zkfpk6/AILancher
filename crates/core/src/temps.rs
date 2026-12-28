@@ -228,10 +228,10 @@ fn device_temperature(h: HANDLE) -> (Option<f64>, String) {
         &mut out,
     );
     if !ok {
-        return (None, format!("temp(52) ioctl 失败 err={err}"));
+        return (None, crate::tf!("temp(52) ioctl 失败 err={err}"));
     }
     if ret < 28 {
-        return (None, format!("temp(52) 返回过短 ret={ret}"));
+        return (None, crate::tf!("temp(52) 返回过短 ret={ret}"));
     }
     let version = u32_at(&out, 0);
     let info_count = u16_at(&out, 12) as usize;
@@ -248,7 +248,7 @@ fn device_temperature(h: HANDLE) -> (Option<f64>, String) {
             return (Some(t), format!("temp(52) ok ret={ret} info={i}"));
         }
     }
-    (None, format!("temp(52) 无有效温度 ret={ret}"))
+    (None, crate::tf!("temp(52) 无有效温度 ret={ret}"))
 }
 
 /// NVMe SMART/Health 日志页兜底：返回（温度，诊断串）。
@@ -275,7 +275,7 @@ fn nvme_log_temperature(h: HANDLE) -> (Option<f64>, String) {
             continue;
         }
         if ret < 48 + 3 {
-            diag.push_str(&format!("nvme-log(sub={sub:#x}) ret={ret} 过短 "));
+            diag.push_str(&crate::tf!("nvme-log(sub={sub:#x}) ret={ret} 过短 "));
             continue;
         }
         let version = u32_at(&out, 0);
@@ -347,7 +347,7 @@ pub fn debug_physical(n: u32) -> Vec<String> {
     let mut out = Vec::new();
     let path = format!(r"\\.\PhysicalDrive{n}");
     let Some(h) = open_device(&path) else {
-        out.push(format!("{path} 打开失败"));
+        out.push(crate::tf!("{path} 打开失败"));
         return out;
     };
     let (t, d1) = device_temperature(h);
@@ -565,14 +565,14 @@ pub fn physical_disks() -> Vec<PhysDisk> {
         }
         let mut len = [0u8; 8];
         let (ok, ret, err) = ioctl_raw(h, IOCTL_DISK_GET_LENGTH_INFO, &[], &mut len);
-        d.size_src = format!("零权限句柄 ok={ok} ret={ret} err={err}");
+        d.size_src = crate::tf!("零权限句柄 ok={ok} ret={ret} err={err}");
         if ok && ret >= 8 {
             d.size_bytes = u64::from_le_bytes(len);
         } else if let Some(h2) = open(&format!(r"\\.\PhysicalDrive{n}"), GENERIC_READ) {
             // 这个 ioctl 的 CTL_CODE 要求 FILE_READ_ACCESS，零权限句柄会被拒。
             let (ok2, ret2, err2) = ioctl_raw(h2, IOCTL_DISK_GET_LENGTH_INFO, &[], &mut len);
             d.size_src
-                .push_str(&format!(" | 读权限句柄 ok={ok2} ret={ret2} err={err2}"));
+                .push_str(&crate::tf!(" | 读权限句柄 ok={ok2} ret={ret2} err={err2}"));
             if ok2 && ret2 >= 8 {
                 d.size_bytes = u64::from_le_bytes(len);
             }
@@ -741,7 +741,7 @@ fn parse_sm2(buf: &[u8]) -> Option<Sm2Temps> {
         let mem_lbl = ll.starts_with("dimm")
             || ll.contains("tsod")
             || ll.contains("memory module temperature")
-            || (sl.contains("dimm") && (ll.contains("temp") || ll.contains("温度")))
+            || (sl.contains("dimm") && (ll.contains("temp") || ll.contains(crate::i18n::tr("温度"))))
             || (sl.contains("memory module") && ll.contains("temp"))
             || (ll.contains("memory temperature") && not_other_sensor);
         if mem_lbl && !ll.contains("gpu") && !ll.contains("cpu") && !ll.contains("ssd") && !ll.contains("nvme") && (5.0..=105.0).contains(&value) {

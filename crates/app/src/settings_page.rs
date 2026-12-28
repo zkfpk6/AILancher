@@ -34,16 +34,18 @@ const SET_TF_TEXT: &str = "set:tfText";
 const SET_TF_UP: &str = "set:tfUp";
 const SET_TF_DOWN: &str = "set:tfDown";
 
-const TABS: [(&str, &str, &str, &str); 8] = [
-    ("appearance", "外观", "明暗、配色与动效", "palette"),
-    ("window", "窗口与托盘", "关闭行为与默认浏览器", "windows"),
-    ("network", "网络与启动", "代理、GitHub Token、开机启动", "network"),
-    ("ai", "AI 分析", "新增、编辑与调参的智能分析", "spark"),
-    ("logs", "日志与采样", "采样历史、上限与日志保留", "history"),
-    ("memory", "内存释放", "一键释放时保留的关键进程白名单", "memory"),
-    ("files", "配置文件", "服务模板、实例与热刷新", "folder"),
-    ("about", "关于", "版本与更新日志", "info"),
-];
+fn tabs() -> [(&'static str, &'static str, &'static str, &'static str); 8] {
+    [
+        ("appearance", ail_core::i18n::tr("外观"), ail_core::i18n::tr("明暗、配色、语言与动效"), "palette"),
+        ("window", ail_core::i18n::tr("窗口与托盘"), ail_core::i18n::tr("关闭行为与默认浏览器"), "windows"),
+        ("network", ail_core::i18n::tr("网络与启动"), ail_core::i18n::tr("代理、GitHub Token、开机启动"), "network"),
+        ("ai", ail_core::i18n::tr("AI 分析"), ail_core::i18n::tr("新增、编辑与调参的智能分析"), "spark"),
+        ("logs", ail_core::i18n::tr("日志与采样"), ail_core::i18n::tr("采样历史、上限与日志保留"), "history"),
+        ("memory", ail_core::i18n::tr("内存释放"), ail_core::i18n::tr("一键释放时保留的关键进程白名单"), "memory"),
+        ("files", ail_core::i18n::tr("配置文件"), ail_core::i18n::tr("服务模板、实例与热刷新"), "folder"),
+        ("about", ail_core::i18n::tr("关于"), ail_core::i18n::tr("版本与更新日志"), "info"),
+    ]
+}
 
 fn populate_settings_inputs(root: &mut Root, window: &mut Window, cx: &mut Context<Root>) {
     let s = root.settings_draft.clone();
@@ -51,12 +53,12 @@ fn populate_settings_inputs(root: &mut Root, window: &mut Window, cx: &mut Conte
         uf::input_ent(root, k, window, cx, v, ph, m);
         uf::set_input(root, k, v, window, cx);
     };
-    put(root, SET_EDGE, s.edge_path.as_deref().unwrap_or(""), "留空则自动查找 Microsoft Edge", false, window, cx);
+    put(root, SET_EDGE, s.edge_path.as_deref().unwrap_or(""), ail_core::i18n::tr("留空则自动查找 Microsoft Edge"), false, window, cx);
     put(root, SET_PROXY_URL, s.proxy_url.as_deref().unwrap_or(""), "http://127.0.0.1:7890", false, window, cx);
-    put(root, SET_GH_TOKEN, s.github_token.as_deref().unwrap_or(""), "ghp_… 或 github_pat_…（留空 = 匿名访问）", true, window, cx);
+    put(root, SET_GH_TOKEN, s.github_token.as_deref().unwrap_or(""), ail_core::i18n::tr("ghp_… 或 github_pat_…（留空 = 匿名访问）"), true, window, cx);
     put(root, SET_AI_BASE, s.ai_base_url.as_deref().unwrap_or(""), "http://127.0.0.1:5000/v1", false, window, cx);
-    put(root, SET_AI_KEY, s.ai_api_key.as_deref().unwrap_or(""), "本地无鉴权节点可留空", true, window, cx);
-    put(root, SET_AI_MODEL, s.ai_model.as_deref().unwrap_or(""), "例如 Muse-Glimmer-1.5-30B-Unbound / gpt-4o-mini", false, window, cx);
+    put(root, SET_AI_KEY, s.ai_api_key.as_deref().unwrap_or(""), ail_core::i18n::tr("本地无鉴权节点可留空"), true, window, cx);
+    put(root, SET_AI_MODEL, s.ai_model.as_deref().unwrap_or(""), ail_core::i18n::tr("例如 Muse-Glimmer-1.5-30B-Unbound / gpt-4o-mini"), false, window, cx);
     put(root, SET_SH_MAX, &s.sample_history_max.to_string(), "0", false, window, cx);
     put(root, SET_SH_THRESHOLD, &s.sample_history_threshold.to_string(), "90", false, window, cx);
     put(root, SET_LOG_DAYS, &s.log_retention_days.to_string(), "30", false, window, cx);
@@ -66,14 +68,40 @@ fn populate_settings_inputs(root: &mut Root, window: &mut Window, cx: &mut Conte
     put(root, SET_TF_DOWN, &s.traffic_custom.down, "#56D99A", false, window, cx);
 
     let p1 = s.ai_prompt.as_deref().filter(|p| !p.trim().is_empty()).unwrap_or(ai::DEFAULT_PROMPT);
-    uf::area_ent(root, SET_AI_PROMPT, window, cx, p1, "新增服务提示词模板");
+    uf::area_ent(root, SET_AI_PROMPT, window, cx, p1, ail_core::i18n::tr("新增服务提示词模板"));
     uf::set_area(root, SET_AI_PROMPT, p1, window, cx);
     let p2 = s.ai_edit_prompt.as_deref().filter(|p| !p.trim().is_empty()).unwrap_or(ai::DEFAULT_EDIT_PROMPT);
-    uf::area_ent(root, SET_AI_EDIT, window, cx, p2, "编辑 / 调参提示词模板");
+    uf::area_ent(root, SET_AI_EDIT, window, cx, p2, ail_core::i18n::tr("编辑 / 调参提示词模板"));
     uf::set_area(root, SET_AI_EDIT, p2, window, cx);
     let mem = s.memory_keep_processes.join("\n");
-    uf::area_ent(root, SET_MEM_KEEP, window, cx, &mem, "每行一个进程名，不含 .exe，例如 doubao");
+    uf::area_ent(root, SET_MEM_KEEP, window, cx, &mem, ail_core::i18n::tr("每行一个进程名，不含 .exe，例如 doubao"));
     uf::set_area(root, SET_MEM_KEEP, &mem, window, cx);
+}
+
+/// 切换语言后刷新设置页输入框（保留用户已输入的值，只更新占位符文案）。
+fn refresh_settings_inputs_for_lang(root: &mut Root, window: &mut Window, cx: &mut Context<Root>) {
+    let input_keys = [
+        SET_EDGE, SET_PROXY_URL, SET_GH_TOKEN, SET_AI_BASE, SET_AI_KEY, SET_AI_MODEL,
+        SET_SH_MAX, SET_SH_THRESHOLD, SET_LOG_DAYS, SET_TF_BG, SET_TF_TEXT, SET_TF_UP, SET_TF_DOWN,
+    ];
+    let vals: Vec<(&'static str, String)> = input_keys
+        .iter()
+        .map(|k| (*k, uf::val_of(root, cx, k)))
+        .collect();
+    let area_keys = [SET_AI_PROMPT, SET_AI_EDIT, SET_MEM_KEEP];
+    let areas: Vec<(&'static str, String)> = area_keys
+        .iter()
+        .map(|k| (*k, uf::area_val(root, cx, k)))
+        .collect();
+    root.inputs.clear();
+    root.areas.clear();
+    populate_settings_inputs(root, window, cx);
+    for (k, v) in vals {
+        uf::set_input(root, k, &v, window, cx);
+    }
+    for (k, v) in areas {
+        uf::set_area(root, k, &v, window, cx);
+    }
 }
 
 pub fn render(
@@ -87,7 +115,7 @@ pub fn render(
         populate_settings_inputs(root, window, cx);
         root.settings_inputs_loaded = true;
     }
-    let cur_tab = if TABS.iter().any(|t| t.0 == root.settings_tab.as_str()) {
+    let cur_tab = if tabs().iter().any(|t| t.0 == root.settings_tab.as_str()) {
         root.settings_tab.clone()
     } else {
         "appearance".into()
@@ -111,14 +139,14 @@ pub fn render(
                     div()
                         .text_size(px(22.0))
                         .font_weight(FontWeight::BOLD)
-                        .child("设置"),
+                        .child(ail_core::i18n::tr("设置")),
                 )
                 .child(
                     div()
                         .mt(px(3.0))
                         .text_size(px(12.5))
                         .text_color(pal.on_surface_dim)
-                        .child("外观、行为与扩展能力 · 修改只在点击「保存设置」后写入"),
+                        .child(ail_core::i18n::tr("外观、行为与扩展能力 · 修改只在点击「保存设置」后写入")),
                 ),
         )
         .child(widgets::icon_btn(pal, "settings-close-x", "close", 34.0, pal.on_surface_var, {
@@ -140,7 +168,7 @@ pub fn render(
         .flex()
         .flex_col()
         .gap(px(4.0));
-    for (id, label, desc, icon) in TABS {
+    for (id, label, desc, icon) in tabs() {
         let active = cur_tab == id;
         let tab_id = id.to_string();
         let ow = owner.clone();
@@ -186,7 +214,8 @@ pub fn render(
     }
 
     // ---------------- 右侧内容
-    let tab_info = TABS.iter().find(|t| t.0 == cur_tab).copied().unwrap_or(TABS[0]);
+    let all_tabs = tabs();
+    let tab_info = all_tabs.iter().find(|t| t.0 == cur_tab).copied().unwrap_or(all_tabs[0]);
     let mut body = div()
         .id("set-body-scroll")
         .flex_1()
@@ -207,7 +236,7 @@ pub fn render(
                     .font_weight(FontWeight::MEDIUM)
                     .text_color(pal.p)
                     .child(icons::icon(tab_info.3, 14.0, pal.p))
-                    .child("设置"),
+                    .child(ail_core::i18n::tr("设置")),
             )
             .child(
                 div()
@@ -252,7 +281,7 @@ pub fn render(
         .items_center()
         .justify_between()
         .gap(px(12.0))
-        .child(widgets::btn_id(&pal, "set-quit-app", BtnKind::Text, Some("exit"), "退出 AILancher", false, true, {
+        .child(widgets::btn_id(&pal, "set-quit-app", BtnKind::Text, Some("exit"), ail_core::i18n::tr("退出 AILancher"), false, true, {
             let ow = owner.clone();
             move |_ev, _w, cx| {
                 ow.update(cx, |r, cx| r.request_exit(cx)).ok();
@@ -268,15 +297,15 @@ pub fn render(
                         .mr(px(8.0))
                         .text_size(px(11.5))
                         .text_color(pal.on_surface_dim)
-                        .child("更改会先保存在草稿里，点「保存设置」后生效"),
+                        .child(ail_core::i18n::tr("更改会先保存在草稿里，点「保存设置」后生效")),
                 )
-                .child(widgets::btn_id(&pal, "set-cancel-btn", BtnKind::Outlined, None, "取消", false, true, {
+                .child(widgets::btn_id(&pal, "set-cancel-btn", BtnKind::Outlined, None, ail_core::i18n::tr("取消"), false, true, {
                     let ow = owner.clone();
                     move |_ev, _w, cx| {
                         ow.update(cx, |r, cx| r.cancel_settings(cx)).ok();
                     }
                 }))
-                .child(widgets::btn_id(&pal, "set-save-btn", BtnKind::Filled, Some("check"), "保存设置", false, true, {
+                .child(widgets::btn_id(&pal, "set-save-btn", BtnKind::Filled, Some("check"), ail_core::i18n::tr("保存设置"), false, true, {
                     let ow = owner.clone();
                     move |_ev, w, cx| {
                         ow.update(cx, |r, cx| r.save_settings_full(w, cx)).ok();
@@ -371,7 +400,7 @@ fn tab_appearance(root: &Root, pal: &Palette, owner: &WeakEntity<Root>) -> AnyEl
         .radius(tokens::R_FULL)
         .bg(pal.surface_2)
         .w_full();
-    for (tv, label) in [("light", "浅色"), ("dark", "深色"), ("system", "跟随系统")] {
+    for (tv, label) in [("light", ail_core::i18n::tr("浅色")), ("dark", ail_core::i18n::tr("深色")), ("system", ail_core::i18n::tr("跟随系统"))] {
         let active = cur_theme == tv;
         let tv_s = tv.to_string();
         let ow = owner.clone();
@@ -402,26 +431,76 @@ fn tab_appearance(root: &Root, pal: &Palette, owner: &WeakEntity<Root>) -> AnyEl
         );
     }
 
+    // 语言切换（中 / 英，点击立即预览并写入设置）
+    let cur_lang = ail_core::i18n::normalize_lang(&root.settings_draft.language).to_string();
+    let mut lang_seg = div()
+        .flex()
+        .gap(px(4.0))
+        .p(px(3.0))
+        .radius(tokens::R_FULL)
+        .bg(pal.surface_2)
+        .w_full();
+    for (lv, label) in [("zh", ail_core::i18n::tr("简体中文")), ("en", "English")] {
+        let active = cur_lang == lv;
+        let lv_s = lv.to_string();
+        let ow = owner.clone();
+        lang_seg = lang_seg.child(
+            div()
+                .id(SharedString::from(format!("set-lang-{lv}")))
+                .flex_1()
+                .h(px(30.0))
+                .radius(tokens::R_FULL)
+                .flex()
+                .items_center()
+                .justify_center()
+                .cursor_pointer()
+                .text_size(px(12.5))
+                .font_weight(if active { FontWeight::SEMIBOLD } else { FontWeight::NORMAL })
+                .bg(if active { pal.surface } else { tokens::transparent() })
+                .text_color(if active { pal.p } else { pal.on_surface_var })
+                .on_click(move |_ev, w, cx| {
+                    let v = lv_s.clone();
+                    ow.update(cx, |r, cx| {
+                        r.settings_draft.language = v.clone();
+                        r.settings.language = v.clone();
+                        ail_core::i18n::set_lang(&v);
+                        refresh_settings_inputs_for_lang(r, w, cx);
+                        cx.notify();
+                    })
+                    .ok();
+                })
+                .child(label),
+        );
+    }
+    let lang_block = uf::field_block(
+        pal,
+        ail_core::i18n::tr("界面语言"),
+        vec![uf::arg_badge(pal, "language")],
+        None,
+        lang_seg.into_any_element(),
+        Some(ail_core::i18n::tr("软件界面、更新日志与提示文案支持简体中文 / English。切换后立即生效，点击底部「保存设置」写入配置；取消会恢复原来的语言。").into()),
+    );
+
     let theme_block = uf::field_block(
         pal,
-        "明暗模式",
+        ail_core::i18n::tr("明暗模式"),
         vec![uf::arg_badge(pal, "theme")],
         None,
         seg.into_any_element(),
-        Some("只切换界面白色 / 黑色底色，不改变布局与强调色。切换会立即预览，点击底部「保存设置」后写入配置文件；取消会恢复原来的外观。".into()),
+        Some(ail_core::i18n::tr("只切换界面白色 / 黑色底色，不改变布局与强调色。切换会立即预览，点击底部「保存设置」后写入配置文件；取消会恢复原来的外观。").into()),
     );
 
     // 配色色板
     let seeds = [
-        ("violet", "紫罗兰", 0x6750A4u32),
-        ("ocean", "深海蓝", 0x2C5D95),
-        ("forest", "森绿", 0x2E6B47),
-        ("amber", "琥珀", 0x775A00),
-        ("rose", "玫瑰", 0x96466A),
-        ("slate", "石墨", 0x565B64),
+        ("violet", ail_core::i18n::tr("紫罗兰"), 0x6750A4u32),
+        ("ocean", ail_core::i18n::tr("深海蓝"), 0x2C5D95),
+        ("forest", ail_core::i18n::tr("森绿"), 0x2E6B47),
+        ("amber", ail_core::i18n::tr("琥珀"), 0x775A00),
+        ("rose", ail_core::i18n::tr("玫瑰"), 0x96466A),
+        ("slate", ail_core::i18n::tr("石墨"), 0x565B64),
     ];
     let cur_seed = root.settings_draft.seed.clone();
-    let seed_label = seeds.iter().find(|s| s.0 == cur_seed).map(|s| s.1).unwrap_or("紫罗兰");
+    let seed_label = seeds.iter().find(|s| s.0 == cur_seed).map(|s| s.1).unwrap_or(ail_core::i18n::tr("紫罗兰"));
     let mut sw_row = div().flex().flex_wrap().items_center().gap(px(12.0));
     for (id, _name, hex) in seeds {
         let sel = cur_seed == id;
@@ -459,22 +538,23 @@ fn tab_appearance(root: &Root, pal: &Palette, owner: &WeakEntity<Root>) -> AnyEl
         .mb(px(20.0))
         .child(uf::label_row(
             pal,
-            "配色",
+            ail_core::i18n::tr("配色"),
             vec![uf::arg_badge(pal, "seed")],
             Some(seed_label.to_string()),
         ))
         .child(div().mt(px(10.0)).child(sw_row))
-        .child(uf::desc_text(pal, "强调色（配色）会联动窗口按钮、开关、图表以及托盘右键菜单，与上面的明暗底色相互独立。"));
+        .child(uf::desc_text(pal, ail_core::i18n::tr("强调色（配色）会联动窗口按钮、开关、图表以及托盘右键菜单，与上面的明暗底色相互独立。")));
 
     div()
+        .child(lang_block)
         .child(theme_block)
         .child(seed_block)
         .child(uf::switch_card(
             pal,
             "set-sw-animations",
-            "减少动画",
+            ail_core::i18n::tr("减少动画"),
             vec![uf::arg_badge(pal, "settings.reduceAnimations")],
-            "开启后页面切换、弹窗、抽屉与提示不播放过渡动画，立即呈现；关闭（默认）时启用平滑过渡动画。",
+            ail_core::i18n::tr("开启后页面切换、弹窗、抽屉与提示不播放过渡动画，立即呈现；关闭（默认）时启用平滑过渡动画。"),
             root.settings_draft.reduce_animations,
             toggle_draft(owner, "reduce_animations"),
         ))
@@ -636,7 +716,7 @@ fn tfc_global_opacity_card(root: &Root, pal: &Palette, owner: &WeakEntity<Root>)
         .bg(pal.surface_1)
         .border_1()
         .border_color(pal.outline_var)
-        .child(tfc_stepper(pal, "set-tfc-opacity", "背景不透明度（三种主题通用）", format!("{}%", c.opacity),
+        .child(tfc_stepper(pal, "set-tfc-opacity", ail_core::i18n::tr("背景不透明度（三种主题通用）"), format!("{}%", c.opacity),
             |r| { let v = r.settings_draft.traffic_custom.opacity.clamp(30, 100); r.settings_draft.traffic_custom.opacity = v.saturating_sub(5).max(30); },
             |r| { let v = r.settings_draft.traffic_custom.opacity.clamp(30, 100); r.settings_draft.traffic_custom.opacity = (v + 5).min(100); }, owner))
         .into_any_element()
@@ -646,9 +726,9 @@ fn tfc_global_opacity_card(root: &Root, pal: &Palette, owner: &WeakEntity<Root>)
 fn tfc_preview_block(root: &Root, pal: &Palette, window: &Window) -> AnyElement {
     let c = root.settings_draft.traffic_custom.sanitized();
     let theme_label = match root.settings_draft.traffic_theme.as_str() {
-        "huorong" => "火绒主题（经典金绿 · DPI 自适应）",
-        "custom" => "自定义主题",
-        _ => "默认主题",
+        "huorong" => ail_core::i18n::tr("火绒主题（经典金绿 · DPI 自适应）"),
+        "custom" => ail_core::i18n::tr("自定义主题"),
+        _ => ail_core::i18n::tr("默认主题"),
     };
     // 与参考图一致的演示速率：118 KB/s 上行、2.9 MB/s 下行
     let demo_up = 118.0 * 1024.0;
@@ -695,10 +775,10 @@ fn tfc_preview_block(root: &Root, pal: &Palette, window: &Window) -> AnyElement 
                         .flex()
                         .items_center()
                         .gap(px(8.0))
-                        .child(div().text_size(px(13.0)).font_weight(FontWeight::SEMIBOLD).text_color(pal.on_surface).child("悬浮窗实时预览"))
+                        .child(div().text_size(px(13.0)).font_weight(FontWeight::SEMIBOLD).text_color(pal.on_surface).child(ail_core::i18n::tr("悬浮窗实时预览")))
                         .child(uf::badge(pal, theme_label, false, pal.p)),
                 )
-                .child(div().text_size(px(11.0)).text_color(pal.on_surface_dim).child("与桌面实际悬浮窗同一渲染 · 修改参数/透明度即时刷新")),
+                .child(div().text_size(px(11.0)).text_color(pal.on_surface_dim).child(ail_core::i18n::tr("与桌面实际悬浮窗同一渲染 · 修改参数/透明度即时刷新"))),
         )
         .child(
             div()
@@ -729,7 +809,7 @@ fn tfc_custom_editor(
 
     // 布局分段：极简双行 / 图标标签卡片
     let mut layout_seg = div().flex().gap(px(4.0)).p(px(3.0)).radius(tokens::R_FULL).bg(pal.surface_2).w(px(280.0));
-    for (lv, label) in [("minimal", "极简双行"), ("card", "标签卡片")] {
+    for (lv, label) in [("minimal", ail_core::i18n::tr("极简双行")), ("card", ail_core::i18n::tr("标签卡片"))] {
         let active = c.layout == lv;
         let lv_s = lv.to_string();
         let ow = owner.clone();
@@ -760,11 +840,11 @@ fn tfc_custom_editor(
     // 预设配色按钮
     let mut presets = div().flex().flex_wrap().gap(px(8.0));
     for (pv, label, pbg, pup, pdn) in [
-        ("dark", "暗夜", 0x17181D, 0xFFB84D, 0x5CE38D),
-        ("light", "浅色", 0xFFFFFF, 0xC97A08, 0x3C9E16),
-        ("huorong", "火绒金绿", 0x1B1B1B, 0xE5A428, 0x82DC28),
-        ("forest", "森绿", 0x0F2A22, 0xF5C56B, 0x4CE3A4),
-        ("ocean", "深海蓝", 0x10263E, 0x6FC3FF, 0x5CF2C2),
+        ("dark", ail_core::i18n::tr("暗夜"), 0x17181D, 0xFFB84D, 0x5CE38D),
+        ("light", ail_core::i18n::tr("浅色"), 0xFFFFFF, 0xC97A08, 0x3C9E16),
+        ("huorong", ail_core::i18n::tr("火绒金绿"), 0x1B1B1B, 0xE5A428, 0x82DC28),
+        ("forest", ail_core::i18n::tr("森绿"), 0x0F2A22, 0xF5C56B, 0x4CE3A4),
+        ("ocean", ail_core::i18n::tr("深海蓝"), 0x10263E, 0x6FC3FF, 0x5CF2C2),
     ] {
         let ow = owner.clone();
         let pvid = format!("set-tfc-preset-{pv}");
@@ -826,7 +906,7 @@ fn tfc_custom_editor(
                     .flex()
                     .items_center()
                     .justify_between()
-                    .child(div().text_size(px((pv_fs - 2.0).max(9.0))).text_color(pv_tx).child("↑ 上行"))
+                    .child(div().text_size(px((pv_fs - 2.0).max(9.0))).text_color(pv_tx).child(ail_core::i18n::tr("↑ 上行")))
                     .child(div().font_weight(FontWeight::SEMIBOLD).text_size(px(pv_fs)).text_color(pv_up).child("2.3 KB/s")),
             )
             .child(
@@ -834,7 +914,7 @@ fn tfc_custom_editor(
                     .flex()
                     .items_center()
                     .justify_between()
-                    .child(div().text_size(px((pv_fs - 2.0).max(9.0))).text_color(pv_tx).child("↓ 下行"))
+                    .child(div().text_size(px((pv_fs - 2.0).max(9.0))).text_color(pv_tx).child(ail_core::i18n::tr("↓ 下行")))
                     .child(div().font_weight(FontWeight::SEMIBOLD).text_size(px(pv_fs)).text_color(pv_dn).child("0.8 MB/s")),
             )
             .into_any_element()
@@ -863,27 +943,27 @@ fn tfc_custom_editor(
         .flex()
         .flex_wrap()
         .gap(px(10.0))
-        .child(div().w(px(238.0)).child(tfc_color_card(pal, "背景色", SET_TF_BG, &c.bg, root, window, cx)))
-        .child(div().w(px(238.0)).child(tfc_color_card(pal, "文字/标签色", SET_TF_TEXT, &c.text, root, window, cx)))
-        .child(div().w(px(238.0)).child(tfc_color_card(pal, "上行色", SET_TF_UP, &c.up, root, window, cx)))
-        .child(div().w(px(238.0)).child(tfc_color_card(pal, "下行色", SET_TF_DOWN, &c.down, root, window, cx)));
+        .child(div().w(px(238.0)).child(tfc_color_card(pal, ail_core::i18n::tr("背景色"), SET_TF_BG, &c.bg, root, window, cx)))
+        .child(div().w(px(238.0)).child(tfc_color_card(pal, ail_core::i18n::tr("文字/标签色"), SET_TF_TEXT, &c.text, root, window, cx)))
+        .child(div().w(px(238.0)).child(tfc_color_card(pal, ail_core::i18n::tr("上行色"), SET_TF_UP, &c.up, root, window, cx)))
+        .child(div().w(px(238.0)).child(tfc_color_card(pal, ail_core::i18n::tr("下行色"), SET_TF_DOWN, &c.down, root, window, cx)));
 
     let mut sliders_col = div().flex().flex_col().gap(px(2.0));
-    sliders_col = sliders_col.child(tfc_stepper(pal, "set-tfc-fontsize", "字号 (px)", format!("{:.1}", c.font_size),
+    sliders_col = sliders_col.child(tfc_stepper(pal, "set-tfc-fontsize", ail_core::i18n::tr("字号 (px)"), format!("{:.1}", c.font_size),
         |r| { r.settings_draft.traffic_custom.font_size = (r.settings_draft.traffic_custom.font_size - 0.5).max(10.0); },
         |r| { r.settings_draft.traffic_custom.font_size = (r.settings_draft.traffic_custom.font_size + 0.5).min(22.0); }, owner));
-    sliders_col = sliders_col.child(tfc_stepper(pal, "set-tfc-radius", "圆角半径 (px)", format!("{}", c.radius as i32),
+    sliders_col = sliders_col.child(tfc_stepper(pal, "set-tfc-radius", ail_core::i18n::tr("圆角半径 (px)"), format!("{}", c.radius as i32),
         |r| { r.settings_draft.traffic_custom.radius = (r.settings_draft.traffic_custom.radius - 1.0).max(0.0); },
         |r| { r.settings_draft.traffic_custom.radius = (r.settings_draft.traffic_custom.radius + 1.0).min(24.0); }, owner));
-    sliders_col = sliders_col.child(tfc_stepper(pal, "set-tfc-width", "窗口宽度 (px)", format!("{}", c.width as i32),
+    sliders_col = sliders_col.child(tfc_stepper(pal, "set-tfc-width", ail_core::i18n::tr("窗口宽度 (px)"), format!("{}", c.width as i32),
         |r| { r.settings_draft.traffic_custom.width = (r.settings_draft.traffic_custom.width - 8.0).max(96.0); },
         |r| { r.settings_draft.traffic_custom.width = (r.settings_draft.traffic_custom.width + 8.0).min(320.0); }, owner));
-    sliders_col = sliders_col.child(tfc_stepper(pal, "set-tfc-height", "窗口高度 (px)", format!("{}", c.height as i32),
+    sliders_col = sliders_col.child(tfc_stepper(pal, "set-tfc-height", ail_core::i18n::tr("窗口高度 (px)"), format!("{}", c.height as i32),
         |r| { r.settings_draft.traffic_custom.height = (r.settings_draft.traffic_custom.height - 4.0).max(42.0); },
         |r| { r.settings_draft.traffic_custom.height = (r.settings_draft.traffic_custom.height + 4.0).min(180.0); }, owner));
 
     // 「预览当前输入颜色」按钮：不点保存也可把键入的 hex 应用到预览草稿
-    let preview_input_btn = widgets::btn_id(pal, "set-tfc-preview-inputs", BtnKind::Tonal, Some("eye"), "把上方颜色输入应用到预览", true, true, {
+    let preview_input_btn = widgets::btn_id(pal, "set-tfc-preview-inputs", BtnKind::Tonal, Some("eye"), ail_core::i18n::tr("把上方颜色输入应用到预览"), true, true, {
         let ow = owner.clone();
         move |_ev, _w, cx| {
             ow.update(cx, |r, rcx| {
@@ -918,16 +998,16 @@ fn tfc_custom_editor(
                 .flex()
                 .items_center()
                 .justify_between()
-                .child(div().text_size(px(13.0)).font_weight(FontWeight::SEMIBOLD).text_color(pal.on_surface).child("自定义悬浮窗样式"))
+                .child(div().text_size(px(13.0)).font_weight(FontWeight::SEMIBOLD).text_color(pal.on_surface).child(ail_core::i18n::tr("自定义悬浮窗样式")))
                 .child(layout_seg),
         )
-        .child(div().mt(px(12.0)).text_size(px(11.5)).text_color(pal.on_surface_var).child("快捷配色预设"))
+        .child(div().mt(px(12.0)).text_size(px(11.5)).text_color(pal.on_surface_var).child(ail_core::i18n::tr("快捷配色预设")))
         .child(div().mt(px(6.0)).child(presets))
         .child(div().mt(px(10.0)).w_full().flex().justify_between().child(preview_input_btn))
 
-        .child(div().mt(px(10.0)).text_size(px(11.5)).text_color(pal.on_surface_var).child("颜色（#RRGGBB，保存后悬浮窗生效）"))
+        .child(div().mt(px(10.0)).text_size(px(11.5)).text_color(pal.on_surface_var).child(ail_core::i18n::tr("颜色（#RRGGBB，保存后悬浮窗生效）")))
         .child(div().mt(px(6.0)).child(color_grid))
-        .child(div().mt(px(4.0)).text_size(px(11.5)).text_color(pal.on_surface_var).child("几何与排版参数"))
+        .child(div().mt(px(4.0)).text_size(px(11.5)).text_color(pal.on_surface_var).child(ail_core::i18n::tr("几何与排版参数")))
         .child(sliders_col)
         .child(
             div()
@@ -949,7 +1029,7 @@ fn tfc_custom_editor(
                         .items_center()
                         .text_size(px(11.5))
                         .text_color(if c.show_bars { pal.p } else { pal.on_surface_var })
-                        .child(if c.show_bars { "底部微柱图：开启（标签卡片）" } else { "底部微柱图：关闭（标签卡片）" })
+                        .child(if c.show_bars { ail_core::i18n::tr("底部微柱图：开启（标签卡片）") } else { ail_core::i18n::tr("底部微柱图：关闭（标签卡片）") })
                         .on_click({
                             let ow = owner.clone();
                             move |_e, _w, cx| {
@@ -960,7 +1040,7 @@ fn tfc_custom_editor(
                             }
                         }),
                 )
-                .child(div().text_size(px(11.0)).text_color(pal.on_surface_var).child("点击「保存设置」后应用到桌面悬浮窗")),
+                .child(div().text_size(px(11.0)).text_color(pal.on_surface_var).child(ail_core::i18n::tr("点击「保存设置」后应用到桌面悬浮窗"))),
         )
         .into_any_element()
 }
@@ -986,9 +1066,9 @@ fn tab_window(
         .bg(pal.surface_2)
         .w_full();
     for (tv, label) in [
-        ("default", "默认主题（圆角卡片 + 曲线）"),
-        ("huorong", "火绒主题（经典金绿 · 自适应缩放）"),
-        ("custom", "自定义主题"),
+        ("default", ail_core::i18n::tr("默认主题（圆角卡片 + 曲线）")),
+        ("huorong", ail_core::i18n::tr("火绒主题（经典金绿 · 自适应缩放）")),
+        ("custom", ail_core::i18n::tr("自定义主题")),
     ] {
         let active = cur_tf_theme == tv;
         let tv_s = tv.to_string();
@@ -1020,29 +1100,29 @@ fn tab_window(
 
     let tf_theme_block = uf::field_block(
         pal,
-        "悬浮窗主题",
+        ail_core::i18n::tr("悬浮窗主题"),
         vec![uf::arg_badge(pal, "trafficTheme")],
         None,
         tf_seg.into_any_element(),
-        Some("这里的「主题」指悬浮窗的整体布局与样式风格（区别于外观页的「明暗模式」底色和「配色」强调色）。火绒主题自动跟随明暗模式并随系统 DPI 缩放，鼠标悬停还会弹出实时上传/下载小窗。自定义主题支持颜色、透明度、字号、圆角与宽高。点击「保存设置」后生效。".into()),
+        Some(ail_core::i18n::tr("这里的「主题」指悬浮窗的整体布局与样式风格（区别于外观页的「明暗模式」底色和「配色」强调色）。火绒主题自动跟随明暗模式并随系统 DPI 缩放，鼠标悬停还会弹出实时上传/下载小窗。自定义主题支持颜色、透明度、字号、圆角与宽高。点击「保存设置」后生效。").into()),
     );
 
     let mut win_div = div()
         .child(uf::switch_card(
             pal,
             "set-sw-mintray",
-            "关闭窗口时最小化到托盘",
+            ail_core::i18n::tr("关闭窗口时最小化到托盘"),
             vec![uf::arg_badge(pal, "minimizeToTray")],
-            "开启：点右上角 × 只把窗口收进托盘，服务继续运行。关闭：点 × 直接退出启动器；若还有服务在运行，会按下面的确认选项处理。",
+            ail_core::i18n::tr("开启：点右上角 × 只把窗口收进托盘，服务继续运行。关闭：点 × 直接退出启动器；若还有服务在运行，会按下面的确认选项处理。"),
             root.settings_draft.minimize_to_tray,
             toggle_draft(owner, "minimizeToTray"),
         ))
         .child(uf::switch_card(
             pal,
             "set-sw-trafficfloat",
-            "流量悬浮窗",
+            ail_core::i18n::tr("流量悬浮窗"),
             vec![uf::arg_badge(pal, "trafficOverlay")],
-            "开启（默认）：在桌面显示置顶小窗实时刷新上下行速率。按住悬浮窗任意位置可拖动（自动记忆位置），双击可唤起并置前主窗口；悬浮窗右键无任何菜单（更干净），关闭请取消本开关并保存，或右键托盘图标在菜单里切换「流量悬浮窗」。",
+            ail_core::i18n::tr("开启（默认）：在桌面显示置顶小窗实时刷新上下行速率。按住悬浮窗任意位置可拖动（自动记忆位置），双击可唤起并置前主窗口；悬浮窗右键无任何菜单（更干净），关闭请取消本开关并保存，或右键托盘图标在菜单里切换「流量悬浮窗」。"),
             root.settings_draft.traffic_overlay,
             toggle_draft(owner, "trafficOverlay"),
         ))
@@ -1057,19 +1137,19 @@ fn tab_window(
         .child(uf::switch_card(
             pal,
             "set-sw-confirmquit",
-            "退出时确认",
+            ail_core::i18n::tr("退出时确认"),
             vec![uf::arg_badge(pal, "confirmQuit")],
-            "仅在「关闭即退出」模式下生效：退出前若有服务在运行，先询问一次。",
+            ail_core::i18n::tr("仅在「关闭即退出」模式下生效：退出前若有服务在运行，先询问一次。"),
             root.settings_draft.confirm_quit,
             toggle_draft(owner, "confirmQuit"),
         ))
         .child(uf::field_block(
             pal,
-            "默认浏览器",
+            ail_core::i18n::tr("默认浏览器"),
             vec![uf::arg_badge(pal, "edgePath")],
             None,
             uf::render_input(pal, &edge_ent, true, 36.0, true),
-            Some("打开服务网页时使用的 Edge 可执行文件路径，以应用窗口模式打开。留空会按系统位置自动查找。".into()),
+            Some(ail_core::i18n::tr("打开服务网页时使用的 Edge 可执行文件路径，以应用窗口模式打开。留空会按系统位置自动查找。").into()),
         ))
         .into_any_element()
 }
@@ -1083,7 +1163,7 @@ fn tab_network(
 ) -> AnyElement {
     let cur_mode = root.settings_draft.proxy_mode.clone();
     let mut seg = div().flex().gap(px(4.0)).p(px(3.0)).radius(tokens::R_FULL).bg(pal.surface_2).w_full();
-    for (pv, label) in [("system", "跟随系统"), ("direct", "直连"), ("custom", "自定义")] {
+    for (pv, label) in [("system", ail_core::i18n::tr("跟随系统")), ("direct", ail_core::i18n::tr("直连")), ("custom", ail_core::i18n::tr("自定义"))] {
         let active = cur_mode == pv;
         let pv_s = pv.to_string();
         let ow = owner.clone();
@@ -1142,7 +1222,7 @@ fn tab_network(
             "set-token-test",
             BtnKind::Outlined,
             Some("shield"),
-            if tok.0 == "busy" { "验证中…" } else { "测试 Token" },
+            if tok.0 == "busy" { ail_core::i18n::tr("验证中…") } else { ail_core::i18n::tr("测试 Token") },
             true,
             tok.0 != "busy",
             {
@@ -1158,7 +1238,7 @@ fn tab_network(
         .flex_col()
         .gap(px(2.0));
     let lines_src = if tok.1.is_empty() {
-        "保存或点击「测试 Token」后显示有效性".to_string()
+        ail_core::i18n::tr("保存或点击「测试 Token」后显示有效性").to_string()
     } else {
         tok.1.clone()
     };
@@ -1176,24 +1256,24 @@ fn tab_network(
         .child(uf::label_row(pal, "GitHub Token", vec![uf::arg_badge(pal, "githubToken · Authorization: Bearer")], None))
         .child(div().mt(px(7.0)).child(gh_row))
         .child(token_status)
-        .child(uf::desc_text(pal, "用于检查更新、下载 Release、在线查询仓库文档；只发往 api.github.com。未填写时匿名限额 60 次/小时，填写后为 5000 次/小时（搜索 30 次/分钟、GraphQL 5000 次/小时）。"));
+        .child(uf::desc_text(pal, ail_core::i18n::tr("用于检查更新、下载 Release、在线查询仓库文档；只发往 api.github.com。未填写时匿名限额 60 次/小时，填写后为 5000 次/小时（搜索 30 次/分钟、GraphQL 5000 次/小时）。")));
 
     div()
         .child(uf::field_block(
             pal,
-            "启动器网络代理",
+            ail_core::i18n::tr("启动器网络代理"),
             vec![uf::arg_badge(pal, "proxyMode / proxyUrl")],
             None,
             proxy_control.into_any_element(),
-            Some("只影响启动器自身的联网：检查更新、下载新版本、读取版本信息。各个服务自己的网络不走这里，也不会被改动。「跟随系统」使用 Windows 系统代理；「直连」不使用任何代理；「自定义」填 HTTP 代理地址。".into()),
+            Some(ail_core::i18n::tr("只影响启动器自身的联网：检查更新、下载新版本、读取版本信息。各个服务自己的网络不走这里，也不会被改动。「跟随系统」使用 Windows 系统代理；「直连」不使用任何代理；「自定义」填 HTTP 代理地址。").into()),
         ))
         .child(token_block)
         .child(uf::switch_card(
             pal,
             "set-sw-autostart",
-            "开机启动",
+            ail_core::i18n::tr("开机启动"),
             vec![uf::arg_badge(pal, "autoStart")],
-            "登录 Windows 后自动启动 AILancher 并收进系统托盘运行。只在点击「保存设置」时写入/移除系统自启项。",
+            ail_core::i18n::tr("登录 Windows 后自动启动 AILancher 并收进系统托盘运行。只在点击「保存设置」时写入/移除系统自启项。"),
             root.settings_draft.auto_start,
             toggle_draft(owner, "autoStart"),
         ))
@@ -1232,7 +1312,7 @@ fn tab_ai(
                                 .text_size(px(13.5))
                                 .font_weight(FontWeight::SEMIBOLD)
                                 .text_color(pal.on_surface)
-                                .child("Basalt 本地模型服务"),
+                                .child(ail_core::i18n::tr("Basalt 本地模型服务")),
                         ),
                 )
                 .child(widgets::btn_id(
@@ -1240,7 +1320,7 @@ fn tab_ai(
                     "set-basalt-fill",
                     BtnKind::Filled,
                     Some("download"),
-                    if root.basalt_busy { "正在读取 Basalt…" } else { "从 Basalt 一键填入" },
+                    if root.basalt_busy { ail_core::i18n::tr("正在读取 Basalt…") } else { ail_core::i18n::tr("从 Basalt 一键填入") },
                     true,
                     !root.basalt_busy,
                     {
@@ -1253,7 +1333,7 @@ fn tab_ai(
         )
         .child(uf::desc_text(
             pal,
-            "自动读取本机 Basalt 配置里的 Web 端口、API Key 与默认/最近模型，填入下面接口地址、密钥与模型名称，随后可点「自动获取」核对模型列表。",
+            ail_core::i18n::tr("自动读取本机 Basalt 配置里的 Web 端口、API Key 与默认/最近模型，填入下面接口地址、密钥与模型名称，随后可点「自动获取」核对模型列表。"),
         ));
     if let Some((ok, msg)) = &root.basalt_msg {
         basalt_card = basalt_card.child(
@@ -1319,7 +1399,7 @@ fn tab_ai(
             "set-ai-list-models",
             BtnKind::Outlined,
             Some("refresh"),
-            if root.ai_models_busy { "获取中…" } else { "自动获取" },
+            if root.ai_models_busy { ail_core::i18n::tr("获取中…") } else { ail_core::i18n::tr("自动获取") },
             true,
             !root.ai_models_busy,
             {
@@ -1342,7 +1422,7 @@ fn tab_ai(
         "set-ai-test",
         BtnKind::Tonal,
         Some("bolt"),
-        if root.ai_test_busy { "正在测试…" } else { "测试连接" },
+        if root.ai_test_busy { ail_core::i18n::tr("正在测试…") } else { ail_core::i18n::tr("测试连接") },
         false,
         !root.ai_test_busy,
         {
@@ -1362,24 +1442,24 @@ fn tab_ai(
     let mut ai_fields = div().child(basalt_card);
     ai_fields = ai_fields.child(uf::field_block(
         pal,
-        "接口地址",
+        ail_core::i18n::tr("接口地址"),
         vec![uf::arg_badge(pal, "aiBaseUrl")],
         None,
         uf::render_input(pal, &base_ent, true, 36.0, true),
-        Some("OpenAI / Anthropic 兼容接口的根地址（以 /v1 结尾）。AI 会请求其下的 /chat/completions。".into()),
+        Some(ail_core::i18n::tr("OpenAI / Anthropic 兼容接口的根地址（以 /v1 结尾）。AI 会请求其下的 /chat/completions。").into()),
     ));
     ai_fields = ai_fields.child(uf::field_block(
         pal,
-        "密钥",
+        ail_core::i18n::tr("密钥"),
         vec![uf::arg_badge(pal, "aiApiKey")],
         None,
         uf::render_password(pal, &key_ent, 36.0, cx),
-        Some("留空则请求不带 Authorization 头；云端 API 填对应 Key；检测到 Basalt 时可直接用上方按钮自动填入。密钥明文保存在 data\\settings.json，只在本机使用。".into()),
+        Some(ail_core::i18n::tr("留空则请求不带 Authorization 头；云端 API 填对应 Key；检测到 Basalt 时可直接用上方按钮自动填入。密钥明文保存在 data\\settings.json，只在本机使用。").into()),
     ));
     let mut model_block = div()
         .w_full()
         .mb(px(18.0))
-        .child(uf::label_row(pal, "模型名称", vec![uf::arg_badge(pal, "aiModel")], None))
+        .child(uf::label_row(pal, ail_core::i18n::tr("模型名称"), vec![uf::arg_badge(pal, "aiModel")], None))
         .child(div().mt(px(7.0)).child(m_row));
     if let Some(ml) = model_list_el {
         model_block = model_block.child(ml);
@@ -1410,7 +1490,7 @@ fn tab_ai(
         )
         .child(uf::desc_text(
             pal,
-            "传给接口的 model 字段，必须是接口模型列表里的 ID。「自动获取」会读取 /models 返回的可用模型（点击胶囊直接选用）；「测试连接」会用当前填写但未保存的配置实际发一次极小对话，验证地址、密钥与模型可用。",
+            ail_core::i18n::tr("传给接口的 model 字段，必须是接口模型列表里的 ID。「自动获取」会读取 /models 返回的可用模型（点击胶囊直接选用）；「测试连接」会用当前填写但未保存的配置实际发一次极小对话，验证地址、密钥与模型可用。"),
         ));
     ai_fields = ai_fields.child(model_block);
 
@@ -1423,13 +1503,13 @@ fn tab_ai(
         .flex()
         .items_center()
         .justify_between()
-        .child(uf::label_row(pal, "新增服务提示词", vec![uf::arg_badge(pal, "aiPrompt")], None))
-        .child(widgets::btn_id(pal, "set-prompt-reset", BtnKind::Text, Some("refresh"), "恢复默认", true, true, {
+        .child(uf::label_row(pal, ail_core::i18n::tr("新增服务提示词"), vec![uf::arg_badge(pal, "aiPrompt")], None))
+        .child(widgets::btn_id(pal, "set-prompt-reset", BtnKind::Text, Some("refresh"), ail_core::i18n::tr("恢复默认"), true, true, {
             let ow = owner.clone();
             move |_ev, w, cx| {
                 ow.update(cx, |r, rcx| {
                     uf::set_area(r, SET_AI_PROMPT, ai::DEFAULT_PROMPT, w, rcx);
-                    r.toast("已恢复默认新增提示词（保存后生效）", ToastLevel::Info, rcx);
+                    r.toast(ail_core::i18n::tr("已恢复默认新增提示词（保存后生效）"), ToastLevel::Info, rcx);
                 })
                 .ok();
             }
@@ -1443,13 +1523,13 @@ fn tab_ai(
         .flex()
         .items_center()
         .justify_between()
-        .child(uf::label_row(pal, "编辑 / 调参提示词", vec![uf::arg_badge(pal, "aiEditPrompt")], None))
-        .child(widgets::btn_id(pal, "set-edit-prompt-reset", BtnKind::Text, Some("refresh"), "恢复默认", true, true, {
+        .child(uf::label_row(pal, ail_core::i18n::tr("编辑 / 调参提示词"), vec![uf::arg_badge(pal, "aiEditPrompt")], None))
+        .child(widgets::btn_id(pal, "set-edit-prompt-reset", BtnKind::Text, Some("refresh"), ail_core::i18n::tr("恢复默认"), true, true, {
             let ow = owner.clone();
             move |_ev, w, cx| {
                 ow.update(cx, |r, rcx| {
                     uf::set_area(r, SET_AI_EDIT, ai::DEFAULT_EDIT_PROMPT, w, rcx);
-                    r.toast("已恢复默认编辑 / 调参提示词（保存后生效）", ToastLevel::Info, rcx);
+                    r.toast(ail_core::i18n::tr("已恢复默认编辑 / 调参提示词（保存后生效）"), ToastLevel::Info, rcx);
                 })
                 .ok();
             }
@@ -1458,7 +1538,7 @@ fn tab_ai(
     ai_fields = ai_fields.child(placeholder_grid(pal, &ai::EDIT_PLACEHOLDER_DOCS, "edit"));
     ai_fields = ai_fields.child(uf::desc_text(
         pal,
-        "提示词支持 {{占位符}} 注入。保存时空白表示恢复默认模板；编辑与参数抽屉调用「编辑 / 调参提示词」，新增服务调用上方提示词。",
+        ail_core::i18n::tr("提示词支持 {{占位符}} 注入。保存时空白表示恢复默认模板；编辑与参数抽屉调用「编辑 / 调参提示词」，新增服务调用上方提示词。"),
     ));
 
     ai_fields.into_any_element()
@@ -1497,7 +1577,7 @@ fn placeholder_grid(pal: &Palette, docs: &[(&str, &str)], tag: &str) -> AnyEleme
                 .child(div().text_size(px(10.5)).text_color(pal.on_surface_dim).child(desc.to_string())),
         );
     }
-    div().child(uf::desc_text(pal, "可用占位符（点击任意占位符复制到剪贴板）：")).child(grid).into_any_element()
+    div().child(uf::desc_text(pal, ail_core::i18n::tr("可用占位符（点击任意占位符复制到剪贴板）："))).child(grid).into_any_element()
 }
 
 fn tab_logs(
@@ -1516,7 +1596,7 @@ fn tab_logs(
         .items_center()
         .gap(px(12.0))
         .child(div().flex_1().min_w(px(0.0)).child(uf::render_input(pal, &max_ent, true, 36.0, true)))
-        .child(widgets::btn_id(pal, "set-open-history", BtnKind::Outlined, Some("history"), "查看采样历史", true, true, {
+        .child(widgets::btn_id(pal, "set-open-history", BtnKind::Outlined, Some("history"), ail_core::i18n::tr("查看采样历史"), true, true, {
             let ow = owner.clone();
             move |_ev, _w, cx| {
                 ow.update(cx, |r, cx| r.open_history(cx)).ok();
@@ -1527,35 +1607,35 @@ fn tab_logs(
         .child(uf::switch_card(
             pal,
             "set-sw-sh-enabled",
-            "记录采样历史",
+            ail_core::i18n::tr("记录采样历史"),
             vec![uf::arg_badge(pal, "sampleHistoryEnabled")],
-            "有服务正在运行或启动中时，每 2 秒检查一次 CPU、内存、显存和 GPU 3D；任意一项达到下方阈值才把这一刻写入采样历史，方便事后回看「刚才是哪个进程/服务吃满了资源」。",
+            ail_core::i18n::tr("有服务正在运行或启动中时，每 2 秒检查一次 CPU、内存、显存和 GPU 3D；任意一项达到下方阈值才把这一刻写入采样历史，方便事后回看「刚才是哪个进程/服务吃满了资源」。"),
             root.settings_draft.sample_history_enabled,
             toggle_draft(owner, "sampleHistoryEnabled"),
         ))
         .child(uf::field_block(
             pal,
-            "记录阈值",
+            ail_core::i18n::tr("记录阈值"),
             vec![uf::arg_badge(pal, "sampleHistoryThreshold")],
             Some("%".into()),
             div().w(px(220.0)).child(uf::render_input(pal, &th_ent, true, 36.0, true)).into_any_element(),
-            Some("1–100，默认 90。只有 CPU、内存、显存（已用/总量）、GPU 3D 四项中任意一项达到或超过该百分比时才记录一条采样；都低于阈值时不记录。".into()),
+            Some(ail_core::i18n::tr("1–100，默认 90。只有 CPU、内存、显存（已用/总量）、GPU 3D 四项中任意一项达到或超过该百分比时才记录一条采样；都低于阈值时不记录。").into()),
         ))
         .child(uf::field_block(
             pal,
-            "单日记录上限",
+            ail_core::i18n::tr("单日记录上限"),
             vec![uf::arg_badge(pal, "sampleHistoryMax")],
-            Some("条 / 天".into()),
+            Some(ail_core::i18n::tr("条 / 天").into()),
             max_row.into_any_element(),
-            Some("0 = 不限制（默认）；达到上限后自动丢弃当天最早的记录。历史按天保存在 data\\sample-history\\YYYY-MM-DD.jsonl，重启不丢；关闭上方开关只会停止记录，已有历史保留。".into()),
+            Some(ail_core::i18n::tr("0 = 不限制（默认）；达到上限后自动丢弃当天最早的记录。历史按天保存在 data\\sample-history\\YYYY-MM-DD.jsonl，重启不丢；关闭上方开关只会停止记录，已有历史保留。").into()),
         ))
         .child(uf::field_block(
             pal,
-            "日志保留时长",
+            ail_core::i18n::tr("日志保留时长"),
             vec![uf::arg_badge(pal, "logRetentionDays")],
-            Some("天".into()),
+            Some(ail_core::i18n::tr("天").into()),
             uf::render_input(pal, &days_ent, true, 36.0, true),
-            Some("默认 30 天（1–3650）；启动时与保存设置时自动清理 logs 目录中更早的日志文件。".into()),
+            Some(ail_core::i18n::tr("默认 30 天（1–3650）；启动时与保存设置时自动清理 logs 目录中更早的日志文件。").into()),
         ))
         .into_any_element()
 }
@@ -1567,7 +1647,7 @@ fn tab_memory(
     window: &mut Window,
     cx: &mut Context<Root>,
 ) -> AnyElement {
-    let mut ent = uf::area_ent(root, SET_MEM_KEEP, window, cx, "", "每行一个进程名，不含 .exe");
+    let mut ent = uf::area_ent(root, SET_MEM_KEEP, window, cx, "", ail_core::i18n::tr("每行一个进程名，不含 .exe"));
     let cur = uf::area_val(root, cx, SET_MEM_KEEP);
     let names = ail_core::memrel::normalize_keep_names(&[cur]);
     let mut card = div()
@@ -1589,11 +1669,11 @@ fn tab_memory(
                         .flex()
                         .items_center()
                         .gap(px(8.0))
-                        .child(div().text_size(px(14.0)).font_weight(FontWeight::BOLD).text_color(pal.on_surface).child("释放内存保留白名单"))
+                        .child(div().text_size(px(14.0)).font_weight(FontWeight::BOLD).text_color(pal.on_surface).child(ail_core::i18n::tr("释放内存保留白名单")))
                         .child(uf::arg_badge(pal, "memoryKeepProcesses"))
-                        .child(widgets::pill(pal, &format!("{} 项", names.len()), pal.p, pal.p_c, 11.0)),
+                        .child(widgets::pill(pal, &ail_core::tf!("{} 项", names.len()), pal.p, pal.p_c, 11.0)),
                 )
-                .child(widgets::btn_id(pal, "set-mem-reset", BtnKind::Outlined, Some("refresh"), "恢复默认白名单", true, true, {
+                .child(widgets::btn_id(pal, "set-mem-reset", BtnKind::Outlined, Some("refresh"), ail_core::i18n::tr("恢复默认白名单"), true, true, {
                     let ow = owner.clone();
                     move |_ev, w, cx| {
                         let txt = ail_core::memrel::default_whitelist().join("\n");
@@ -1604,21 +1684,21 @@ fn tab_memory(
                     }
                 })),
         )
-        .child(uf::desc_text(pal, "点击「释放内存」并选择结束非关键进程时：名单里的进程及其子进程会保留；Windows 系统进程、系统目录程序、AILancher 自身与正在运行的服务始终受保护，不受此名单影响。"))
+        .child(uf::desc_text(pal, ail_core::i18n::tr("点击「释放内存」并选择结束非关键进程时：名单里的进程及其子进程会保留；Windows 系统进程、系统目录程序、AILancher 自身与正在运行的服务始终受保护，不受此名单影响。")))
         .child(div().mt(px(10.0)).child(uf::render_area(pal, &ent, 320.0, true)))
-        .child(uf::desc_text(pal, "每行一个进程名（也可用逗号分隔），大小写不敏感，`.exe` 后缀可省略。默认内置外壳、输入法、安全中心、驱动面板、Doubao、Alma、常见代理等；删除某项后，执行「结束非关键进程」时它可能被关闭，请谨慎调整。保存设置后立即生效。"));
+        .child(uf::desc_text(pal, ail_core::i18n::tr("每行一个进程名（也可用逗号分隔），大小写不敏感，`.exe` 后缀可省略。默认内置外壳、输入法、安全中心、驱动面板、Doubao、Alma、常见代理等；删除某项后，执行「结束非关键进程」时它可能被关闭，请谨慎调整。保存设置后立即生效。")));
     card.into_any_element()
 }
 
 fn tab_files(root: &Root, pal: &Palette, owner: &WeakEntity<Root>) -> AnyElement {
     let p = &root.paths;
     let cards = [
-        ("服务模板目录（Schema）", p.schemas_dir().to_string_lossy().to_string(), "可复用的服务蓝图：图标、Git 仓库、字段定义与默认值；不直接显示在服务列表。"),
-        ("服务实例目录", p.services_dir().to_string_lossy().to_string(), "每个用户服务一个 JSON，只存安装路径、可执行文件、配置文件与排序，并引用一个模板。"),
-        ("我的改动（用户参数）", p.overrides_file().to_string_lossy().to_string(), "每个服务实例的参数值、附加参数、环境变量与图标/主题色覆盖。"),
-        ("全局设置", p.settings_file().to_string_lossy().to_string(), "外观、窗口行为、代理、GitHub Token 与 AI 接口配置。"),
-        ("运行日志目录", p.log_dir().to_string_lossy().to_string(), "按服务拆分，受「日志保留时长」自动清理。"),
-        ("采样历史目录", p.sample_history_dir().to_string_lossy().to_string(), "按天保存的 CPU、内存、显卡采样记录（YYYY-MM-DD.jsonl）。"),
+        (ail_core::i18n::tr("服务模板目录（Schema）"), p.schemas_dir().to_string_lossy().to_string(), ail_core::i18n::tr("可复用的服务蓝图：图标、Git 仓库、字段定义与默认值；不直接显示在服务列表。")),
+        (ail_core::i18n::tr("服务实例目录"), p.services_dir().to_string_lossy().to_string(), ail_core::i18n::tr("每个用户服务一个 JSON，只存安装路径、可执行文件、配置文件与排序，并引用一个模板。")),
+        (ail_core::i18n::tr("我的改动（用户参数）"), p.overrides_file().to_string_lossy().to_string(), ail_core::i18n::tr("每个服务实例的参数值、附加参数、环境变量与图标/主题色覆盖。")),
+        (ail_core::i18n::tr("全局设置"), p.settings_file().to_string_lossy().to_string(), ail_core::i18n::tr("外观、窗口行为、代理、GitHub Token 与 AI 接口配置。")),
+        (ail_core::i18n::tr("运行日志目录"), p.log_dir().to_string_lossy().to_string(), ail_core::i18n::tr("按服务拆分，受「日志保留时长」自动清理。")),
+        (ail_core::i18n::tr("采样历史目录"), p.sample_history_dir().to_string_lossy().to_string(), ail_core::i18n::tr("按天保存的 CPU、内存、显卡采样记录（YYYY-MM-DD.jsonl）。")),
     ];
     let mut col = div();
     for (l, path, d) in cards {
@@ -1630,35 +1710,35 @@ fn tab_files(root: &Root, pal: &Palette, owner: &WeakEntity<Root>) -> AnyElement
             .flex()
             .flex_wrap()
             .gap(px(10.0))
-            .child(widgets::btn_id(pal, "set-open-data", BtnKind::Outlined, Some("folder"), "打开数据目录", true, true, {
+            .child(widgets::btn_id(pal, "set-open-data", BtnKind::Outlined, Some("folder"), ail_core::i18n::tr("打开数据目录"), true, true, {
                 let dir = p.data_dir().to_string_lossy().to_string();
                 let ow = owner.clone();
                 move |_ev, _w, cx| {
                     ow.update(cx, |r, rcx| r.reveal(&dir, rcx)).ok();
                 }
             }))
-            .child(widgets::btn_id(pal, "set-open-schemadir", BtnKind::Outlined, Some("folder"), "服务模板目录", true, true, {
+            .child(widgets::btn_id(pal, "set-open-schemadir", BtnKind::Outlined, Some("folder"), ail_core::i18n::tr("服务模板目录"), true, true, {
                 let dir = p.schemas_dir().to_string_lossy().to_string();
                 let ow = owner.clone();
                 move |_ev, _w, cx| {
                     ow.update(cx, |r, rcx| r.reveal(&dir, rcx)).ok();
                 }
             }))
-            .child(widgets::btn_id(pal, "set-open-svcdir", BtnKind::Outlined, Some("folder"), "服务实例目录", true, true, {
+            .child(widgets::btn_id(pal, "set-open-svcdir", BtnKind::Outlined, Some("folder"), ail_core::i18n::tr("服务实例目录"), true, true, {
                 let dir = p.services_dir().to_string_lossy().to_string();
                 let ow = owner.clone();
                 move |_ev, _w, cx| {
                     ow.update(cx, |r, rcx| r.reveal(&dir, rcx)).ok();
                 }
             }))
-            .child(widgets::btn_id(pal, "set-reload-svcs", BtnKind::Tonal, Some("refresh"), "刷新配置", true, true, {
+            .child(widgets::btn_id(pal, "set-reload-svcs", BtnKind::Tonal, Some("refresh"), ail_core::i18n::tr("刷新配置"), true, true, {
                 let ow = owner.clone();
                 move |_ev, _w, cx| {
                     ow.update(cx, |r, cx| r.reload_services(cx)).ok();
                 }
             })),
     );
-    col.child(uf::desc_text(pal, "新增服务先选模板（Schema）再在右侧配置本机路径与参数；模板文件或实例文件变化都会热刷新，不需要重启 AILancher。")).into_any_element()
+    col.child(uf::desc_text(pal, ail_core::i18n::tr("新增服务先选模板（Schema）再在右侧配置本机路径与参数；模板文件或实例文件变化都会热刷新，不需要重启 AILancher。"))).into_any_element()
 }
 
 fn tab_about(root: &Root, pal: &Palette, owner: &WeakEntity<Root>) -> AnyElement {
@@ -1698,19 +1778,19 @@ fn tab_about(root: &Root, pal: &Palette, owner: &WeakEntity<Root>) -> AnyElement
                                 .child(div().text_size(px(18.0)).font_weight(FontWeight::BOLD).child("AILancher"))
                                 .child(widgets::pill(pal, &format!("v{VERSION}"), pal.p, pal.p_c, 11.0)),
                         )
-                        .child(uf::desc_text(pal, "本地服务图形化启动器 · 资源监控 · 版本管理（Rust + GPUI 原生版）")),
+                        .child(uf::desc_text(pal, ail_core::i18n::tr("本地服务图形化启动器 · 资源监控 · 版本管理（Rust + GPUI 原生版）"))),
                 )
                 .child(
                     div()
                         .flex()
                         .gap(px(8.0))
-                        .child(widgets::btn_id(pal, "set-about-upd", BtnKind::Tonal, Some("refresh"), "检查更新", true, true, {
+                        .child(widgets::btn_id(pal, "set-about-upd", BtnKind::Tonal, Some("refresh"), ail_core::i18n::tr("检查更新"), true, true, {
                             let ow = owner.clone();
                             move |_ev, _w, cx| {
                                 ow.update(cx, |r, cx| r.open_self_update_check(cx)).ok();
                             }
                         }))
-                        .child(widgets::btn_id(pal, "set-about-notes", BtnKind::Outlined, Some("history"), "更新日志", true, true, {
+                        .child(widgets::btn_id(pal, "set-about-notes", BtnKind::Outlined, Some("history"), ail_core::i18n::tr("更新日志"), true, true, {
                             let ow = owner.clone();
                             move |_ev, _w, cx| {
                                 ow.update(cx, |r, cx| {
@@ -1722,15 +1802,15 @@ fn tab_about(root: &Root, pal: &Palette, owner: &WeakEntity<Root>) -> AnyElement
                         })),
                 ),
         )
-        .child(path_card(pal, "当前版本", &format!("v{VERSION}"), "Rust（GPUI）原生正式版；自 v1.6.0 起独立演进，C# 版仅保留纯源码存档不再运行。"))
-        .child(path_card(pal, "运行模式", "Windows · Rust + GPUI（原生 D3D 渲染）", "无 WebView2 运行时开销；配置目录、服务 JSON 与覆盖文件与 C# 版格式一致。"))
-        .child(path_card(pal, "服务数量", &format!("{} 个服务定义", root.defs.len()), &format!("运行中的服务：{} 个", root.statuses.iter().filter(|s| matches!(s.state, ail_core::runner::SvcState::Running)).count())))
+        .child(path_card(pal, ail_core::i18n::tr("当前版本"), &format!("v{VERSION}"), ail_core::i18n::tr("Rust（GPUI）原生正式版；自 v1.6.0 起独立演进，C# 版仅保留纯源码存档不再运行。")))
+        .child(path_card(pal, ail_core::i18n::tr("运行模式"), ail_core::i18n::tr("Windows · Rust + GPUI（原生 D3D 渲染）"), ail_core::i18n::tr("无 WebView2 运行时开销；配置目录、服务 JSON 与覆盖文件与 C# 版格式一致。")))
+        .child(path_card(pal, ail_core::i18n::tr("服务数量"), &ail_core::tf!("{} 个服务定义", root.defs.len()), &ail_core::tf!("运行中的服务：{} 个", root.statuses.iter().filter(|s| matches!(s.state, ail_core::runner::SvcState::Running)).count())))
         .child(uf::switch_card(
             pal,
             "set-sw-autoselfupdate",
-            "启动时自动检查 AILancher 更新",
+            ail_core::i18n::tr("启动时自动检查 AILancher 更新"),
             vec![uf::arg_badge(pal, "autoCheckSelfUpdate")],
-            "每次打开主界面时在后台查询 GitHub 上的最新正式版，发现新版本会弹窗提示并支持一键更新；关闭后仍可在本页点击「检查更新」手动检查。",
+            ail_core::i18n::tr("每次打开主界面时在后台查询 GitHub 上的最新正式版，发现新版本会弹窗提示并支持一键更新；关闭后仍可在本页点击「检查更新」手动检查。"),
             root.settings_draft.auto_check_self_update,
             toggle_draft(owner, "autoCheckSelfUpdate"),
         ))
@@ -1783,6 +1863,8 @@ pub fn commit_settings(root: &mut Root, cx: &mut Context<Root>) {
     s.ai_prompt = if p1.is_empty() || p1 == ai::DEFAULT_PROMPT.trim() { None } else { Some(p1) };
     s.ai_edit_prompt = if p2.is_empty() || p2 == ai::DEFAULT_EDIT_PROMPT.trim() { None } else { Some(p2) };
 
+    s.language = ail_core::i18n::normalize_lang(&s.language).to_string();
+    ail_core::i18n::set_lang(&s.language);
     root.settings = s.clone();
     root.settings_draft = s.clone();
     root.settings_backup = None;
@@ -1791,14 +1873,14 @@ pub fn commit_settings(root: &mut Root, cx: &mut Context<Root>) {
     root.minimize_flag.store(s.minimize_to_tray, std::sync::atomic::Ordering::SeqCst);
 
     if let Err(e) = root.store.save_settings(&s) {
-        root.toast(format!("保存设置失败：{e}"), ToastLevel::Error, cx);
+        root.toast(ail_core::tf!("保存设置失败：{e}"), ToastLevel::Error, cx);
         cx.notify();
         return;
     }
     let sandbox_test = std::env::var("AIL_OFFSCREEN").map(|v| v == "1").unwrap_or(false)
         || std::env::var("AIL_NO_AUTOSTART").map(|v| v == "1").unwrap_or(false);
     if !sandbox_test && !autostart::apply(s.auto_start, &std::env::current_exe().unwrap_or_default()) {
-        root.toast("自启项设置失败（可能被系统策略拒绝）".to_string(), ToastLevel::Error, cx);
+        root.toast(ail_core::i18n::tr("自启项设置失败（可能被系统策略拒绝）").to_string(), ToastLevel::Error, cx);
     }
     let _ = ail_core::logs::purge(&root.paths.log_dir(), s.log_retention_days);
     root.history_store.set_limit(s.sample_history_max.max(0) as usize);
@@ -1810,7 +1892,7 @@ pub fn commit_settings(root: &mut Root, cx: &mut Context<Root>) {
         root.test_github_token(cx);
     }
     crate::float_net::sync_float(root, cx);
-    root.toast("设置已保存", ToastLevel::Ok, cx);
+    root.toast(ail_core::i18n::tr("设置已保存"), ToastLevel::Ok, cx);
     cx.notify();
 }
 
