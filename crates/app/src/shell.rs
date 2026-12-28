@@ -183,6 +183,8 @@ pub struct Root {
     pub pick_fresh: bool,
     /// 正在后台执行一键部署的服务 id（避免重复点击导致同一目录并发 clone / 写配置）。
     pub deploying: Option<String>,
+    /// 应用自更新安装任务是否正在独立下载窗口中进行（避免重复触发）。
+    pub self_update_running: bool,
 }
 
 
@@ -291,6 +293,7 @@ impl Root {
             hover_data: std::sync::Arc::new(std::sync::Mutex::new(crate::float_net::HoverData::default())),
             pick_sub: None,
             pick_fresh: true,
+            self_update_running: false,
             deploying: None,
         };
         this.statuses = this.runner.statuses();
@@ -500,13 +503,11 @@ impl Root {
         for (did, dname) in def_ids {
             let u = self.update_mgr.get(&did);
             if !u.installing {
-                if let Some((ok, msg)) = self.update_mgr.take_install_result(&did) {
+                if let Some((ok, _msg)) = self.update_mgr.take_install_result(&did) {
                     if ok {
                         need_reload = true;
-                        self.toast(ail_core::tf!("{dname} 更新完成"), ToastLevel::Ok, cx);
-                    } else {
-                        self.toast(ail_core::tf!("{dname} 更新失败：{msg}"), ToastLevel::Error, cx);
                     }
+                    // 安装进度、结果和命令详情统一显示在独立下载窗口中。
                 }
             }
         }

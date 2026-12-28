@@ -2,13 +2,16 @@
 
 use std::collections::BTreeMap;
 use std::fs;
+use std::io::Read;
 use std::path::{Path, PathBuf};
-use std::process::Command;
+use std::process::{Command, Stdio};
 use std::sync::atomic::AtomicBool;
+use std::sync::{Arc, Mutex};
 
 use crate::http::HttpClient;
 use crate::models::{AppSettings, ServiceDef, UpdateSpec};
 use crate::paths::AppPaths;
+use crate::task::TaskEvent;
 
 const PANSOU_GATEWAY: &[u8] = include_bytes!("../assets/pansou-gateway.exe");
 const PANSOU_UPDATE_PS1: &[u8] = include_bytes!("../assets/pansou-update.ps1");
@@ -216,32 +219,163 @@ fn hide_console(cmd: &mut Command) {
 #[cfg(not(windows))]
 fn hide_console(_cmd: &mut Command) {}
 
-fn run_step_step(cmd: &str, cwd: &Path) -> Result<String, String> {
-    let mut c = if let Some(ps) = cmd.strip_prefix("ps:") {
+fn quote_arg(a: &str) -> String {
+    if a.is_empty() || a.contains(' ') || a.contains('\t') || a.contains('"') {
+        format!("\"{}\"", a.replace('"', "\\\""))
+    } else {
+        a.to_string()
+    }
+}
+
+fn display_cmd(exe: &str, args: &[String]) -> String {
+    let mut s = quote_arg(exe);
+    for a in args {
+        s.push(' ');
+        s.push_str(&quote_arg(a));
+    }
+    s
+}
+
+fn flush_stream_line(
+    raw: &mut Vec<u8>,
+    sink: &Mutex<String>,
+    emit: &(dyn Fn(TaskEvent) + Sync),
+) {
+    if raw.is_empty() {
+        return;
+    }
+    let line = crate::runner::decode_console_bytes(raw);
+    raw.clear();
+    let line = line.trim_end_matches(['\r', '\n']).to_string();
+    if line.trim().is_empty() {
+        return;
+    }
+    {
+        let mut g = sink.lock().unwrap();
+        g.push_str(&line);
+        g.push('\n');
+        if g.len() > 200_000 {
+            let keep = g.len() - 150_000;
+            let mut cut = keep;
+            while cut < g.len() && !g.is_char_boundary(cut) {
+                cut += 1;
+            }
+            g.drain(..cut);
+        }
+    }
+    emit(TaskEvent::Log(line));
+}
+
+fn pump_stream<R: Read>(
+    mut reader: R,
+    sink: Arc<Mutex<String>>,
+    emit: &(dyn Fn(TaskEvent) + Sync),
+) {
+    let mut buf = [0u8; 4096];
+    let mut pending: Vec<u8> = Vec::new();
+    loop {
+        match reader.read(&mut buf) {
+            Ok(0) => break,
+            Ok(n) => {
+                for &b in &buf[..n] {
+                    if b == b'\n' || b == b'\r' {
+                        flush_stream_line(&mut pending, &sink, emit);
+                    } else {
+                        pending.push(b);
+                        if pending.len() >= 8192 {
+                            flush_stream_line(&mut pending, &sink, emit);
+                        }
+                    }
+                }
+            }
+            Err(_) => break,
+        }
+    }
+    flush_stream_line(&mut pending, &sink, emit);
+}
+
+/// 执行命令并把完整命令行、stdout/stderr 实时写入任务详情。
+fn stream_command(
+    mut cmd: Command,
+    cwd: Option<&Path>,
+    display: &str,
+    emit: &(dyn Fn(TaskEvent) + Sync),
+) -> Result<(i32, String, String), String> {
+    if let Some(dir) = cwd {
+        cmd.current_dir(dir);
+    }
+    cmd.stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped());
+    emit(TaskEvent::Log(format!("$ {display}")));
+    let mut child = cmd.spawn().map_err(|e| crate::tf!("启动命令失败：{e}"))?;
+    let out_buf = Arc::new(Mutex::new(String::new()));
+    let err_buf = Arc::new(Mutex::new(String::new()));
+    let (code, stdout, stderr) = std::thread::scope(|scope| {
+        let out_h = child.stdout.take().map(|r| {
+            let sink = out_buf.clone();
+            scope.spawn(move || pump_stream(r, sink, emit))
+        });
+        let err_h = child.stderr.take().map(|r| {
+            let sink = err_buf.clone();
+            scope.spawn(move || pump_stream(r, sink, emit))
+        });
+        let code = match child.wait() {
+            Ok(st) => st.code().unwrap_or(-1),
+            Err(_) => -1,
+        };
+        if let Some(h) = out_h {
+            let _ = h.join();
+        }
+        if let Some(h) = err_h {
+            let _ = h.join();
+        }
+        let stdout = out_buf.lock().unwrap().clone();
+        let stderr = err_buf.lock().unwrap().clone();
+        (code, stdout, stderr)
+    });
+    Ok((code, stdout, stderr))
+}
+
+fn run_step_step(cmd: &str, cwd: &Path, emit: &(dyn Fn(TaskEvent) + Sync)) -> Result<String, String> {
+    let (mut c, display) = if let Some(ps) = cmd.strip_prefix("ps:") {
         let mut c = Command::new("powershell.exe");
-        c.args(["-NoProfile", "-ExecutionPolicy", "Bypass", "-Command", ps]);
-        c
+        let args = ["-NoProfile", "-ExecutionPolicy", "Bypass", "-Command", ps];
+        c.args(args);
+        let disp = display_cmd(
+            "powershell.exe",
+            &args.iter().map(|s| s.to_string()).collect::<Vec<_>>(),
+        );
+        (c, disp)
     } else {
         let mut c = Command::new("cmd.exe");
-        c.args(["/D", "/C", cmd]);
-        c
+        let args = ["/D", "/C", cmd];
+        c.args(args);
+        let disp = display_cmd("cmd.exe", &args.iter().map(|s| s.to_string()).collect::<Vec<_>>());
+        (c, disp)
     };
     hide_console(&mut c);
-    let out = c
-        .current_dir(cwd)
-        .stdin(std::process::Stdio::null())
-        .output()
+    let (code, stdout, stderr) = stream_command(c, Some(cwd), &display, emit)
         .map_err(|e| crate::tf!("执行失败：{e}"))?;
-    let stdout = String::from_utf8_lossy(&out.stdout).trim().to_string();
-    let stderr = String::from_utf8_lossy(&out.stderr).trim().to_string();
-    if out.status.success() {
+    let stdout = stdout.trim().to_string();
+    let stderr = stderr.trim().to_string();
+    if code == 0 {
         Ok(stdout)
     } else {
-        let detail = match (stderr.is_empty(), stdout.is_empty()) { (false, false) => format!("{stderr}\n{stdout}"), (false, true) => stderr, (true, false) => stdout, (true, true) => String::new() };
+        let detail = match (stderr.is_empty(), stdout.is_empty()) {
+            (false, false) => format!("{stderr}\n{stdout}"),
+            (false, true) => stderr,
+            (true, false) => stdout,
+            (true, true) => String::new(),
+        };
         Err(crate::tf!(
-            "准备命令失败（{}）：{}",
-            out.status.code().unwrap_or(-1),
-            detail.chars().rev().take(1200).collect::<String>().chars().rev().collect::<String>()
+            "准备命令失败（{code}）：{}",
+            detail
+                .chars()
+                .rev()
+                .take(1200)
+                .collect::<String>()
+                .chars()
+                .rev()
+                .collect::<String>()
         ))
     }
 }
@@ -413,13 +547,19 @@ impl<'a> InstanceWriter<'a> {
 }
 
 /// 查找 uv；找不到时把官方独立版下载到 data/apps/.tools/uv。
-fn ensure_uv(paths: &AppPaths, settings: &AppSettings) -> Result<PathBuf, String> {
+fn ensure_uv(
+    paths: &AppPaths,
+    settings: &AppSettings,
+    emit: &(dyn Fn(TaskEvent) + Sync),
+) -> Result<PathBuf, String> {
     if let Some(p) = find_program("uv.exe") {
+        emit(TaskEvent::Log(format!("使用已有 uv：{}", p.display())));
         return Ok(p);
     }
     let root = apps_root(paths).join(".tools").join("uv");
     let exe = root.join("uv.exe");
     if exe.is_file() {
+        emit(TaskEvent::Log(format!("使用已有 uv：{}", exe.display())));
         return Ok(exe);
     }
     let tmp = apps_root(paths).join(".deploy-tmp").join(format!("uv-{}", now_ms()));
@@ -428,13 +568,34 @@ fn ensure_uv(paths: &AppPaths, settings: &AppSettings) -> Result<PathBuf, String
     let url = "https://github.com/astral-sh/uv/releases/latest/download/uv-x86_64-pc-windows-msvc.zip";
     let http = HttpClient::new(settings);
     let cancel = AtomicBool::new(false);
-    http.download(url, &zip, 300_000, &cancel, &|_, _| {})
-        .map_err(|e| crate::tf!("下载 uv 失败：{e}"))?;
+    emit(TaskEvent::Stage {
+        text: crate::i18n::tr("正在下载 uv 工具链").into(),
+        percent: Some(0.0),
+    });
+    emit(TaskEvent::Log(format!("$ GET {url} -> {}", zip.display())));
+    http.download(url, &zip, 300_000, &cancel, &|done, total| {
+        emit(TaskEvent::Progress { done, total });
+    })
+    .map_err(|e| crate::tf!("下载 uv 失败：{e}"))?;
+    emit(TaskEvent::Log(format!(
+        "uv 工具链下载完成（{:.2} MB）",
+        fs::metadata(&zip).map(|m| m.len()).unwrap_or(0) as f64 / 1_048_576.0
+    )));
+    emit(TaskEvent::Stage {
+        text: crate::i18n::tr("正在解压 uv 工具链").into(),
+        percent: None,
+    });
+    emit(TaskEvent::Log(format!(
+        "$ tar.exe -xf {} -C {}",
+        quote_arg(&zip.to_string_lossy()),
+        quote_arg(&root.to_string_lossy())
+    )));
     fs::create_dir_all(&root).map_err(|e| crate::tf!("创建 uv 目录失败：{e}"))?;
     let r = crate::updates::extract_archive(&zip, &root, false);
     let _ = fs::remove_dir_all(&tmp);
     r?;
-    find_named_file_simple(&root, "uv.exe").ok_or_else(|| crate::i18n::tr("uv 压缩包中找不到 uv.exe").to_string())
+    find_named_file_simple(&root, "uv.exe")
+        .ok_or_else(|| crate::i18n::tr("uv 压缩包中找不到 uv.exe").to_string())
 }
 
 fn find_named_file_simple(dir: &Path, name: &str) -> Option<PathBuf> {
@@ -459,7 +620,12 @@ fn deploy_release(
     dir: &Path,
     upd: &UpdateSpec,
     log_lines: &mut Vec<String>,
+    emit: &(dyn Fn(TaskEvent) + Sync),
 ) -> Result<String, String> {
+    emit(TaskEvent::Stage {
+        text: crate::i18n::tr("正在获取最新发布版本").into(),
+        percent: Some(2.0),
+    });
     let rel = crate::updates::fetch_latest_release(settings, upd)?;
     let asset_url = rel
         .asset_url
@@ -470,16 +636,43 @@ fn deploy_release(
         .clone()
         .filter(|s| !s.trim().is_empty())
         .unwrap_or_else(|| format!("{}.bin", def.id));
+    emit(TaskEvent::Log(crate::tf!(
+        "发布版本：{}（{}），附件：{}",
+        rel.version,
+        rel.tag,
+        asset_name
+    )));
     let tmp_root = apps_root(paths).join(".deploy-tmp").join(format!("{}-{}", def.id, now_ms()));
     fs::create_dir_all(&tmp_root).map_err(|e| crate::tf!("创建下载目录失败：{e}"))?;
     let safe_asset = safe_rel_path(&asset_name, false).unwrap_or_else(|| format!("{}.bin", def.id));
     let asset_path = tmp_root.join(safe_asset);
     let http = HttpClient::new(settings);
     let cancel = AtomicBool::new(false);
-    if let Err(e) = http.download(asset_url, &asset_path, 900_000, &cancel, &|_, _| {}) {
+    emit(TaskEvent::Stage {
+        text: crate::tf!("正在下载 {}", asset_name),
+        percent: Some(0.0),
+    });
+    emit(TaskEvent::Log(format!(
+        "$ GET {} -> {}",
+        asset_url,
+        asset_path.display()
+    )));
+    if let Err(e) = http.download(asset_url, &asset_path, 900_000, &cancel, &|done, total| {
+        emit(TaskEvent::Progress { done, total });
+    }) {
         let _ = fs::remove_dir_all(&tmp_root);
         return Err(crate::tf!("下载发布包失败：{e}"));
     }
+    let dl_bytes = fs::metadata(&asset_path).map(|m| m.len()).unwrap_or(0);
+    emit(TaskEvent::Log(crate::tf!(
+        "已下载 {}（{:.2} MB）",
+        asset_name,
+        dl_bytes as f64 / 1_048_576.0
+    )));
+    emit(TaskEvent::Stage {
+        text: crate::i18n::tr("正在解压并安装发布包").into(),
+        percent: None,
+    });
     let inst_type = upd.install_type.as_deref().unwrap_or("").to_lowercase();
     let dep_exe = def
         .deploy
@@ -541,6 +734,11 @@ fn deploy_release(
             return Err(e);
         }
     };
+    emit(TaskEvent::Log(crate::tf!(
+        "已安装文件到 {}：{}",
+        dir.display(),
+        exe_path.display()
+    )));
     // LibreTV 等依赖裸命令的模板：部署后补齐 start.js 并解析 Node 绝对路径。
     let is_libretv = def.id.eq_ignore_ascii_case("libretv")
         || def.schema.as_deref().map(|s| s.eq_ignore_ascii_case("libretv")).unwrap_or(false);
@@ -567,17 +765,36 @@ require('./server.js');\r\n",
     let is_basalt = def.id.eq_ignore_ascii_case("basalt")
         || def.schema.as_deref().map(|s| s.eq_ignore_ascii_case("basalt")).unwrap_or(false);
     if is_basalt && !dir.join(".venv").join("Scripts").join("python.exe").is_file() {
-        let uv = ensure_uv(paths, settings)?;
+        emit(TaskEvent::Stage {
+            text: crate::i18n::tr("正在初始化 Basalt Python 环境").into(),
+            percent: None,
+        });
+        let uv = ensure_uv(paths, settings, emit)?;
+        let args = vec![
+            "sync".to_string(),
+            "--project".to_string(),
+            dir.to_string_lossy().to_string(),
+        ];
         let mut cmd = std::process::Command::new(&uv);
-        cmd.arg("sync").arg("--project").arg(dir).current_dir(dir);
+        cmd.args(&args);
         hide_console(&mut cmd);
-        cmd.stdin(std::process::Stdio::null());
-        let out = cmd.output().map_err(|e| crate::tf!("运行 uv sync 失败：{e}"))?;
-        if !out.status.success() || !dir.join(".venv").join("Scripts").join("python.exe").is_file() {
-            let tail: String = String::from_utf8_lossy(&out.stderr).chars().rev().take(400).collect::<String>().chars().rev().collect();
+        let display = display_cmd(&uv.to_string_lossy(), &args);
+        let (code, out, err) = stream_command(cmd, Some(dir), &display, emit)
+            .map_err(|e| crate::tf!("运行 uv sync 失败：{e}"))?;
+        if code != 0 || !dir.join(".venv").join("Scripts").join("python.exe").is_file() {
+            let tail: String = format!("{err}\n{out}")
+                .trim()
+                .chars()
+                .rev()
+                .take(400)
+                .collect::<String>()
+                .chars()
+                .rev()
+                .collect();
             return Err(crate::tf!("Basalt Python 环境初始化失败：{}", tail.trim()));
         }
         log_lines.push("已创建 Basalt Python 环境 (.venv)".into());
+        emit(TaskEvent::Log("已创建 Basalt Python 环境 (.venv)".into()));
     }
     if !Path::new(&main_exe).is_file() {
         let _ = fs::remove_file(dir.join(".ail-deployed"));
@@ -666,9 +883,25 @@ fn find_release_exe(dir: &Path, rel_exe: &str) -> PathBuf {
 
 /// 执行一键部署并直接写回实例与用户字段。返回给用户看的结果摘要。
 pub fn deploy_service(def: &ServiceDef, paths: &AppPaths, settings: &AppSettings) -> Result<String, String> {
+    deploy_service_with_events(def, paths, settings, &|_| {})
+}
+
+/// 带实时进度与命令详情回调的一键部署；所有下载、git clone、构建命令都会通过 `emit` 上报。
+pub fn deploy_service_with_events(
+    def: &ServiceDef,
+    paths: &AppPaths,
+    settings: &AppSettings,
+    emit: &(dyn Fn(TaskEvent) + Sync),
+) -> Result<String, String> {
     let dir = target_dir(def, paths);
     fs::create_dir_all(apps_root(paths)).map_err(|e| crate::tf!("无法创建程序安装目录：{e}"))?;
     let mut log_lines: Vec<String> = Vec::new();
+    let label = if def.name.trim().is_empty() { def.id.as_str() } else { def.name.as_str() };
+    emit(TaskEvent::Stage {
+        text: crate::tf!("准备部署 {}", label),
+        percent: Some(0.0),
+    });
+    emit(TaskEvent::Log(crate::tf!("目标目录：{}", dir.display())));
 
     // 发布包型模板：直接下载并安装到 data/apps/<dir>，不需要 git 克隆源码。
     if let Some(upd) = release_update_spec(def) {
@@ -684,7 +917,13 @@ pub fn deploy_service(def: &ServiceDef, paths: &AppPaths, settings: &AppSettings
                 return Err(crate::tf!("目标目录已存在且非空：{}", dir.display()));
             }
         }
-        return deploy_release(def, paths, settings, &dir, upd, &mut log_lines);
+        let msg = deploy_release(def, paths, settings, &dir, upd, &mut log_lines, emit)?;
+        emit(TaskEvent::Stage {
+            text: crate::i18n::tr("部署完成").into(),
+            percent: Some(100.0),
+        });
+        emit(TaskEvent::Log(msg.clone()));
+        return Ok(msg);
     }
 
     let repo = repo_of(def).ok_or_else(|| crate::i18n::tr("模板没有配置 Git 仓库地址，无法克隆部署").to_string())?;
@@ -696,33 +935,63 @@ pub fn deploy_service(def: &ServiceDef, paths: &AppPaths, settings: &AppSettings
                 return Err(crate::tf!("目标目录已存在且非空：{}", dir.display()));
             }
         }
-        let mut c = Command::new("git");
-        c.arg("clone").arg("--depth").arg("1");
+        emit(TaskEvent::Stage {
+            text: crate::i18n::tr("正在克隆代码仓库").into(),
+            percent: None,
+        });
+        let mut args: Vec<String> = vec!["clone".into(), "--depth".into(), "1".into()];
         if let Some(br) = def.deploy.as_ref().and_then(|d| d.branch.as_deref()).map(str::trim).filter(|s| !s.is_empty()) {
-            c.arg("--branch").arg(br);
+            args.push("--branch".into());
+            args.push(br.to_string());
         }
-        c.arg(&repo).arg(&dir);
+        args.push(repo.clone());
+        args.push(dir.to_string_lossy().to_string());
+        let mut c = Command::new("git");
+        c.args(&args);
         c.env("GIT_TERMINAL_PROMPT", "0");
         hide_console(&mut c);
-        let out = c.output().map_err(|e| crate::tf!("无法执行 git（请确认已安装 Git）：{e}"))?;
-        if !out.status.success() {
-            let err = String::from_utf8_lossy(&out.stderr).trim().to_string();
+        let display = display_cmd("git", &args);
+        let (code, _out, err_out) = stream_command(c, None, &display, emit)
+            .map_err(|e| crate::tf!("无法执行 git（请确认已安装 Git）：{e}"))?;
+        if code != 0 {
+            let err = err_out.trim().to_string();
             let _ = fs::remove_dir_all(&dir);
-            return Err(crate::tf!("git clone 失败：{}", err.chars().take(500).collect::<String>()));
+            return Err(crate::tf!(
+                "git clone 失败（退出码 {code}）：{}",
+                err.chars().take(500).collect::<String>()
+            ));
         }
+        emit(TaskEvent::Log(crate::i18n::tr("代码仓库克隆完成").into()));
+    } else {
+        emit(TaskEvent::Log(crate::i18n::tr("检测到已有仓库克隆，跳过 git clone").into()));
     }
 
+    emit(TaskEvent::Stage {
+        text: crate::i18n::tr("正在释放内置资源").into(),
+        percent: None,
+    });
     let bundled = extract_bundled(def, &dir)?;
     if !bundled.is_empty() {
-        log_lines.push(crate::tf!("已释放 {} 个内置文件", bundled.len()));
+        let line = crate::tf!("已释放 {} 个内置文件", bundled.len());
+        log_lines.push(line.clone());
+        emit(TaskEvent::Log(line));
     }
     let steps = def.deploy.as_ref().map(|d| d.steps.clone()).unwrap_or_default();
-    for st in &steps {
-        let line = run_step_step(st, &dir)?;
+    for (idx, st) in steps.iter().enumerate() {
+        emit(TaskEvent::Stage {
+            text: crate::tf!("正在执行准备命令（{}/{}）", idx + 1, steps.len()),
+            percent: None,
+        });
+        let line = run_step_step(st, &dir, emit)?;
         if !line.is_empty() {
             log_lines.push(line.lines().last().unwrap_or("").to_string());
         }
     }
+
+    emit(TaskEvent::Stage {
+        text: crate::i18n::tr("正在写入服务配置").into(),
+        percent: None,
+    });
 
     let (rel_exe, rel_cwd, rel_secondaries, version_path) = match def.deploy.as_ref() {
         Some(dep) => (
@@ -766,6 +1035,11 @@ pub fn deploy_service(def: &ServiceDef, paths: &AppPaths, settings: &AppSettings
     if !log_lines.is_empty() {
         summary.push_str(&format!("（{}）", log_lines.join(" · ")));
     }
+    emit(TaskEvent::Stage {
+        text: crate::i18n::tr("部署完成").into(),
+        percent: Some(100.0),
+    });
+    emit(TaskEvent::Log(summary.clone()));
     Ok(summary)
 }
 
@@ -781,6 +1055,136 @@ mod tests {
         assert_eq!(target_dir(&def, &paths).file_name().unwrap(), "pansou");
         def.deploy = Some(DeploySpec { dir: Some("../evil".into()), ..Default::default() });
         assert!(target_dir(&def, &paths).starts_with(apps_root(&paths)));
+    }
+
+    #[test]
+    fn deploy_emits_live_stage_command_and_output_events() {
+        let base = std::env::temp_dir().join(format!("ail-deploy-events-{}", now_ms()));
+        let repo = base.join("repo.git");
+        fs::create_dir_all(&repo).unwrap();
+        let run = |args: &[&str]| {
+            let mut c = Command::new("git");
+            c.args(args).current_dir(&repo);
+            hide_console(&mut c);
+            let out = c.output().unwrap();
+            assert!(out.status.success(), "git {:?} failed: {}", args, String::from_utf8_lossy(&out.stderr));
+        };
+        run(&["init", "-q"]);
+        run(&["config", "user.email", "test@example.com"]);
+        run(&["config", "user.name", "Test"]);
+        fs::write(repo.join("hello.txt"), "hello").unwrap();
+        run(&["add", "hello.txt"]);
+        run(&["commit", "-q", "-m", "init"]);
+
+        let paths = AppPaths::with_dir(base.join("appdata"));
+        let def = ServiceDef {
+            id: "eventtest".into(),
+            name: "Event Test".into(),
+            deploy: Some(DeploySpec {
+                repo: Some(repo.to_string_lossy().to_string()),
+                steps: vec!["echo HELLO_FROM_DEPLOY".into()],
+                ..Default::default()
+            }),
+            ..Default::default()
+        };
+        let events: Mutex<Vec<TaskEvent>> = Mutex::new(Vec::new());
+        let emit = |ev: TaskEvent| events.lock().unwrap().push(ev);
+        let res = deploy_service_with_events(&def, &paths, &AppSettings::default(), &emit);
+        assert!(res.is_ok(), "deploy failed: {:?}", res.err());
+        assert!(apps_root(&paths).join("eventtest").join("hello.txt").is_file());
+        let got = events.lock().unwrap().clone();
+        assert!(got.iter().any(|e| matches!(e, TaskEvent::Log(l) if l.contains("git clone") || l.contains("git"))));
+        assert!(got.iter().any(|e| matches!(e, TaskEvent::Log(l) if l.starts_with("$ cmd.exe"))));
+        assert!(got.iter().any(|e| matches!(e, TaskEvent::Log(l) if l.contains("HELLO_FROM_DEPLOY"))));
+        assert!(got.iter().any(|e| matches!(e, TaskEvent::Stage { percent: Some(p), .. } if *p >= 100.0)));
+        let _ = fs::remove_dir_all(&base);
+    }
+
+    #[test]
+    fn deploy_release_feed_emits_download_progress_and_logs() {
+        use std::io::{Read, Write};
+        use std::net::TcpListener;
+        let base = std::env::temp_dir().join(format!("ail-deploy-feed-{}", now_ms()));
+        let stage = base.join("stage");
+        fs::create_dir_all(&stage).unwrap();
+        fs::write(stage.join("dummy.exe"), b"MZ dummy").unwrap();
+        fs::write(stage.join("index.html"), b"<h1>ok</h1>").unwrap();
+        let zip_path = base.join("asset.zip");
+        let mut arc = Command::new("tar");
+        arc.args(["-a", "-cf"]).arg(&zip_path).arg("-C").arg(&stage).args(["dummy.exe", "index.html"]);
+        let out = arc.output().expect("run tar");
+        assert!(out.status.success(), "create zip failed: {}", String::from_utf8_lossy(&out.stderr));
+        let zip_bytes = fs::read(&zip_path).unwrap();
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let zip_clone = zip_bytes.clone();
+        let server = std::thread::spawn(move || {
+            listener.set_nonblocking(true).unwrap();
+            let deadline = std::time::Instant::now() + std::time::Duration::from_secs(15);
+            while std::time::Instant::now() < deadline {
+                let (mut stream, _) = match listener.accept() {
+                    Ok(v) => v,
+                    Err(e) if e.kind() == std::io::ErrorKind::WouldBlock => {
+                        std::thread::sleep(std::time::Duration::from_millis(20));
+                        continue;
+                    }
+                    Err(_) => break,
+                };
+                let mut buf = [0u8; 4096];
+                let n = stream.read(&mut buf).unwrap_or(0);
+                let req = String::from_utf8_lossy(&buf[..n]).to_string();
+                let path = req.split_whitespace().nth(1).unwrap_or("/").to_string();
+                let (ctype, body) = if path.starts_with("/latest.yml") {
+                    let yml = format!(
+                        "version: 1.2.3\nfiles:\n  - url: asset.zip\n    size: {}\nreleaseNotes: test release\n",
+                        zip_clone.len()
+                    );
+                    ("application/yaml", yml.into_bytes())
+                } else {
+                    ("application/zip", zip_clone.clone())
+                };
+                let head = format!(
+                    "HTTP/1.1 200 OK\r\nContent-Type: {}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+                    ctype,
+                    body.len()
+                );
+                let _ = stream.write_all(head.as_bytes());
+                let _ = stream.write_all(&body);
+                let _ = stream.flush();
+                if path.starts_with("/asset.zip") {
+                    break;
+                }
+            }
+        });
+        let paths = AppPaths::with_dir(base.join("appdata"));
+        let def = ServiceDef {
+            id: "feedtest".into(),
+            name: "Feed Test".into(),
+            deploy: Some(DeploySpec {
+                exe: Some("dummy.exe".into()),
+                ..Default::default()
+            }),
+            update: Some(crate::models::UpdateSpec {
+                kind: "feed".into(),
+                feed_url: Some(format!("http://127.0.0.1:{port}/latest.yml")),
+                install_type: Some("zip".into()),
+                ..Default::default()
+            }),
+            ..Default::default()
+        };
+        let mut settings = AppSettings::default();
+        settings.proxy_mode = "direct".into();
+        let events: Mutex<Vec<TaskEvent>> = Mutex::new(Vec::new());
+        let emit = |ev: TaskEvent| events.lock().unwrap().push(ev);
+        let res = deploy_service_with_events(&def, &paths, &settings, &emit);
+        let _ = server.join();
+        assert!(res.is_ok(), "release deploy failed: {:?}", res.err());
+        assert!(apps_root(&paths).join("feedtest").join("dummy.exe").is_file());
+        let got = events.lock().unwrap().clone();
+        assert!(got.iter().any(|e| matches!(e, TaskEvent::Progress { done, total } if *done > 0 && total.unwrap_or(0) > 0)));
+        assert!(got.iter().any(|e| matches!(e, TaskEvent::Log(l) if l.contains("$ GET http://127.0.0.1"))));
+        assert!(got.iter().any(|e| matches!(e, TaskEvent::Stage { percent: Some(p), .. } if *p >= 100.0)));
+        let _ = fs::remove_dir_all(&base);
     }
 }
 

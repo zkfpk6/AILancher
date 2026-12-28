@@ -44,3 +44,4 @@ pub mod lookup;
 pub mod ai;
 pub mod web;
 pub mod deploy;
+pub mod task;

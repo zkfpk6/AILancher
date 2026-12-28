@@ -60,6 +60,10 @@ pub struct UpdateProgress {
     pub phase: String,
     pub percent: i32,
     pub message: String,
+    pub downloaded: u64,
+    pub total: u64,
+    /// 最近一次安装任务的命令与输出详情（最多保留 2000 行）。
+    pub logs: Vec<String>,
     pub updated_at: f64,
 }
 
@@ -600,6 +604,18 @@ impl UpdateManager {
             ..Default::default()
         });
         entry.installing = true;
+        g.progress.insert(
+            id.to_string(),
+            UpdateProgress {
+                phase: "prepare".into(),
+                percent: 0,
+                message: crate::i18n::tr("准备安装").into(),
+                downloaded: 0,
+                total: 0,
+                logs: Vec::new(),
+                updated_at: now_unix_sec(),
+            },
+        );
         drop(g);
         let cancel = Arc::new(AtomicBool::new(false));
         *self.install_cancel.lock().unwrap() = Arc::clone(&cancel);
@@ -611,26 +627,75 @@ impl UpdateManager {
             if let Some(s) = g.states.get_mut(&id) {
                 s.installing = false;
             }
-            g.progress.insert(id.clone(), UpdateProgress {
-                phase: if ok { "done".into() } else { "error".into() },
-                percent: if ok { 100 } else { -1 },
-                message: msg.clone(),
-                updated_at: now_unix_sec(),
-            });
-            g.install_result.insert(id.clone(), (ok, msg));
+            drop(g);
+            me.set_prog(
+                &id,
+                if ok { "done" } else { "error" },
+                if ok { 100 } else { -1 },
+                &msg,
+            );
+            me.inner.lock().unwrap().install_result.insert(id.clone(), (ok, msg));
         });
     }
 
     fn set_prog(&self, id: &str, phase: &str, pct: i32, msg: &str) {
-        self.inner.lock().unwrap().progress.insert(id.to_string(), UpdateProgress {
-            phase: phase.to_string(),
-            percent: pct,
-            message: msg.to_string(),
-            updated_at: now_unix_sec(),
-        });
+        let mut g = self.inner.lock().unwrap();
+        let prev = g.progress.get(id).cloned().unwrap_or_default();
+        g.progress.insert(
+            id.to_string(),
+            UpdateProgress {
+                phase: phase.to_string(),
+                percent: pct,
+                message: msg.to_string(),
+                downloaded: prev.downloaded,
+                total: prev.total,
+                logs: prev.logs,
+                updated_at: now_unix_sec(),
+            },
+        );
     }
 
-    fn do_install(&self, id: &str, tag: Option<String>, cancel: &AtomicBool) -> (bool, String) {
+    fn set_download(&self, id: &str, phase: &str, done: u64, total: u64, pct: i32, msg: &str) {
+        let mut g = self.inner.lock().unwrap();
+        let prev = g.progress.get(id).cloned().unwrap_or_default();
+        g.progress.insert(
+            id.to_string(),
+            UpdateProgress {
+                phase: phase.to_string(),
+                percent: pct,
+                message: msg.to_string(),
+                downloaded: done,
+                total,
+                logs: prev.logs,
+                updated_at: now_unix_sec(),
+            },
+        );
+    }
+
+    /// 追加一行安装命令 / 控制台详情，同时写入下载窗口的日志区。
+    fn log_line(&self, id: &str, line: &str) {
+        let text = line.trim_end_matches(['\r', '\n']);
+        if text.trim().is_empty() {
+            return;
+        }
+        let mut g = self.inner.lock().unwrap();
+        let p = g.progress.entry(id.to_string()).or_insert_with(|| UpdateProgress {
+            phase: "prepare".into(),
+            percent: -1,
+            message: String::new(),
+            downloaded: 0,
+            total: 0,
+            logs: Vec::new(),
+            updated_at: now_unix_sec(),
+        });
+        if p.logs.len() >= 2000 {
+            p.logs.drain(..500);
+        }
+        p.logs.push(text.to_string());
+        p.updated_at = now_unix_sec();
+    }
+
+    fn do_install(self: &Arc<Self>, id: &str, tag: Option<String>, cancel: &AtomicBool) -> (bool, String) {
         let def = self.runner.def(id).or_else(|| self.inner.lock().unwrap().defs.iter().find(|d| d.id.eq_ignore_ascii_case(id)).cloned());
         let Some(def) = def else { return (false, crate::i18n::tr("未找到服务").into()) };
         let Some(spec) = &def.update else { return (false, crate::i18n::tr("该服务没有配置更新信息").into()) };
@@ -665,11 +730,23 @@ impl UpdateManager {
         let _ = std::fs::create_dir_all(&tmp_dir);
 
         self.set_prog(id, "prepare", 0, &crate::tf!("准备安装 {}", rel.version));
+        self.log_line(
+            id,
+            &crate::tf!(
+                "目标服务：{}（{}），目标版本：{}（{}）",
+                def.name,
+                def.id,
+                rel.version,
+                rel.tag
+            ),
+        );
         if spec.stop_before {
             let running = matches!(self.runner.state(id), SvcState::Running | SvcState::Starting);
             if running {
+                self.log_line(id, &crate::i18n::tr("安装前先停止正在运行的服务…"));
                 let _ = self.runner.stop(id);
                 std::thread::sleep(Duration::from_millis(900));
+                self.log_line(id, &crate::i18n::tr("服务已停止"));
             }
         }
 
@@ -685,13 +762,23 @@ impl UpdateManager {
                 });
                 let dest = tmp_dir.join(&fname);
                 self.set_prog(id, "download", 0, &crate::tf!("下载 {fname}"));
+                self.log_line(id, &format!("$ GET {url} -> {}", dest.display()));
                 let id_c = id.to_string();
                 let fname_c = fname.clone();
+                let me_cb = Arc::clone(self);
+                let last_cb = std::cell::Cell::new(0u128);
                 let r = http.download(url, &dest, 30 * 60 * 1000, cancel, &move |done, total| {
-                    let pct = total.filter(|t| *t > 0).map(|t| (done * 100 / t) as i32).unwrap_or(0);
-                    let _ = pct; // 回调里无法再借用 self；阶段消息在结束时更新
+                    let total_n = total.unwrap_or(0);
+                    let pct = if total_n > 0 { (done * 100 / total_n) as i32 } else { 0 };
+                    let now = now_unix_ms() as u128;
+                    if last_cb.get() == 0 || now.saturating_sub(last_cb.get()) >= 120 || total == Some(done) {
+                        last_cb.set(now);
+                        let msg = crate::tf!("正在下载 {fname_c}（{pct}%）");
+                        me_cb.set_download(&id_c, "download", done, total_n, pct, &msg);
+                    }
                 });
                 if cancel.load(Ordering::Relaxed) {
+                    self.log_line(id, &crate::i18n::tr("安装已被用户取消"));
                     let _ = std::fs::remove_dir_all(&tmp_dir);
                     return (false, crate::i18n::tr("已中止安装").into());
                 }
@@ -699,6 +786,11 @@ impl UpdateManager {
                     let _ = std::fs::remove_dir_all(&tmp_dir);
                     return (false, crate::tf!("下载失败：{e}"));
                 }
+                let dl_len = std::fs::metadata(&dest).map(|m| m.len()).unwrap_or(0);
+                self.log_line(
+                    id,
+                    &crate::tf!("下载完成：{}（{:.2} MB）", fname, dl_len as f64 / 1_048_576.0),
+                );
                 asset_path = Some(dest);
             }
             _ => {}
@@ -713,6 +805,7 @@ impl UpdateManager {
                 if let Some(parent) = Path::new(&to).parent() {
                     let _ = std::fs::create_dir_all(parent);
                 }
+                self.log_line(id, &crate::tf!("替换文件：{}", to));
                 replace_file_with_backup(asset_path.as_ref().unwrap(), Path::new(&to))
             }
             "zip" => {
@@ -722,6 +815,14 @@ impl UpdateManager {
                 }
                 std::fs::create_dir_all(&dir).ok();
                 let archive = asset_path.as_ref().unwrap();
+                self.log_line(
+                    id,
+                    &format!(
+                        "$ tar.exe -xf \"{}\" -C \"{}\"",
+                        archive.display(),
+                        if spec.zip_strip_root { tmp_dir.join("unzipped").display().to_string() } else { dir.clone() }
+                    ),
+                );
                 if spec.zip_strip_root {
                     let stage = tmp_dir.join("unzipped");
                     std::fs::create_dir_all(&stage).ok();
@@ -735,10 +836,12 @@ impl UpdateManager {
                     } else {
                         stage.clone()
                     };
+                    self.log_line(id, &crate::tf!("复制文件：{} → {}", src_root.display(), dir));
                     copy_dir_contents(&src_root, Path::new(&dir))?;
                 } else {
                     extract_archive(archive, Path::new(&dir), false)?;
                 }
+                self.log_line(id, crate::i18n::tr("更新包解压完成"));
                 Ok(())
             }
             "targz" => {
@@ -747,7 +850,14 @@ impl UpdateManager {
                     return Err(crate::i18n::tr("未配置 install.toDir").into());
                 }
                 std::fs::create_dir_all(&dir).ok();
-                extract_archive(asset_path.as_ref().unwrap(), Path::new(&dir), true)
+                let archive = asset_path.as_ref().unwrap();
+                self.log_line(
+                    id,
+                    &format!("$ tar.exe -xf \"{}\" -C \"{}\"", archive.display(), dir),
+                );
+                extract_archive(archive, Path::new(&dir), true)?;
+                self.log_line(id, crate::i18n::tr("更新包解压完成"));
+                Ok(())
             }
             "command" => {
                 let exe = resolve_command_path(spec.command_exe.as_deref().unwrap_or(""));
@@ -766,7 +876,23 @@ impl UpdateManager {
                             .replace("{tmp}", tmp_dir.to_str().unwrap_or(""))
                     })
                     .collect();
-                let (code, out) = run_command(&exe, &args, 1_200_000, None);
+                let mut shown = exe.clone();
+                for a in &args {
+                    shown.push(' ');
+                    if a.contains(' ') || a.contains('"') {
+                        shown.push('"');
+                        shown.push_str(&a.replace('"', "\\\""));
+                        shown.push('"');
+                    } else {
+                        shown.push_str(a);
+                    }
+                }
+                self.log_line(id, &format!("$ {shown}"));
+                let me_log = Arc::clone(self);
+                let id_log = id.to_string();
+                let log_cb = move |line: &str| me_log.log_line(&id_log, line);
+                let (code, out) = run_command(&exe, &args, 1_200_000, Some(&log_cb));
+                self.log_line(id, &crate::tf!("命令退出码：{code}"));
                 if code != 0 {
                     return Err(crate::tf!("更新命令失败（退出码 {code}）：{}", tail_chars(&out, 400)));
                 }
@@ -813,6 +939,7 @@ impl UpdateManager {
             }
         }
         self.set_prog(id, "done", 100, &crate::tf!("已安装 {}", rel.version));
+        self.log_line(id, &crate::tf!("已安装 {}，清理临时目录", rel.version));
         let _ = std::fs::remove_dir_all(&tmp_dir);
         self.save_cache();
         (true, crate::tf!("已安装 {}", rel.version))
@@ -1168,6 +1295,9 @@ fn parse_feed_yml(text: &str, feed_url: &str, spec: &UpdateSpec) -> Result<Vec<U
         } else if trimmed.starts_with("files:") {
             in_files = true;
         } else if trimmed.starts_with("releaseNotes:") {
+            if in_files {
+                push_cur(&mut files, &mut cur_url, &mut cur_size);
+            }
             in_files = false;
             in_notes = true;
         } else if in_files {
@@ -1445,7 +1575,67 @@ fn run_capture(exe: &str, args: &[String], timeout_ms: u64) -> Option<String> {
     Some(format!("{out}\n{err}"))
 }
 
-fn run_command(exe: &str, args: &[String], timeout_ms: u64, _prog_cb: Option<&dyn Fn(&str)>) -> (i32, String) {
+fn pump_cmd_stream<R: Read>(
+    mut reader: R,
+    sink: Arc<Mutex<String>>,
+    log: Option<&(dyn Fn(&str) + Send + Sync)>,
+) {
+    let mut buf = [0u8; 4096];
+    let mut pending: Vec<u8> = Vec::new();
+    let mut flush = |raw: &mut Vec<u8>| {
+        if raw.is_empty() {
+            return;
+        }
+        let line = crate::runner::decode_console_bytes(raw);
+        raw.clear();
+        let line = line.trim_end_matches(['\r', '\n']).to_string();
+        if line.trim().is_empty() {
+            return;
+        }
+        {
+            let mut g = sink.lock().unwrap();
+            g.push_str(&line);
+            g.push('\n');
+            if g.len() > 200_000 {
+                let keep = g.len() - 150_000;
+                let mut cut = keep;
+                while cut < g.len() && !g.is_char_boundary(cut) {
+                    cut += 1;
+                }
+                g.drain(..cut);
+            }
+        }
+        if let Some(cb) = log {
+            cb(&line);
+        }
+    };
+    loop {
+        match reader.read(&mut buf) {
+            Ok(0) => break,
+            Ok(n) => {
+                for &b in &buf[..n] {
+                    if b == b'\n' || b == b'\r' {
+                        flush(&mut pending);
+                    } else {
+                        pending.push(b);
+                        if pending.len() >= 8192 {
+                            flush(&mut pending);
+                        }
+                    }
+                }
+            }
+            Err(_) => break,
+        }
+    }
+    flush(&mut pending);
+}
+
+fn run_command(
+    exe: &str,
+    args: &[String],
+    timeout_ms: u64,
+    log: Option<&(dyn Fn(&str) + Send + Sync)>,
+) -> (i32, String) {
     let mut cmd = Command::new(exe);
     cmd.args(args)
         .stdin(Stdio::null())
@@ -1458,42 +1648,67 @@ fn run_command(exe: &str, args: &[String], timeout_ms: u64, _prog_cb: Option<&dy
     }
     let mut child = match cmd.spawn() {
         Ok(c) => c,
-        Err(e) => return (-1, crate::tf!("启动失败：{e}")),
+        Err(e) => {
+            let msg = crate::tf!("启动失败：{e}");
+            if let Some(cb) = log {
+                cb(&msg);
+            }
+            return (-1, msg);
+        }
     };
-    let mut so = child.stdout.take().map(std::io::BufReader::new);
-    let mut se = child.stderr.take().map(std::io::BufReader::new);
-    let t_so = std::thread::spawn(move || {
-        let mut s = String::new();
-        if let Some(ref mut r) = so {
-            let _ = r.read_to_string(&mut s);
-        }
-        s
-    });
-    let t_se = std::thread::spawn(move || {
-        let mut s = String::new();
-        if let Some(ref mut r) = se {
-            let _ = r.read_to_string(&mut s);
-        }
-        s
-    });
-    let t0 = Instant::now();
-    loop {
-        match child.try_wait() {
-            Ok(Some(status)) => {
-                let out = format!("{}\n{}", t_so.join().unwrap_or_default(), t_se.join().unwrap_or_default());
-                return (status.code().unwrap_or(-1), out);
-            }
-            Ok(None) => {
-                if t0.elapsed().as_millis() as u64 > timeout_ms {
-                    let _ = child.kill();
-                    let _ = child.wait();
-                    return (-1, crate::i18n::tr("命令超时").into());
+    let out_buf = Arc::new(Mutex::new(String::new()));
+    let err_buf = Arc::new(Mutex::new(String::new()));
+    let (code, timed_out) = std::thread::scope(|scope| {
+        let h_out = child.stdout.take().map(|r| {
+            let sink = out_buf.clone();
+            scope.spawn(move || pump_cmd_stream(r, sink, log))
+        });
+        let h_err = child.stderr.take().map(|r| {
+            let sink = err_buf.clone();
+            scope.spawn(move || pump_cmd_stream(r, sink, log))
+        });
+        let t0 = Instant::now();
+        let mut code = -1i32;
+        let mut timed_out = false;
+        loop {
+            match child.try_wait() {
+                Ok(Some(status)) => {
+                    code = status.code().unwrap_or(-1);
+                    break;
                 }
-                std::thread::sleep(Duration::from_millis(100));
+                Ok(None) => {
+                    if t0.elapsed().as_millis() as u64 > timeout_ms {
+                        let _ = child.kill();
+                        let _ = child.wait();
+                        timed_out = true;
+                        break;
+                    }
+                    std::thread::sleep(Duration::from_millis(100));
+                }
+                Err(_) => break,
             }
-            Err(e) => return (-1, e.to_string()),
         }
+        if let Some(h) = h_out {
+            let _ = h.join();
+        }
+        if let Some(h) = h_err {
+            let _ = h.join();
+        }
+        (code, timed_out)
+    });
+    if timed_out {
+        let msg = crate::i18n::tr("命令超时");
+        if let Some(cb) = log {
+            cb(&msg);
+        }
+        return (-1, msg.into());
     }
+    let out = format!(
+        "{}\n{}",
+        out_buf.lock().map(|g| g.clone()).unwrap_or_default(),
+        err_buf.lock().map(|g| g.clone()).unwrap_or_default()
+    );
+    (code, out)
 }
 
 /// 解压 zip / tar.gz 到目标目录（优先调用系统自带 bsdtar，支持 zip）。
@@ -1803,6 +2018,7 @@ pub fn install_self_update(
     current_exe: &Path,
     progress: &dyn Fn(u64, Option<u64>),
     stage: &dyn Fn(&'static str),
+    log: &dyn Fn(&str),
 ) -> Result<SelfUpdateInstallResult, String> {
     stage("download");
     if !info.has_update {
@@ -1828,6 +2044,8 @@ pub fn install_self_update(
         .filter(|s| !s.trim().is_empty())
         .unwrap_or_else(|| format!("AILancher-v{}-win64{}", info.latest, if suffix.is_empty() { ".zip" } else { suffix }));
     let dl_path = tmp_root.join(&asset_name);
+    log(&crate::tf!("当前版本 v{}，目标版本 v{}", info.current, info.latest));
+    log(&format!("$ GET {url} -> {}", dl_path.display()));
     let client = HttpClient::new(settings);
     let cancel = AtomicBool::new(false);
     if let Err(e) = client.download(url, &dl_path, 120_000, &cancel, progress) {
@@ -1839,15 +2057,26 @@ pub fn install_self_update(
         cleanup(&tmp_root);
         return Err(crate::i18n::tr("下载的更新包异常（文件过小）").into());
     }
+    log(&crate::tf!(
+        "下载完成：{}（{:.2} MB）",
+        asset_name,
+        meta.len() as f64 / 1_048_576.0
+    ));
     let (new_exe, pkg_root, extracted) = if suffix == ".exe" {
         (dl_path.clone(), None, false)
     } else {
         stage("extract");
         let extract_dir = tmp_root.join("extract");
+        log(&format!(
+            "$ tar.exe -xf \"{}\" -C \"{}\"",
+            dl_path.display(),
+            extract_dir.display()
+        ));
         if let Err(e) = extract_archive(&dl_path, &extract_dir, false) {
             cleanup(&tmp_root);
             return Err(crate::tf!("解压更新包失败：{e}"));
         }
+        log(crate::i18n::tr("更新包解压完成，正在查找 ailauncher.exe"));
         let root = find_extracted_root(&extract_dir);
         let Some(exe) = find_named_file(&root, "ailauncher.exe", 0) else {
             cleanup(&tmp_root);
@@ -1863,6 +2092,11 @@ pub fn install_self_update(
     stage("install");
     // 替换当前正在运行的 exe：Windows 允许把正在运行的 exe 改名，再把新文件写到原路径。
     let backup = update_backup_path(current_exe, &info.current);
+    log(&crate::tf!(
+        "替换程序：{}（备份 {}）",
+        current_exe.display(),
+        backup.display()
+    ));
     if let Err(e) = std::fs::rename(current_exe, &backup) {
         cleanup(&tmp_root);
         return Err(crate::tf!("备份当前程序失败（可能被其他进程占用）：{e}"));
@@ -1872,6 +2106,7 @@ pub fn install_self_update(
         cleanup(&tmp_root);
         return Err(crate::tf!("写入新版本程序失败：{e}"));
     }
+    log(crate::i18n::tr("新版本程序文件已写入"));
 
     let mut copied_files = Vec::new();
     let mut warnings = Vec::new();
@@ -1883,8 +2118,10 @@ pub fn install_self_update(
             let schema_dst = install_dir.join("config").join("schemas");
             if let Err(e) = copy_dir_contents(&schema_src, &schema_dst) {
                 warnings.push(crate::tf!("同步内置模板失败：{e}"));
+                log(&crate::tf!("同步内置模板失败：{e}"));
             } else {
                 copied_files.push("config/schemas".into());
+                log(crate::i18n::tr("已同步内置模板（config/schemas）"));
             }
         }
         for rel in ["config/release-notes.json", "config/hardware-db.json", "README.md", "README.zh-CN.md", "LICENSE"] {
@@ -1895,15 +2132,23 @@ pub fn install_self_update(
                     let _ = std::fs::create_dir_all(parent);
                 }
                 match std::fs::copy(&src, &dst) {
-                    Ok(_) => copied_files.push(rel.to_string()),
-                    Err(e) => warnings.push(crate::tf!("同步 {rel} 失败：{e}")),
+                    Ok(_) => {
+                        copied_files.push(rel.to_string());
+                        log(&crate::tf!("已同步 {rel}"));
+                    }
+                    Err(e) => {
+                        warnings.push(crate::tf!("同步 {rel} 失败：{e}"));
+                        log(&crate::tf!("同步 {rel} 失败：{e}"));
+                    }
                 }
             }
         }
     }
     let _ = extracted;
     cleanup(&tmp_root);
+    log(crate::i18n::tr("已清理临时更新文件"));
     stage("done");
+    log(&crate::tf!("v{} 安装完成", info.latest));
     Ok(SelfUpdateInstallResult {
         version: info.latest.clone(),
         exe_path: current_exe.to_string_lossy().to_string(),
@@ -2087,6 +2332,42 @@ mod tests {
         // 普通语义版本仍然按数值比较。
         assert!(has_update(Some("github-release"), "v1.6.6", "1.6.5"));
         assert!(!has_update(Some("github-release"), "v1.6.5", "1.6.5"));
+    }
+
+    #[test]
+    fn run_command_streams_stdout_to_log_callback() {
+        let lines: Mutex<Vec<String>> = Mutex::new(Vec::new());
+        let cb = |line: &str| lines.lock().unwrap().push(line.to_string());
+        let (code, out) = run_command(
+            "cmd.exe",
+            &["/D".into(), "/C".into(), "echo STREAM_HELLO_123".into()],
+            10_000,
+            Some(&cb),
+        );
+        assert_eq!(code, 0);
+        assert!(out.contains("STREAM_HELLO_123"));
+        let got = lines.lock().unwrap().clone();
+        assert!(
+            got.iter().any(|l| l.contains("STREAM_HELLO_123")),
+            "streamed lines: {got:?}"
+        );
+    }
+
+    #[test]
+    fn update_progress_keeps_logs_across_phase_changes() {
+        let paths = AppPaths::from_exe();
+        let runner = ServiceRunner::new(paths.clone(), None);
+        let mgr = UpdateManager::new(paths, runner, Arc::new(|| AppSettings::default()));
+        mgr.set_download("svc", "download", 512, 1024, 50, "下载中");
+        mgr.log_line("svc", "$ tool update --asset a.zip");
+        mgr.log_line("svc", "output line");
+        mgr.set_prog("svc", "install", -1, "正在应用");
+        let p = mgr.progress("svc").unwrap();
+        assert_eq!(p.downloaded, 512);
+        assert_eq!(p.total, 1024);
+        assert_eq!(p.logs.len(), 2);
+        assert!(p.logs[0].contains("tool update"));
+        assert_eq!(p.phase, "install");
     }
 }
 

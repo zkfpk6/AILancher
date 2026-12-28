@@ -900,32 +900,7 @@ fn render_version(root: &Root, pal: &Palette, owner: &WeakEntity<Root>, st: Vers
 
     right = right.child(ver_row);
 
-    // 进度卡
-    let prog = root.update_mgr.progress(&def.id);
-    if u.installing {
-        let p = prog.clone();
-        let pct = p.as_ref().map(|p| p.percent.clamp(0, 100)).unwrap_or(0);
-        let msg = p.as_ref().map(|p| format!("{}（{} · {}%）", p.message, p.phase, p.percent)).unwrap_or_else(|| ail_core::i18n::tr("正在准备安装…").into());
-        right = right.child(
-            div()
-                .mt(px(14.0))
-                .p(px(14.0))
-                .radius(tokens::R_M)
-                .bg(pal.surface_2)
-                .border_1()
-                .border_color(pal.outline_var)
-                .child(div().text_size(px(12.5)).font_weight(FontWeight::MEDIUM).child(msg))
-                .child(
-                    div()
-                        .mt(px(10.0))
-                        .w_full()
-                        .h(px(6.0))
-                        .radius(tokens::R_FULL)
-                        .bg(pal.surface_3)
-                        .child(div().w(arc_gpui::gpui_kit::Length::Definite(arc_gpui::gpui_kit::DefiniteLength::Fraction(if pct > 0 { pct as f32 / 100.0 } else { 0.15 }))).h_full().radius(tokens::R_FULL).bg(pal.p)),
-                ),
-        );
-    }
+    // 安装进度与命令详情统一显示在独立下载窗口中，版本弹窗本身不再展示进度卡。
 
     let mut notes_scroll = div().id("m-ver-notes").w_full().min_w(px(0.0)).mt(px(14.0)).flex_1().min_h(px(0.0)).overflow_y_scrollbar();
     if let Some(r) = sel_rel {
@@ -1009,16 +984,6 @@ fn render_version(root: &Root, pal: &Palette, owner: &WeakEntity<Root>, st: Vers
     });
 
     let mut foot_btns: Vec<AnyElement> = Vec::new();
-    if u.installing {
-        let ow = owner.clone();
-        foot_btns.push(widgets::btn_id(pal, "v-cancel-install", BtnKind::Danger, Some("close"), ail_core::i18n::tr("取消下载/安装"), false, true, move |_ev, _w, cx| {
-            ow.update(cx, |r, rcx| {
-                r.update_mgr.cancel_install();
-                rcx.notify();
-            })
-            .ok();
-        }).into_any_element());
-    }
     if let Some(rurl) = releases_url {
         let ow = owner.clone();
         foot_btns.push(widgets::btn_id(pal, "v-open-releases", BtnKind::Text, Some("external"), ail_core::i18n::tr("Releases 页面"), false, true, move |_ev, _w, cx| {
@@ -1035,7 +1000,7 @@ fn render_version(root: &Root, pal: &Palette, owner: &WeakEntity<Root>, st: Vers
             .ok();
         }
     }).into_any_element());
-    foot_btns.push(widgets::btn_id(pal, "v-close-btn", BtnKind::Outlined, None, ail_core::i18n::tr("关闭"), false, !u.installing, {
+    foot_btns.push(widgets::btn_id(pal, "v-close-btn", BtnKind::Outlined, None, ail_core::i18n::tr("关闭"), false, true, {
         let ow = owner.clone();
         move |_ev, _w, cx| { ow.update(cx, |r, cx| r.close_modal(cx)).ok(); }
     }).into_any_element());
@@ -1048,9 +1013,7 @@ fn render_version(root: &Root, pal: &Palette, owner: &WeakEntity<Root>, st: Vers
                 if needs_deploy {
                     r.deploy_service_async(&sid, rcx);
                 } else {
-                    let mgr = r.update_mgr.clone();
-                    mgr.install(&sid, tag);
-                    rcx.notify();
+                    r.start_service_update(&sid, tag, rcx);
                 }
             })
             .ok();
@@ -1869,7 +1832,7 @@ fn fmt_update_eta(secs: u64) -> String {
 }
 
 fn render_self_update(
-    _root: &Root,
+    root: &Root,
     pal: &Palette,
     owner: &WeakEntity<Root>,
     st: &SelfUpdateModalState,
@@ -1967,111 +1930,14 @@ fn render_self_update(
     } else {
         body = body.child(uf::desc_text(pal, ail_core::i18n::tr("尚未检查。")));
     }
-    if st.installing {
-        let msg = if st.install_msg.is_empty() { ail_core::i18n::tr("正在下载并安装新版本，请勿关闭应用…") } else { &st.install_msg };
-        body = body.child(uf::alert(pal, "info", ail_core::i18n::tr("正在更新"), msg));
-        let (stage_label, pct) = match st.phase {
-            2 => (ail_core::i18n::tr("正在解压更新包…").to_string(), 100.0_f64),
-            3 => (ail_core::i18n::tr("正在安装新版本文件…").to_string(), 100.0_f64),
-            4 => (ail_core::i18n::tr("正在准备重启…").to_string(), 100.0_f64),
-            _ => {
-                let p = if st.total > 0 {
-                    (st.downloaded as f64 / st.total as f64 * 100.0).clamp(0.0, 100.0)
-                } else {
-                    // 服务器未返回 Content-Length 时用往返动画表示仍在下载。
-                    let ms = std::time::SystemTime::now()
-                        .duration_since(std::time::UNIX_EPOCH)
-                        .map(|d| d.as_millis() as f64)
-                        .unwrap_or(0.0);
-                    let t = ((ms % 1400.0) / 1400.0) as f64;
-                    10.0 + if t <= 0.5 { t * 2.0 } else { (1.0 - t) * 2.0 } * 78.0
-                };
-                (ail_core::i18n::tr("正在下载更新包…").to_string(), p)
-            }
-        };
-        let mut detail = if st.phase <= 1 {
-            let mut s = if st.total > 0 {
-                ail_core::tf!("已下载 {} / {}", fmt_bytes(st.downloaded), fmt_bytes(st.total))
-            } else {
-                ail_core::tf!("已下载 {}", fmt_bytes(st.downloaded))
-            };
-            if st.speed_bps > 0.5 {
-                s.push_str(" · ");
-                s.push_str(&ail_core::tf!("下载速度 {}", fmt_update_speed(st.speed_bps)));
-                if st.total > st.downloaded {
-                    let rem = ((st.total - st.downloaded) as f64 / st.speed_bps).ceil().max(1.0) as u64;
-                    s.push_str(" · ");
-                    s.push_str(&fmt_update_eta(rem));
-                }
-            }
-            s
-        } else {
-            match st.phase {
-                2 => ail_core::tf!("更新包下载完成（{}），正在校验并解压", fmt_bytes(st.downloaded)),
-                3 => ail_core::i18n::tr("文件已解压，正在写入程序目录并同步内置模板…").to_string(),
-                _ => ail_core::i18n::tr("更新已安装，即将自动重启 AILancher…").to_string(),
-            }
-        };
-        if st.phase <= 1 && detail.is_empty() {
-            detail = ail_core::i18n::tr("正在建立连接…").to_string();
-        }
-        let show_pct = st.phase > 1 || st.total > 0;
-        body = body.child(
-            div()
-                .w_full()
-                .p(px(14.0))
-                .radius(tokens::R_M)
-                .bg(pal.surface_1)
-                .border_1()
-                .border_color(pal.outline_var)
-                .flex()
-                .flex_col()
-                .gap(px(9.0))
-                .child(
-                    div()
-                        .w_full()
-                        .flex()
-                        .items_center()
-                        .justify_between()
-                        .gap(px(12.0))
-                        .child(div().text_size(px(12.5)).font_weight(FontWeight::SEMIBOLD).child(stage_label))
-                        .child(
-                            div()
-                                .font_family(tokens::MONO)
-                                .text_size(px(12.0))
-                                .text_color(pal.p)
-                                .child(if show_pct { format!("{:.0}%", pct) } else { String::new() }),
-                        ),
-                )
-                .child(widgets::FlexBar::render(pal.surface_3, pct, pal.p, 8.0, 99.0))
-                .child(
-                    div()
-                        .w_full()
-                        .text_size(px(11.5))
-                        .line_height(px(17.0))
-                        .text_color(pal.on_surface_dim)
-                        .child(detail),
-                ),
-        );
-    }
-    if st.install_done {
-        let msg = if st.install_msg.is_empty() { ail_core::i18n::tr("更新已安装，即将自动重启 AILancher…") } else { &st.install_msg };
-        body = body.child(uf::alert(pal, "ok", ail_core::i18n::tr("更新完成"), msg));
-    }
-    if let Some(err) = &st.install_error {
-        body = body.child(uf::alert(pal, "err", ail_core::i18n::tr("自动更新失败"), err));
-        body = body.child(uf::desc_text(
-            pal,
-            ail_core::i18n::tr("程序文件未被改动或已回滚；可点「重新检查」重试，或点「前往下载」手动下载发布包覆盖 ailauncher.exe。"),
-        ));
-    }
+    // 下载进度、速度、阶段与命令详情统一在独立的下载窗口展示，本弹窗不再显示。
 
-    let busy = st.checking || st.installing || st.install_done;
+    let busy = st.checking || root.self_update_running;
     let mut btns: Vec<AnyElement> = Vec::new();
     if let Some(info) = st.info.as_ref().filter(|i| i.has_update && !st.checking) {
         let can_install = info.asset_url.as_deref().map(|u| !u.trim().is_empty()).unwrap_or(false);
         if can_install {
-            let installing = st.installing;
+            let installing = root.self_update_running;
             let enabled = !busy;
             btns.push(
                 widgets::btn_id(

@@ -62,7 +62,7 @@ impl Root {
         });
     }
 
-    /// 在后台线程执行模板一键部署，完成后刷新服务并提示。
+    /// 在后台线程执行模板一键部署，进度与命令详情显示在独立窗口，完成后刷新服务并提示。
     pub fn deploy_service_async(&mut self, id: &str, cx: &mut Context<Root>) {
         let Some(def) = self.defs.iter().find(|d| d.id.eq_ignore_ascii_case(id)).cloned() else {
             self.toast(ail_core::i18n::tr("找不到该服务"), ToastLevel::Error, cx);
@@ -73,16 +73,125 @@ impl Root {
             return;
         }
         self.deploying = Some(def.id.clone());
+        self.modal = None;
+        self.svc_closing = false;
         let paths = self.paths.clone();
         let settings = self.settings.clone();
         let id_c = def.id.clone();
-        spawn_bg(cx, move || {
-            let res = ail_core::deploy::deploy_service(&def, &paths, &settings);
-            match res {
-                Ok(msg) => BgMsg::DeployDone { id: id_c, ok: true, msg },
-                Err(e) => BgMsg::DeployDone { id: id_c, ok: false, msg: e },
+        let name = if def.name.trim().is_empty() { def.id.clone() } else { def.name.clone() };
+        let dir = ail_core::deploy::target_dir(&def, &paths);
+        let task = crate::download_win::TaskHandle::new();
+        let source = crate::download_win::DownloadSource::Task(task.clone());
+        self.open_download_window(
+            ail_core::tf!("部署 {}", name),
+            ail_core::tf!("目标目录：{}", dir.display()),
+            source,
+            cx,
+        );
+        let task_bg = task.clone();
+        let task_emit = task_bg.clone();
+        let (tx, rx) = std::sync::mpsc::channel::<BgMsg>();
+        let _ = std::thread::Builder::new()
+            .name("ail-deploy".into())
+            .spawn(move || {
+                let res = ail_core::deploy::deploy_service_with_events(
+                    &def,
+                    &paths,
+                    &settings,
+                    &move |ev| task_emit.apply_event(ev),
+                );
+                let msg = match res {
+                    Ok(msg) => {
+                        task_bg.finish(true, msg.clone());
+                        BgMsg::DeployDone { id: id_c, ok: true, msg }
+                    }
+                    Err(e) => {
+                        task_bg.finish(false, e.clone());
+                        BgMsg::DeployDone { id: id_c, ok: false, msg: e }
+                    }
+                };
+                let _ = tx.send(msg);
+            });
+        // 部署跑在独立线程里，界面用异步定时器轮询完成消息，不能阻塞 background_executor。
+        cx.spawn(async move |this, cx| loop {
+            cx.background_executor().timer(Duration::from_millis(120)).await;
+            match rx.try_recv() {
+                Ok(msg) => {
+                    let _ = this.update(cx, |r, rcx| {
+                        r.bg_queue.push(msg);
+                        rcx.notify();
+                    });
+                    break;
+                }
+                Err(std::sync::mpsc::TryRecvError::Disconnected) => break,
+                Err(std::sync::mpsc::TryRecvError::Empty) => {}
             }
-        });
+        })
+        .detach();
+        cx.notify();
+    }
+
+    /// 启动服务更新安装：关闭版本弹窗，打开独立下载窗口展示进度与命令详情。
+    pub fn start_service_update(
+        &mut self,
+        id: &str,
+        tag: Option<String>,
+        cx: &mut Context<Root>,
+    ) {
+        let u = self.update_mgr.get(id);
+        if u.installing {
+            return;
+        }
+        let name = self
+            .defs
+            .iter()
+            .find(|d| d.id.eq_ignore_ascii_case(id))
+            .map(|d| {
+                if d.name.trim().is_empty() {
+                    d.id.clone()
+                } else {
+                    d.name.clone()
+                }
+            })
+            .unwrap_or_else(|| id.to_string());
+        let target = tag
+            .as_deref()
+            .or(u.latest.as_deref())
+            .unwrap_or("")
+            .trim()
+            .trim_start_matches(['v', 'V'])
+            .to_string();
+        let current = u
+            .current
+            .as_deref()
+            .unwrap_or("")
+            .trim()
+            .trim_start_matches(['v', 'V'])
+            .to_string();
+        let subtitle = if current.is_empty() {
+            if target.is_empty() {
+                ail_core::i18n::tr("正在安装新版本").to_string()
+            } else {
+                format!("v{target}")
+            }
+        } else if target.is_empty() {
+            format!("v{current}")
+        } else {
+            format!("v{current} → v{target}")
+        };
+        self.modal = None;
+        self.svc_closing = false;
+        self.update_mgr.install(id, tag);
+        let source = crate::download_win::DownloadSource::ServiceUpdate {
+            mgr: self.update_mgr.clone(),
+            id: id.to_string(),
+        };
+        self.open_download_window(
+            ail_core::tf!("更新 {}", name),
+            subtitle,
+            source,
+            cx,
+        );
         cx.notify();
     }
 
@@ -113,9 +222,10 @@ impl Root {
     }
 
     /// 一键更新：下载当前 Release 资产、替换当前 exe 与内置模板，完成后自动重启应用。
+    /// 进度条、速度与命令/步骤详情在独立的下载窗口中展示，旧弹窗立即关闭。
     pub fn start_self_update_install(&mut self, cx: &mut Context<Root>) {
-        let Some(Modal::SelfUpdate(st)) = self.modal.as_mut() else { return };
-        if st.installing || st.install_done {
+        let Some(Modal::SelfUpdate(st)) = self.modal.as_ref() else { return };
+        if self.self_update_running || st.checking {
             return;
         }
         let Some(info) = st.info.clone().filter(|i| i.has_update) else { return };
@@ -123,125 +233,79 @@ impl Root {
             self.toast(ail_core::i18n::tr("该版本没有可下载的发布附件，请前往发布页手动下载"), ToastLevel::Error, cx);
             return;
         }
-        st.installing = true;
-        st.install_msg = ail_core::tf!("正在下载并安装 v{}，请勿关闭应用…", info.latest);
-        st.install_error = None;
-        st.install_done = false;
-        st.downloaded = 0;
-        st.total = info.asset_size.max(0) as u64;
-        st.speed_bps = 0.0;
-        st.phase = 1; // 下载中
+        self.self_update_running = true;
+        self.modal = None;
+        self.svc_closing = false;
         let settings = self.settings.clone();
         let exe = std::env::current_exe().unwrap_or_else(|_| PathBuf::from("ailauncher.exe"));
-        let prog = Arc::new(SelfUpdateProgressShared::default());
-        prog.active.store(true, ProgOrdering::Relaxed);
-        prog.phase.store(1, ProgOrdering::Relaxed);
-        if info.asset_size > 0 {
-            prog.total.store(info.asset_size as u64, ProgOrdering::Relaxed);
-        }
-        let prog_bg = prog.clone();
-        // 注意：这里不能再用 spawn_bg（共用后台执行器）跑阻塞下载——单一 worker 被阻塞时，
-        // UI 侧依赖 background_executor().timer 的刷新计时器也跟着停摆，进度会一直停在 0%。
-        // 改为独立线程下载/安装，UI 定时器轮询原子进度并接收完成消息。
+        let task = crate::download_win::TaskHandle::new();
+        let source = crate::download_win::DownloadSource::Task(task.clone());
+        let asset_label = info
+            .asset_name
+            .clone()
+            .filter(|s| !s.trim().is_empty())
+            .unwrap_or_else(|| format!("AILancher v{}", info.latest));
+        self.open_download_window(
+            ail_core::tf!("更新 AILancher 到 v{}", info.latest),
+            ail_core::tf!("{} · 当前 v{}", asset_label, info.current),
+            source,
+            cx,
+        );
+        let task_bg = task.clone();
         let (tx, rx) = std::sync::mpsc::channel::<BgMsg>();
         let exe_bg = exe.clone();
-        std::thread::Builder::new()
+        let info_bg = info.clone();
+        let _ = std::thread::Builder::new()
             .name("ail-self-update".into())
             .spawn(move || {
                 let progress_cb = |done: u64, total: Option<u64>| {
-                    prog_bg.downloaded.store(done, ProgOrdering::Relaxed);
-                    if let Some(t) = total {
-                        if t > 0 {
-                            prog_bg.total.store(t, ProgOrdering::Relaxed);
-                        }
-                    }
+                    task_bg.progress(done, total);
                 };
                 let stage_cb = |stage: &'static str| {
-                    let p = match stage {
-                        "extract" => 2u8,
-                        "install" => 3u8,
-                        "done" => 4u8,
-                        _ => 1u8,
+                    let (text, pct) = match stage {
+                        "extract" => (ail_core::i18n::tr("正在解压更新包").to_string(), None),
+                        "install" => (ail_core::i18n::tr("正在安装新版本文件").to_string(), None),
+                        "done" => (ail_core::i18n::tr("更新完成").to_string(), Some(100.0)),
+                        _ => (ail_core::i18n::tr("正在下载更新包").to_string(), Some(0.0)),
                     };
-                    prog_bg.phase.store(p, ProgOrdering::Relaxed);
+                    task_bg.stage(text, pct);
                 };
+                let log_cb = |line: &str| task_bg.log(line);
                 let res = ail_core::updates::install_self_update(
                     &settings,
-                    &info,
+                    &info_bg,
                     &exe_bg,
                     &progress_cb,
                     &stage_cb,
+                    &log_cb,
                 );
-                prog_bg.active.store(false, ProgOrdering::Relaxed);
-                let _ = tx.send(BgMsg::SelfUpdateInstallDone(res));
+                let msg = match res {
+                    Ok(done) => {
+                        let msg = ail_core::tf!("v{} 已安装，正在自动重启…", done.version);
+                        task_bg.finish(true, msg);
+                        BgMsg::SelfUpdateInstallDone(Ok(done))
+                    }
+                    Err(e) => {
+                        task_bg.finish(false, e.clone());
+                        BgMsg::SelfUpdateInstallDone(Err(e))
+                    }
+                };
+                let _ = tx.send(msg);
             })
             .map_err(|e| e.to_string())
             .ok();
-        // 50ms 刷新一次进度条、速度与剩余时间，同时轮询后台线程完成消息。
-        let prog_ui = prog.clone();
-        cx.spawn(async move |this, cx| {
-            let mut prev_bytes = 0u64;
-            let mut prev_at = Instant::now();
-            let mut speed = 0.0f64;
-            loop {
-                cx.background_executor()
-                    .timer(Duration::from_millis(50))
-                    .await;
-                let active = prog_ui.active.load(ProgOrdering::Relaxed);
-                let bytes = prog_ui.downloaded.load(ProgOrdering::Relaxed);
-                let total = prog_ui.total.load(ProgOrdering::Relaxed);
-                let phase = prog_ui.phase.load(ProgOrdering::Relaxed);
-                let now = Instant::now();
-                let dt = now.duration_since(prev_at).as_secs_f64().max(0.001);
-                let inst = if bytes >= prev_bytes {
-                    (bytes - prev_bytes) as f64 / dt
-                } else {
-                    0.0
-                };
-                speed = if speed <= 0.0 {
-                    inst
-                } else {
-                    speed * 0.65 + inst * 0.35
-                };
-                prev_bytes = bytes;
-                prev_at = now;
-                let alive = this.update(cx, |r, rcx| {
-                    if let Some(Modal::SelfUpdate(st)) = r.modal.as_mut() {
-                        if st.installing {
-                            st.downloaded = bytes;
-                            if total > 0 {
-                                st.total = total;
-                            }
-                            st.phase = phase;
-                            st.speed_bps = if phase <= 1 { speed } else { 0.0 };
-                            rcx.notify();
-                        }
-                    }
-                });
-                if alive.is_err() {
+        cx.spawn(async move |this, cx| loop {
+            cx.background_executor().timer(Duration::from_millis(100)).await;
+            match rx.try_recv() {
+                Ok(msg) => {
+                    let _ = this.update(cx, |r, rcx| {
+                        r.bg_queue.push(msg);
+                        rcx.notify();
+                    });
                     break;
                 }
-                match rx.try_recv() {
-                    Ok(msg) => {
-                        let _ = this.update(cx, |r, rcx| {
-                            r.bg_queue.push(msg);
-                            rcx.notify();
-                        });
-                        break;
-                    }
-                    Err(std::sync::mpsc::TryRecvError::Disconnected) => break,
-                    Err(std::sync::mpsc::TryRecvError::Empty) => {}
-                }
-                if !active {
-                    // 线程可能刚发完消息，再给一次机会取出完成态，否则退出。
-                    if let Ok(msg) = rx.try_recv() {
-                        let _ = this.update(cx, |r, rcx| {
-                            r.bg_queue.push(msg);
-                            rcx.notify();
-                        });
-                    }
-                    break;
-                }
+                Err(std::sync::mpsc::TryRecvError::Disconnected) => break,
+                Err(std::sync::mpsc::TryRecvError::Empty) => {}
             }
         })
         .detach();
@@ -1171,15 +1235,13 @@ impl Root {
                         }
                     }
                 }
-                BgMsg::DeployDone { id, ok, msg } => {
+                BgMsg::DeployDone { id, ok, msg: _msg } => {
                     self.deploying = None;
                     if ok {
                         self.reload_services(cx);
                         self.select(&id);
-                        self.toast(ail_core::tf!("部署完成：{msg}"), ToastLevel::Ok, cx);
-                    } else {
-                        self.toast(ail_core::tf!("部署失败：{msg}"), ToastLevel::Error, cx);
                     }
+                    // 结果与命令详情已经在独立下载窗口中展示。
                 }
                 BgMsg::SvcActionDone { id: _id, action, ok, msg } => {
                     if !ok {
@@ -1225,20 +1287,9 @@ impl Root {
                     // 启动自动检查失败不打扰用户（可在关于页手动检查）。
                 }
                 BgMsg::SelfUpdateInstallDone(res) => {
+                    self.self_update_running = false;
                     match res {
                         Ok(done) => {
-                            if let Some(Modal::SelfUpdate(st)) = self.modal.as_mut() {
-                                st.installing = false;
-                                st.install_done = true;
-                                st.install_error = None;
-                                st.phase = 4;
-                                if st.total > 0 {
-                                    st.downloaded = st.total;
-                                }
-                                st.speed_bps = 0.0;
-                                st.install_msg = ail_core::tf!("v{} 已安装，正在自动重启…", done.version);
-                            }
-                            self.toast(ail_core::tf!("已更新到 v{}，正在重启…", done.version), ToastLevel::Ok, cx);
                             match spawn_restart_after_update(&done.exe_path) {
                                 Ok(()) => {
                                     cx.spawn(async move |this, cx| {
@@ -1248,19 +1299,16 @@ impl Root {
                                     .detach();
                                 }
                                 Err(e) => {
-                                    if let Some(Modal::SelfUpdate(st)) = self.modal.as_mut() {
-                                        st.install_done = false;
-                                        st.install_error = Some(ail_core::tf!("程序已替换为新版本，但自动重启失败：{e}。请手动重新打开 AILancher。"));
-                                    }
+                                    self.toast(
+                                        ail_core::tf!("程序已替换为新版本，但自动重启失败：{e}。请手动重新打开 AILancher。"),
+                                        ToastLevel::Error,
+                                        cx,
+                                    );
                                 }
                             }
                         }
-                        Err(e) => {
-                            if let Some(Modal::SelfUpdate(st)) = self.modal.as_mut() {
-                                st.installing = false;
-                                st.install_done = false;
-                                st.install_error = Some(e);
-                            }
+                        Err(_) => {
+                            // 失败详情已显示在独立下载窗口中。
                         }
                     }
                 }

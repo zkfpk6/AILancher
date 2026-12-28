@@ -5,6 +5,7 @@
 //! 启动顺序：解析路径 → 读配置与服务定义 → 起运行器轮询与监控线程 → 建窗口 → 起托盘线程。
 
 mod config_form;
+mod download_win;
 mod drawer;
 mod float_net;
 mod icons;
@@ -316,6 +317,61 @@ fn main() {
                     }
                     rcx.notify();
                 });
+            }
+
+            // 独立下载窗口截图 / 自动化钩子：AIL_DOWNLOAD_DEMO=running|done|failed。
+            if let Ok(demo) = std::env::var("AIL_DOWNLOAD_DEMO") {
+                if !demo.is_empty() {
+                    root.update(cx, |r, rcx| {
+                        let task = crate::download_win::TaskHandle::new();
+                        let source = crate::download_win::DownloadSource::Task(task.clone());
+                        r.open_download_window(
+                            "部署 LibreTV".into(),
+                            "目标目录：E:\\AILancher\\rust\\app\\data\\apps\\libretv".into(),
+                            source,
+                            rcx,
+                        );
+                        let mode = demo.clone();
+                        std::thread::spawn(move || {
+                            task.stage("正在下载 libretv-linux-amd64.tar.gz", Some(0.0));
+                            task.log("$ GET https://github.com/LibreSpark/LibreTV/releases/latest -> C:\\Temp\\libretv.tar.gz");
+                            for i in 1..=4u64 {
+                                let done = i * 2_450_000;
+                                task.progress(done, Some(9_800_000));
+                                task.log(format!("下载块 {i}/4 完成：{}", crate::fmt_bytes(done)));
+                                std::thread::sleep(std::time::Duration::from_millis(450));
+                            }
+                            task.log("已下载 libretv-linux-amd64.tar.gz（9.35 MB）");
+                            if mode == "downloading" {
+                                task.log("$ GET https://github.com/LibreSpark/LibreTV/releases/latest");
+                                loop {
+                                    for p in [3_000_000u64, 4_600_000, 6_200_000, 7_900_000, 9_300_000] {
+                                        task.progress(p, Some(9_800_000));
+                                        std::thread::sleep(std::time::Duration::from_millis(450));
+                                    }
+                                }
+                            }
+                            task.stage("正在解压并安装发布包", None);
+                            task.log("$ tar.exe -xf libretv.tar.gz -C data\\apps\\libretv");
+                            task.log("node server.js --host 0.0.0.0 --port 8081");
+                            std::thread::sleep(std::time::Duration::from_millis(400));
+                            task.stage("正在执行准备命令（1/1）", None);
+                            task.log("$ cmd.exe /D /C echo 准备 Node 环境");
+                            task.log("准备 Node 环境");
+                            match mode.as_str() {
+                                "done" => {
+                                    task.log("已写入服务配置");
+                                    task.finish(true, "已部署到 data\\apps\\libretv，可执行文件 node.exe");
+                                }
+                                "failed" => {
+                                    task.finish(false, "git clone 失败（退出码 128）：repository not found");
+                                }
+                                _ => {}
+                            }
+                        });
+                        rcx.notify();
+                    });
+                }
             }
 
 
