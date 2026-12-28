@@ -1,8 +1,6 @@
 [English](README.md) | 简体中文
 
 <div align="center">
-  <img src="docs/assets/icon.png" alt="AILancher logo" width="104" />
-  <br/>
   <img src="docs/assets/banner.svg" alt="AILancher Banner" width="100%" />
 </div>
 
