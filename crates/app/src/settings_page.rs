@@ -38,7 +38,7 @@ fn tabs() -> [(&'static str, &'static str, &'static str, &'static str); 8] {
     [
         ("appearance", ail_core::i18n::tr("外观"), ail_core::i18n::tr("明暗、配色、语言与动效"), "palette"),
         ("window", ail_core::i18n::tr("窗口与托盘"), ail_core::i18n::tr("关闭行为与默认浏览器"), "windows"),
-        ("network", ail_core::i18n::tr("网络与启动"), ail_core::i18n::tr("代理、GitHub Token、开机启动"), "network"),
+        ("network", ail_core::i18n::tr("网络与启动"), ail_core::i18n::tr("代理、GitHub Token 与镜像站、开机启动"), "network"),
         ("ai", ail_core::i18n::tr("AI 分析"), ail_core::i18n::tr("新增、编辑与调参的智能分析"), "spark"),
         ("logs", ail_core::i18n::tr("日志与采样"), ail_core::i18n::tr("采样历史、上限与日志保留"), "history"),
         ("memory", ail_core::i18n::tr("内存释放"), ail_core::i18n::tr("一键释放时保留的关键进程白名单"), "memory"),
@@ -355,6 +355,7 @@ fn toggle_draft(owner: &WeakEntity<Root>, key: &'static str) -> impl Fn(&ClickEv
                 "trafficOverlay" => r.toggle_traffic_float_draft(cx),
                 "autoStart" => r.settings_draft.auto_start = !r.settings_draft.auto_start,
                 "autoCheckSelfUpdate" => r.settings_draft.auto_check_self_update = !r.settings_draft.auto_check_self_update,
+                "githubMirrorEnabled" => r.settings_draft.github_mirror_enabled = !r.settings_draft.github_mirror_enabled,
                 "sampleHistoryEnabled" => r.settings_draft.sample_history_enabled = !r.settings_draft.sample_history_enabled,
                 _ => {}
             }
@@ -1258,6 +1259,89 @@ fn tab_network(
         .child(token_status)
         .child(uf::desc_text(pal, ail_core::i18n::tr("用于检查更新、下载 Release、在线查询仓库文档；只发往 api.github.com。未填写时匿名限额 60 次/小时，填写后为 5000 次/小时（搜索 30 次/分钟、GraphQL 5000 次/小时）。")));
 
+    // GitHub 镜像站配置与测试
+    let mirror_path = root.paths.github_mirrors_file().to_string_lossy().to_string();
+    let mirror_count = root.settings_draft.github_mirrors.mirrors.iter().filter(|m| m.enabled).count();
+    let mt = &root.mirror_test;
+    let mt_col = match mt.0.as_str() {
+        "ok" => pal.ok,
+        "err" => pal.err,
+        "busy" => pal.p,
+        _ => pal.on_surface_dim,
+    };
+    let mirror_status_src = if mt.1.is_empty() {
+        ail_core::i18n::tr("镜像站列表来自 config/github-mirrors.json；可追加镜像条目后点「重新加载配置」再测试。").to_string()
+    } else {
+        mt.1.clone()
+    };
+    let mut mirror_status = div().mt(px(6.0)).flex().flex_col().gap(px(2.0));
+    for line in mirror_status_src.lines() {
+        mirror_status = mirror_status.child(div().text_size(px(11.5)).text_color(mt_col).child(line.to_string()));
+    }
+    let mirror_block = div()
+        .w_full()
+        .mb(px(18.0))
+        .child(uf::switch_card(
+            pal,
+            "set-sw-ghmirror",
+            ail_core::i18n::tr("启用 GitHub 镜像站"),
+            vec![uf::arg_badge(pal, "githubMirrorEnabled")],
+            ail_core::i18n::tr("默认关闭。开启后检查更新、下载 Release、读取模板/图标、查询仓库资料以及 git clone 都会按配置顺序优先尝试镜像站，失败自动回退下一个镜像与直连；走镜像时不会发送 GitHub Token。"),
+            root.settings_draft.github_mirror_enabled,
+            toggle_draft(owner, "githubMirrorEnabled"),
+        ))
+        .child(
+            div()
+                .mt(px(10.0))
+                .flex()
+                .items_center()
+                .flex_wrap()
+                .gap(px(8.0))
+                .child(widgets::pill(
+                    pal,
+                    &ail_core::tf!("已启用 {} 个镜像站", mirror_count),
+                    pal.p,
+                    pal.p_c,
+                    11.0,
+                ))
+                .child(
+                    div()
+                        .font_family(tokens::MONO)
+                        .text_size(px(11.0))
+                        .text_color(pal.on_surface_dim)
+                        .child(mirror_path.clone()),
+                ),
+        )
+        .child(
+            div()
+                .mt(px(8.0))
+                .flex()
+                .flex_wrap()
+                .items_center()
+                .gap(px(8.0))
+                .child(widgets::btn_id(pal, "set-mirror-open", BtnKind::Outlined, Some("folder"), ail_core::i18n::tr("打开镜像配置"), true, true, {
+                    let dir = mirror_path.clone();
+                    let ow = owner.clone();
+                    move |_ev, _w, cx| {
+                        ow.update(cx, |r, rcx| r.reveal(&dir, rcx)).ok();
+                    }
+                }))
+                .child(widgets::btn_id(pal, "set-mirror-reload", BtnKind::Outlined, Some("refresh"), ail_core::i18n::tr("重新加载配置"), true, true, {
+                    let ow = owner.clone();
+                    move |_ev, _w, cx| {
+                        ow.update(cx, |r, rcx| r.reload_mirror_config(rcx)).ok();
+                    }
+                }))
+                .child(widgets::btn_id(pal, "set-mirror-test", BtnKind::Tonal, Some("network"), if mt.0 == "busy" { ail_core::i18n::tr("测试中…") } else { ail_core::i18n::tr("测试镜像") }, true, mt.0 != "busy", {
+                    let ow = owner.clone();
+                    move |_ev, _w, cx| {
+                        ow.update(cx, |r, rcx| r.test_github_mirrors(rcx)).ok();
+                    }
+                })),
+        )
+        .child(mirror_status)
+        .child(uf::desc_text(pal, ail_core::i18n::tr("配置文件格式：{\"mirrors\":[{\"name\":\"节点名\",\"prefix\":\"https://gh-proxy.org/\",\"enabled\":true}]}。prefix 直接拼在完整 GitHub 原始链接前；查询参数型镜像可写 {url} 占位符。")));
+
     div()
         .child(uf::field_block(
             pal,
@@ -1268,6 +1352,7 @@ fn tab_network(
             Some(ail_core::i18n::tr("只影响启动器自身的联网：检查更新、下载新版本、读取版本信息。各个服务自己的网络不走这里，也不会被改动。「跟随系统」使用 Windows 系统代理；「直连」不使用任何代理；「自定义」填 HTTP 代理地址。").into()),
         ))
         .child(token_block)
+        .child(mirror_block)
         .child(uf::switch_card(
             pal,
             "set-sw-autostart",
@@ -1693,10 +1778,12 @@ fn tab_memory(
 fn tab_files(root: &Root, pal: &Palette, owner: &WeakEntity<Root>) -> AnyElement {
     let p = &root.paths;
     let cards = [
-        (ail_core::i18n::tr("服务模板目录（Schema）"), p.schemas_dir().to_string_lossy().to_string(), ail_core::i18n::tr("可复用的服务蓝图：图标、Git 仓库、字段定义与默认值；不直接显示在服务列表。")),
+        (ail_core::i18n::tr("服务模板目录（Schema）"), p.schemas_dir().to_string_lossy().to_string(), ail_core::i18n::tr("可复用的服务蓝图：图标、Git 仓库、字段定义与默认值；不直接显示在服务列表。首次启动从 GitHub 拉取，不再随安装包分发。")),
+        (ail_core::i18n::tr("服务图标缓存（与模板同目录）"), p.logos_dir().to_string_lossy().to_string(), ail_core::i18n::tr("模板与服务的原图标 PNG 和取色元数据，位于模板目录下的 icons/ 子目录；旧版 data/logos 会自动迁移到这里。")),
+        (ail_core::i18n::tr("GitHub 镜像站配置"), p.github_mirrors_file().to_string_lossy().to_string(), ail_core::i18n::tr("镜像站列表 JSON，可追加节点、前缀与启停状态；总开关在「设置 → 网络与启动」。")),
         (ail_core::i18n::tr("服务实例目录"), p.services_dir().to_string_lossy().to_string(), ail_core::i18n::tr("每个用户服务一个 JSON，只存安装路径、可执行文件、配置文件与排序，并引用一个模板。")),
         (ail_core::i18n::tr("我的改动（用户参数）"), p.overrides_file().to_string_lossy().to_string(), ail_core::i18n::tr("每个服务实例的参数值、附加参数、环境变量与图标/主题色覆盖。")),
-        (ail_core::i18n::tr("全局设置"), p.settings_file().to_string_lossy().to_string(), ail_core::i18n::tr("外观、窗口行为、代理、GitHub Token 与 AI 接口配置。")),
+        (ail_core::i18n::tr("全局设置"), p.settings_file().to_string_lossy().to_string(), ail_core::i18n::tr("外观、窗口行为、代理、GitHub Token、镜像站开关与 AI 接口配置。")),
         (ail_core::i18n::tr("运行日志目录"), p.log_dir().to_string_lossy().to_string(), ail_core::i18n::tr("按服务拆分，受「日志保留时长」自动清理。")),
         (ail_core::i18n::tr("采样历史目录"), p.sample_history_dir().to_string_lossy().to_string(), ail_core::i18n::tr("按天保存的 CPU、内存、显卡采样记录（YYYY-MM-DD.jsonl）。")),
     ];
@@ -1736,9 +1823,24 @@ fn tab_files(root: &Root, pal: &Palette, owner: &WeakEntity<Root>) -> AnyElement
                 move |_ev, _w, cx| {
                     ow.update(cx, |r, cx| r.reload_services(cx)).ok();
                 }
+            }))
+            .child(widgets::btn_id(pal, "set-sync-templates", BtnKind::Tonal, Some("cloud"), if root.syncing_templates { ail_core::i18n::tr("正在拉取模板…") } else { ail_core::i18n::tr("刷新模板与图标") }, true, !root.syncing_templates, {
+                let ow = owner.clone();
+                move |_ev, _w, cx| {
+                    ow.update(cx, |r, cx| r.start_template_sync(true, cx)).ok();
+                }
             })),
     );
-    col.child(uf::desc_text(pal, ail_core::i18n::tr("新增服务先选模板（Schema）再在右侧配置本机路径与参数；模板文件或实例文件变化都会热刷新，不需要重启 AILancher。"))).into_any_element()
+    let tsm = &root.template_sync_msg;
+    if !tsm.1.is_empty() {
+        let col_t = match tsm.0.as_str() { "ok" => pal.ok, "err" => pal.err, _ => pal.p };
+        let mut tbox = div().mb(px(8.0)).flex().flex_col().gap(px(2.0));
+        for line in tsm.1.lines() {
+            tbox = tbox.child(div().text_size(px(11.5)).text_color(col_t).child(line.to_string()));
+        }
+        col = col.child(tbox);
+    }
+    col.child(uf::desc_text(pal, ail_core::i18n::tr("新增服务先选模板（Schema）再在右侧配置本机路径与参数；模板文件或实例文件变化都会热刷新，不需要重启 AILancher。模板与图标不再随压缩包提供：首次启动自动从 GitHub 拉取，之后可点「刷新模板与图标」更新。"))).into_any_element()
 }
 
 fn tab_about(root: &Root, pal: &Palette, owner: &WeakEntity<Root>) -> AnyElement {
@@ -1865,6 +1967,8 @@ pub fn commit_settings(root: &mut Root, cx: &mut Context<Root>) {
 
     s.language = ail_core::i18n::normalize_lang(&s.language).to_string();
     ail_core::i18n::set_lang(&s.language);
+    // 用户可能刚编辑过 config/github-mirrors.json：保存设置时重新加载镜像列表。
+    s.github_mirrors = ail_core::mirror::load_config(&root.paths);
     root.settings = s.clone();
     root.settings_draft = s.clone();
     root.settings_backup = None;

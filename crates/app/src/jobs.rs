@@ -1,7 +1,7 @@
 //! 后台任务封装：网络/磁盘重活放到 background_executor，结果经 `Root.bg_queue` 在 UI 线程 `Render` 顶部统一应用。
 
 use std::collections::{BTreeMap, HashSet, VecDeque};
-use std::io::Read;
+use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::sync::atomic::{AtomicBool as ProgAtomicBool, AtomicU64, AtomicU8, Ordering as ProgOrdering};
@@ -40,6 +40,10 @@ pub enum BgMsg {
     SelfUpdateAutoDone(Result<ail_core::updates::SelfUpdateInfo, String>),
     /// 一键下载并就地安装 AILancher 自身更新。
     SelfUpdateInstallDone(Result<ail_core::updates::SelfUpdateInstallResult, String>),
+    /// GitHub 镜像站逐项测试结果。
+    MirrorTestDone((bool, String)),
+    /// 从 GitHub 拉取/刷新模板与图标。
+    TemplatesSynced(Result<ail_core::templates::TemplateSyncSummary, String>),
 }
 
 impl Root {
@@ -475,6 +479,24 @@ fn tz_offset_secs() -> i64 {
     }
 }
 
+fn append_template_sync_log(paths: &ail_core::paths::AppPaths, line: &str) {
+    let dir = paths.log_dir();
+    let _ = std::fs::create_dir_all(&dir);
+    if let Ok(mut f) = std::fs::OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(dir.join("templates-sync.log"))
+    {
+        let _ = writeln!(f, "[{}] {line}", chrono_like_now());
+    }
+}
+
+fn chrono_like_now() -> String {
+    use std::time::{SystemTime, UNIX_EPOCH};
+    let secs = SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0);
+    format!("{}", secs)
+}
+
 pub fn fmt_ts_local(ts_ms: u64) -> String {
     let secs = (ts_ms / 1000) as i64 + tz_offset_secs();
     let t = secs.rem_euclid(86_400);
@@ -618,6 +640,67 @@ impl Root {
             logo_svc.fetch_one(&def, Some(&ov_c), &settings, true);
             BgMsg::LogoReloaded { id: id_s }
         });
+        cx.notify();
+    }
+
+    /// 首次启动本地没有模板时自动从 GitHub 拉取模板与图标；已有模板时不打扰。
+    pub fn start_template_sync_if_needed(&mut self, cx: &mut Context<Root>) {
+        if self.syncing_templates {
+            return;
+        }
+        if ail_core::schemas::load_schemas(&self.paths).is_empty() {
+            self.start_template_sync(false, cx);
+        }
+    }
+
+    /// 从 GitHub 拉取/刷新模板与图标（后台线程，完成后自动重载服务）。
+    pub fn start_template_sync(&mut self, force_icons: bool, cx: &mut Context<Root>) {
+        if self.syncing_templates {
+            return;
+        }
+        self.syncing_templates = true;
+        self.template_sync_msg = ("busy".into(), ail_core::i18n::tr("正在从 GitHub 拉取模板与图标…").into());
+        let paths = self.paths.clone();
+        let settings = self.settings.clone();
+        append_template_sync_log(&paths, &format!("start force_icons={force_icons} local_schemas={}", ail_core::schemas::load_schemas(&paths).len()));
+        spawn_bg(cx, move || {
+            let started = Instant::now();
+            append_template_sync_log(&paths, "background task started");
+            let res = ail_core::templates::sync_from_github(&paths, &settings, force_icons);
+            let line = match &res {
+                Ok(s) => ail_core::tf!(
+                    "OK {} templates, {} updated, {} icons, {} logo errors, {} template errors, {} ms",
+                    s.templates,
+                    s.updated,
+                    s.logos_ok,
+                    s.logo_errors.len(),
+                    s.errors.len(),
+                    started.elapsed().as_millis()
+                ),
+                Err(e) => ail_core::tf!("ERR {} ({} ms)", e, started.elapsed().as_millis()),
+            };
+            append_template_sync_log(&paths, &line);
+            BgMsg::TemplatesSynced(res)
+        });
+        cx.notify();
+    }
+
+    /// 重新读取 config/github-mirrors.json，并逐个测试镜像站连通性。
+    pub fn test_github_mirrors(&mut self, cx: &mut Context<Root>) {
+        let cfg = ail_core::mirror::load_config(&self.paths);
+        self.settings.github_mirrors = cfg.clone();
+        self.settings_draft.github_mirrors = cfg;
+        self.mirror_test = ("busy".into(), ail_core::i18n::tr("正在测试镜像站…").into());
+        let settings = self.settings.clone();
+        spawn_bg(cx, move || BgMsg::MirrorTestDone(ail_core::mirror::test_mirrors(&settings)));
+        cx.notify();
+    }
+
+    /// 仅重新加载镜像站配置（不测试）。
+    pub fn reload_mirror_config(&mut self, cx: &mut Context<Root>) {
+        let cfg = ail_core::mirror::load_config(&self.paths);
+        self.settings.github_mirrors = cfg.clone();
+        self.settings_draft.github_mirrors = cfg;
         cx.notify();
     }
 
@@ -1212,6 +1295,31 @@ impl Root {
                     self.toast(ail_core::i18n::tr("图标已更新"), ToastLevel::Ok, cx);
                 }
                 BgMsg::LogosBatchDone { loaded: _ } => {}
+                BgMsg::MirrorTestDone((ok, text)) => {
+                    if text.trim().is_empty() {
+                        self.mirror_test = ("err".into(), ail_core::i18n::tr("镜像测试没有返回结果").into());
+                    } else {
+                        self.mirror_test = (if ok { "ok".into() } else { "err".into() }, text);
+                    }
+                }
+                BgMsg::TemplatesSynced(res) => {
+                    self.syncing_templates = false;
+                    match res {
+                        Ok(sum) => {
+                            self.template_sync_msg = ("ok".into(), sum.describe());
+                            self.pick_fresh = true;
+                            self.reload_services(cx);
+                            self.fetch_logos_batch(cx);
+                            // 如果用户正开着设置页，同步刷新镜像/文件页状态即可。
+                            self.toast(sum.describe(), ToastLevel::Ok, cx);
+                        }
+                        Err(e) => {
+                            let msg = ail_core::tf!("拉取模板失败：{}", e);
+                            self.template_sync_msg = ("err".into(), msg.clone());
+                            self.toast(msg, ToastLevel::Error, cx);
+                        }
+                    }
+                }
                 BgMsg::CfgSaved { key, ok, msg } => {
                     if let Some(Modal::Config(st)) = self.modal.as_mut() {
                         st.busy = false;

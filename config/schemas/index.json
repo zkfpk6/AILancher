@@ -1,0 +1,12 @@
+{
+  "schemas": [
+    "alma.json",
+    "basalt.json",
+    "webui.json",
+    "newapi.json",
+    "pansou.json",
+    "tunnel.json",
+    "libretv.json",
+    "easytier.json"
+  ]
+}

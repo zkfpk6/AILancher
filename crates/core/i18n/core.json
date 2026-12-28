@@ -423,5 +423,18 @@
   "更新源缺少 version 字段": "Update source is missing the version field",
   "未配置 update.feedUrl": "update.feedUrl is not configured",
   "温度": "Temperature",
-  "部署失败，已清理半成品目录：{}": "Deployment failed; removed the partial directory: {}"
+  "部署失败，已清理半成品目录：{}": "Deployment failed; removed the partial directory: {}",
+  "git clone 失败（{last_fail}）": "git clone failed ({})",
+  "git clone 失败（{last_fail}），准备尝试下一个地址": "git clone failed ({}), trying next address",
+  "✗ {} · HTTP {}（返回内容不是有效 JSON）": "✗ {} · HTTP {} (response is not valid JSON)",
+  "克隆失败，回退尝试：{}": "Clone failed, trying fallback: {}",
+  "创建模板目录失败：{e}": "Failed to create template directory: {}",
+  "启用 GitHub 镜像站，克隆地址：{}": "GitHub mirrors enabled, cloning via: {}",
+  "未获取到图标": "no icon fetched",
+  "读取模板目录失败（{idx_err}；Contents API：{e}）": "Failed to read template listing ({}; Contents API: {})",
+  "读取模板目录失败（{idx_err}；Contents API HTTP {}）": "Failed to read template listing ({}; Contents API HTTP {})",
+  "远端模板目录为空或格式不正确（{idx_err}）": "Remote template listing is empty or invalid ({})",
+  "✓ {} · {} ms · {} KB": "✓ {} · {} ms · {} KB",
+  "✗ {} · {}": "✗ {} · {}",
+  "已同步 {} 个模板（更新 {} 个），图标 {} 个成功": "Synced {} templates ({} updated), {} icons fetched"
 }

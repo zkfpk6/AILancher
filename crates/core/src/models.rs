@@ -387,6 +387,11 @@ pub struct AppSettings {
     /// GitHub 个人访问令牌（可选）。
     #[serde(alias = "gitHubToken")]
     pub github_token: Option<String>,
+    /// 是否启用 GitHub 镜像站（默认关闭）。镜像站列表在 `config/github-mirrors.json`。
+    pub github_mirror_enabled: bool,
+    /// 从 `config/github-mirrors.json` 加载的镜像站列表（运行期字段，不写回 settings.json）。
+    #[serde(skip)]
+    pub github_mirrors: crate::mirror::GithubMirrorConfig,
     /// 运行日志保留天数。
     pub log_retention_days: i32,
     /// 有服务运行时每 2 秒检测一次，达到阈值才记录采样。
@@ -539,6 +544,8 @@ impl Default for AppSettings {
             proxy_mode: "system".into(),
             proxy_url: None,
             github_token: None,
+            github_mirror_enabled: false,
+            github_mirrors: crate::mirror::GithubMirrorConfig::default(),
             log_retention_days: 30,
             sample_history_enabled: true,
             sample_history_threshold: 90.0,

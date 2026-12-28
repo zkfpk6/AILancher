@@ -46,3 +46,5 @@ pub mod web;
 pub mod deploy;
 pub mod task;
 pub mod cache;
+pub mod mirror;
+pub mod templates;

@@ -1,6 +1,24 @@
 {
   "versions": [
     {
+      "version": "1.6.18",
+      "date": "2026-12-28",
+      "items": [
+        "新增 GitHub 镜像站功能（默认关闭）：设置 → 网络与启动 可开关镜像站；镜像列表在 `config/github-mirrors.json` 以 JSON 配置，可直接追加节点并设置 `name`、`prefix`、`enabled`，页面支持打开配置、重新加载与逐项测试（显示每个镜像的成功/耗时/大小）。",
+        "开启镜像站后，所有 GitHub 请求尽可能优先走镜像：API、raw、Release 资产下载、模板/图标拉取、头像等 HTTP(S) 请求与 git clone 都会按配置顺序尝试镜像，失败自动回退下一个镜像与直连；为避免 Token 泄露，走镜像时不携带 GitHub Authorization 头。",
+        "服务图标缓存与模板统一目录树：图标缓存迁移到 `config/schemas/icons/`（与 `config/schemas/*.json` 同文件夹），旧 `data/logos/` 首次启动自动迁移；设置页文件页同步展示新目录。",
+        "服务模板（Schema）不再内嵌进程序或随 Release zip 提供：新增 `config/schemas/index.json` 清单，首次启动且本地没有模板时自动从 GitHub 拉取全部模板与图标；模板选择器与设置页文件页新增「刷新模板与图标」，只更新远端清单中的模板，保留用户自建模板；应用自更新不再从 zip 同步模板。",
+        "新增 GitHub 镜像配置/改写/回退/Token 隔离单元测试、模板清单与模板解析测试、旧图标目录迁移测试，以及实网首次启动拉取 8 个模板与 8 个图标、4 个默认镜像逐项连通性验证。"
+      ],
+      "itemsEn": [
+        "Added GitHub mirrors (off by default): toggle under Settings → Network & Startup; mirror entries live in `config/github-mirrors.json` as JSON and can be appended with `name`, `prefix` and `enabled`. The page can open the config, reload it, and test each mirror (showing success, latency and size).",
+        "When mirrors are enabled, all GitHub requests prefer mirrors: API, raw, Release asset downloads, template/icon fetches, avatars and git clone try mirrors in configured order, falling back to the next mirror and direct connection. GitHub Authorization headers are never sent to mirrors to avoid token leakage.",
+        "Service icon cache now shares the template folder tree: icons move to `config/schemas/icons/` alongside `config/schemas/*.json`, and legacy `data/logos/` migrates automatically on first launch; the Settings files tab shows the new folder.",
+        "Service templates (Schema) are no longer embedded or bundled in the Release zip: a new `config/schemas/index.json` manifest lists templates, and first launch with no local templates fetches all templates and icons from GitHub. The template picker and Settings files tab add “Refresh templates & icons”, updating only manifest templates and preserving user-created templates; app self-update no longer syncs templates from the zip.",
+        "Added unit tests for mirror config/rewrite/fallback/token isolation, template manifest and schema parsing, legacy icon migration, plus live verification of fetching 8 templates and 8 icons on first launch and testing all 4 default mirrors."
+      ]
+    },
+    {
       "version": "1.6.17",
       "date": "2026-12-28",
       "items": [

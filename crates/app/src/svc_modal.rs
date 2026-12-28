@@ -1067,6 +1067,15 @@ pub fn render_pick_schema(
             ),
     );
 
+    let tsm = &root.template_sync_msg;
+    if !tsm.1.is_empty() {
+        let col_t = match tsm.0.as_str() { "ok" => pal.ok, "err" => pal.err, _ => pal.p };
+        let mut tbox = div().w_full().mb(px(12.0)).flex().flex_col().gap(px(2.0));
+        for line in tsm.1.lines() {
+            tbox = tbox.child(div().text_size(px(11.5)).text_color(col_t).child(line.to_string()));
+        }
+        body = body.child(tbox);
+    }
     if all_list.is_empty() {
         body = body.child(
             div()
@@ -1077,7 +1086,11 @@ pub fn render_pick_schema(
                 .justify_center()
                 .text_size(px(13.0))
                 .text_color(pal.on_surface_dim)
-                .child(ail_core::i18n::tr("还没有可用模板，可以点下方「新建空白模板」或「自定义新增」。")),
+                .child(if root.syncing_templates {
+                    ail_core::i18n::tr("正在从 GitHub 拉取模板与图标，请稍候…").to_string()
+                } else {
+                    ail_core::i18n::tr("还没有可用模板：点「刷新模板与图标」从 GitHub 拉取，或新建空白模板 / 自定义新增。").to_string()
+                }),
         );
     } else if list.is_empty() {
         body = body.child(
@@ -1171,6 +1184,10 @@ pub fn render_pick_schema(
             .flex()
             .items_center()
             .gap(px(8.0))
+            .child(widgets::btn_id(pal, "pick-refresh-templates", BtnKind::Outlined, Some("refresh"), if root.syncing_templates { ail_core::i18n::tr("拉取中…") } else { ail_core::i18n::tr("刷新模板与图标") }, true, !root.syncing_templates, {
+                let ow = owner.clone();
+                move |_ev, _w, cx| { ow.update(cx, |r, rcx| r.start_template_sync(true, rcx)).ok(); }
+            }))
             .child(widgets::btn_id(pal, "pick-new-template", BtnKind::Outlined, Some("plus"), ail_core::i18n::tr("新建空白模板"), true, true, {
                 let ow = owner.clone();
                 move |_ev, _w, cx| { ow.update(cx, |r, rcx| r.open_new_schema_modal(rcx)).ok(); }

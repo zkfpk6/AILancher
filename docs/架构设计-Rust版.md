@@ -6,7 +6,7 @@
 
 - `crates/core`（`ail-core`）：数据模型、配置读写、模板/实例合并、命令构建、服务运行器、监控、更新、网络与部署等纯逻辑。
 - `crates/app`（`ail-app` → `ailauncher.exe`）：GPUI 界面与桌面集成（主窗、侧边抽屉、弹窗、服务页、设置页、托盘、流量悬浮窗、悬停详情窗）。
-- `config/schemas/*.json`：8 个内置服务模板（Alma、Basalt、Open WebUI、New API、PanSou、Cloudflare Tunnel、LibreTV、EasyTier），统一存放在仓库根 `config/`，编译期嵌入并在首次运行补齐到 `app/config/schemas/`；随 Release zip 一并分发。
+- `config/schemas/*.json` + `index.json`：8 个服务模板源文件与清单（Alma、Basalt、Open WebUI、New API、PanSou、Cloudflare Tunnel、LibreTV、EasyTier），保留在仓库供远端拉取；不再内嵌进程序或随 Release zip 分发，首次启动从 GitHub 拉取到 `app/config/schemas/`，图标缓存位于 `app/config/schemas/icons/`，之后可刷新。
 - `crates/core/assets/pansou-gateway.exe`：PanSou 网关内置资源，经 `include_bytes!` 随程序发布。
 
 ## 2. 数据目录（全部相对程序目录推导）

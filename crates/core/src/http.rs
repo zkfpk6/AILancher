@@ -227,6 +227,12 @@ impl HttpClient {
         self.request("GET", url, timeout_ms, &headers, None)
     }
 
+    /// 绕过 GitHub 镜像改写的 GET（用于逐项测试镜像站本身，避免测试请求又被改写）。
+    pub fn get_raw(&self, url: &str, timeout_ms: u32) -> Result<HttpResp, String> {
+        let headers = vec![("User-Agent".to_string(), "AILancher-Rust".to_string())];
+        self.request_raw("GET", url, timeout_ms, &headers, None)
+    }
+
     pub fn post_json(&self, url: &str, body: &[u8], timeout_ms: u32, extra: &[(String, String)]) -> Result<HttpResp, String> {
         let mut headers = vec![
             ("Content-Type".to_string(), "application/json".to_string()),
@@ -236,7 +242,58 @@ impl HttpClient {
         self.request("POST", url, timeout_ms, &headers, Some(body))
     }
 
+    /// 统一请求入口：启用 GitHub 镜像站时，对 GitHub URL 按配置顺序依次尝试镜像，
+    /// 失败（网络错误或非 2xx）自动回退下一个镜像，最后回退直连。
+    /// 走镜像时移除 Authorization，避免把 GitHub Token 泄露给第三方镜像站。
     pub fn request(
+        &self,
+        method: &str,
+        url: &str,
+        timeout_ms: u32,
+        headers: &[(String, String)],
+        body: Option<&[u8]>,
+    ) -> Result<HttpResp, String> {
+        let candidates = crate::mirror::candidates(
+            self.settings.github_mirror_enabled,
+            &self.settings.github_mirrors,
+            url,
+        );
+        let last_idx = candidates.len().saturating_sub(1);
+        let mut last_err = String::new();
+        for (idx, cand) in candidates.iter().enumerate() {
+            let via_mirror = cand != url;
+            let call_headers: Vec<(String, String)> = if via_mirror {
+                headers
+                    .iter()
+                    .filter(|(k, _)| !k.eq_ignore_ascii_case("authorization"))
+                    .cloned()
+                    .collect()
+            } else {
+                headers.to_vec()
+            };
+            match self.request_raw(method, cand, timeout_ms, &call_headers, body) {
+                Ok(resp) => {
+                    if resp.ok() || idx == last_idx {
+                        return Ok(resp);
+                    }
+                    last_err = crate::tf!("HTTP {}", resp.status);
+                }
+                Err(e) => {
+                    if idx == last_idx {
+                        return Err(e);
+                    }
+                    last_err = e;
+                }
+            }
+        }
+        Err(if last_err.is_empty() {
+            crate::i18n::tr("网络请求失败").to_string()
+        } else {
+            last_err
+        })
+    }
+
+    fn request_raw(
         &self,
         method: &str,
         url: &str,
@@ -344,7 +401,45 @@ impl HttpClient {
     }
 
     /// 流式下载到指定文件，支持 `cancel` 中止与进度回调。
+    /// 启用镜像站时优先走镜像，失败或非 2xx 自动回退下一个镜像与直连；用户取消时立即停止。
     pub fn download(
+        &self,
+        url: &str,
+        dest: &Path,
+        timeout_ms: u32,
+        cancel: &AtomicBool,
+        progress: &dyn Fn(u64, Option<u64>),
+    ) -> Result<(), String> {
+        // 先校验 URL 格式，保证非法链接即使处于取消状态也返回格式错误。
+        let _ = parse_url(url)?;
+        let candidates = crate::mirror::candidates(
+            self.settings.github_mirror_enabled,
+            &self.settings.github_mirrors,
+            url,
+        );
+        let mut last_err = String::new();
+        for cand in candidates {
+            if cancel.load(Ordering::Relaxed) {
+                return Err(crate::i18n::tr("已取消下载").into());
+            }
+            match self.download_raw(&cand, dest, timeout_ms, cancel, progress) {
+                Ok(()) => return Ok(()),
+                Err(e) => {
+                    if cancel.load(Ordering::Relaxed) {
+                        return Err(e);
+                    }
+                    last_err = e;
+                }
+            }
+        }
+        Err(if last_err.is_empty() {
+            crate::i18n::tr("下载失败").to_string()
+        } else {
+            last_err
+        })
+    }
+
+    fn download_raw(
         &self,
         url: &str,
         dest: &Path,

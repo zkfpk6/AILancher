@@ -2290,18 +2290,8 @@ pub fn install_self_update(
     let mut copied_files = Vec::new();
     let mut warnings = Vec::new();
     if let Some(root) = pkg_root {
-        // 只同步内置资源；不触碰用户的 config/services、data 与设置。
-        let schema_src = root.join("config").join("schemas");
-        if schema_src.is_dir() {
-            let schema_dst = install_dir.join("config").join("schemas");
-            if let Err(e) = copy_dir_contents(&schema_src, &schema_dst) {
-                warnings.push(crate::tf!("同步内置模板失败：{e}"));
-                log(&crate::tf!("同步内置模板失败：{e}"));
-            } else {
-                copied_files.push("config/schemas".into());
-                log(crate::i18n::tr("已同步内置模板（config/schemas）"));
-            }
-        }
+        // 只同步程序自带资源；不触碰用户的 config/services、data 与设置。
+        // 模板（config/schemas）已改为首次启动从 GitHub 拉取、之后手动刷新，不再随更新包分发。
         for rel in ["config/release-notes.json", "config/hardware-db.json", "README.md", "README.zh-CN.md", "LICENSE"] {
             let src = root.join(rel);
             if src.is_file() {

@@ -2,6 +2,13 @@
 
 > 每个版本也提供独立文档：`docs/versions/v1.6.N.md`。历史版本只增不删；新版本发布时必须同步更新本文件、`versions/`、`config/release-notes.json` 与 Cargo 版本。
 
+## v1.6.18（2026-12-28）
+
+- **GitHub 镜像站（默认关闭）**：设置 → 网络与启动 可开关、打开配置、重新加载并逐个测试镜像；`config/github-mirrors.json` 通过 JSON 配置并支持追加节点（`name` / `prefix` / `enabled`，支持 `{url}` 占位符），首次缺失时生成 4 个默认镜像。
+- **GitHub 请求优先走镜像并自动回退**：统一 HTTP 客户端与 git clone 对 GitHub URL 按配置顺序优先尝试镜像，失败回退下一个镜像与直连；走镜像不发送 GitHub Token。
+- **图标缓存与模板同目录树**：`config/schemas/icons/` 存放图标 PNG 与取色元数据；旧 `data/logos/` 首次启动自动迁移。
+- **模板不再内嵌/不进 Release zip**：新增 `config/schemas/index.json`；首次启动本地无模板时自动从 GitHub 拉取模板与图标，模板选择器/设置页可手动刷新并保留自建模板；应用自更新不再同步 zip 内模板。
+- **验证**：新增镜像改写/回退/Token 隔离/模板清单/迁移测试；实网验证 4 个默认镜像与首次启动 8 模板 + 8 图标拉取。
 ## v1.6.17（2026-12-28）
 
 - 所有下载统一缓存到程序目录 `cache/downloads/`，每次下载前按 URL、版本、资产名与大小检查缓存；命中缓存不再重新下载，缓存为空或大小不符自动删除并重下；下载使用 `.part` 原子落盘，安装成功后才删除缓存，失败或取消保留缓存供重试。

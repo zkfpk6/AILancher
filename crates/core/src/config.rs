@@ -232,16 +232,26 @@ impl ConfigStore {
     }
 
     pub fn load_settings(&self) -> AppSettings {
+        let mirrors = crate::mirror::load_config(&self.paths);
         let path = self.paths.settings_file();
         let raw = match fs::read_to_string(&path) {
             Ok(t) => t,
-            Err(_) => return AppSettings::default(),
+            Err(_) => {
+                let mut s = AppSettings::default();
+                s.github_mirrors = mirrors;
+                return s;
+            }
         };
         let clean = sanitize_json(&raw);
         let mut s: AppSettings = match serde_json::from_str(&clean) {
             Ok(s) => s,
-            Err(_) => return AppSettings::default(),
+            Err(_) => {
+                let mut s = AppSettings::default();
+                s.github_mirrors = mirrors;
+                return s;
+            }
         };
+        s.github_mirrors = mirrors;
         // 旧版 settings.json 没写 minimizeToTray：补默认值 true。
         if !raw.to_lowercase().contains("minimizetotray") {
             s.minimize_to_tray = true;

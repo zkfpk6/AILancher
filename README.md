@@ -43,7 +43,7 @@ English | [简体中文](README.zh-CN.md)
 ### Service management
 
 - **Schema and instance separation**: schemas store reusable blueprints (fields, arguments, defaults, update sources); instances store only local paths and user parameters. Upgrades never overwrite personal configuration.
-- **8 built-in service templates**: one-click clone and deployment with automatic path and argument fill-in; custom services can be added from scratch as any exe, bat, cmd, ps1 or script service.
+- **8 built-in service templates (fetched on first run)**: one-click clone and deployment with automatic path and argument fill-in; custom services can be added from scratch as any exe, bat, cmd, ps1 or script service.
 - **Complete lifecycle management**: start, stop, restart, port and process detection, multi-process attachment, Job Object process-tree cleanup, GBK Chinese log capture and log rotation.
 - **Drawer-based configuration**: structured forms for JSON configuration (labels plus raw keys and a source mode), search, validation, and add/edit/delete with confirmation.
 - **Pinned web access**: Basalt, Open WebUI, New API, PanSou, LibreTV and Alma show their address and port at the top of the service page, and write them back to engine configuration files on start.
@@ -67,11 +67,12 @@ English | [简体中文](README.zh-CN.md)
 
 ### Updates and AI
 
+- **GitHub mirrors (off by default)**: enable under Settings → Network & Startup. Mirror entries live in `config/github-mirrors.json` as JSON and can be appended with prefix/enabled flags; the settings page tests each mirror. When enabled, update checks, Release downloads, template/icon fetches, repository lookups and `git clone` try mirrors in order and fall back to direct connection; GitHub Tokens are never sent to mirrors.
 - **Download cache under the program directory**: every download checks `cache/downloads/` before fetching, reuses matching cached files instead of downloading again, verifies size, and removes the cache only after installation succeeds.
 - **Dedicated download window**: template deployment, service updates and app self-updates each open a standalone Download & Installation window with a progress bar, percentage, downloaded/total size, live speed, ETA and streaming command/console output; previous dialogs stay clean.
 - **Multi-source service updates**: GitHub Releases, Tags, Commits and PyPI, with cancellable batch checks, per-service version lists and release-note previews.
 - **Multiple install methods**: `file`, `zip`, `targz` and `command`, with pre-release comparison and version pinning. Clicking Install on an undeployed template service clones and deploys it automatically.
-- **In-app self-update**: checks the latest stable GitHub release whenever the main window opens and shows a pop-up when an update is available (can be disabled in Settings → About). Clicking Update Now downloads the release zip, replaces the executable, syncs built-in templates, release notes, hardware database and README, and restarts automatically.
+- **In-app self-update**: checks the latest stable GitHub release whenever the main window opens and shows a pop-up when an update is available (can be disabled in Settings → About). Clicking Update Now downloads the release zip, replaces the executable, syncs release notes, hardware database and README, and restarts automatically (templates and icons are fetched from GitHub on first run or refreshed manually).
 - **GitHub Token support**: add a token in Settings → Network & Startup for a 5,000 requests/hour quota. Token tests show the GitHub account, token type, permission summary, and Core / Search / GraphQL remaining quotas with reset times; when a GitHub request fails without a token, the app guides you to the token setting.
 - **AI-assisted configuration**: connect any OpenAI-compatible endpoint (or fill address, key and model from Basalt), and generate or tune service JSON from local probing and GitHub documentation, with model listing and connection tests.
 - **Bilingual interface**: switch between Simplified Chinese and English under Settings → Appearance. The language applies immediately, is saved with other settings, and can be canceled to restore the previous language.
@@ -84,13 +85,13 @@ Download the latest release from **[Releases](https://github.com/zkfpk6/AILanche
 
 | Asset | Best for | Contents |
 |---|---|---|
-| `AILancher-v1.6.17-win64.zip` | Recommended, complete offline package | `ailauncher.exe` + `README.md` + `README.zh-CN.md` + `config/schemas/*.json` + `config/release-notes.json` + `config/hardware-db.json` |
-| `AILancher-v1.6.17-win64.exe` | Executable only | Single exe; templates and configuration files are created on first run |
-| `AILancher-v1.6.17-SHA256SUMS.txt` | Integrity verification | SHA-256 checksums for the assets above |
+| `AILancher-v1.6.18-win64.zip` | Recommended, complete offline package | `ailauncher.exe` + `README.md` + `README.zh-CN.md` + `config/release-notes.json` + `config/hardware-db.json` (templates and icons are fetched from GitHub on first run) |
+| `AILancher-v1.6.18-win64.exe` | Executable only | Single exe; templates and configuration files are created on first run |
+| `AILancher-v1.6.18-SHA256SUMS.txt` | Integrity verification | SHA-256 checksums for the assets above |
 
 1. Extract the zip (or place the exe in an empty directory such as `D:\Tools\AILancher\`) and run `ailauncher.exe`.
 2. The app requests administrator privileges (UAC) on first launch, which is required to manage local service ports and processes.
-3. It creates and uses `config/`, `data/` and `logs/` next to the executable. The 8 built-in service templates are added automatically on first run, but **no service is started automatically**.
+3. It creates and uses `config/`, `data/` and `logs/` next to the executable. The 8 service templates and their icons are fetched from GitHub into `config/schemas/` on first run (network required; retry with “Refresh templates & icons” in the template picker or Settings if it fails), but **no service is started automatically**.
 4. Click **+** next to Services in the left rail, choose a template or add a custom service, fill in the executable path and arguments, save, then click Start.
 
 > [!TIP]
@@ -118,7 +119,7 @@ Download the latest release from **[Releases](https://github.com/zkfpk6/AILanche
 | **LibreTV** | Video aggregation service (Node) | `http://127.0.0.1:8081` | [LibreSpark/LibreTV](https://github.com/LibreSpark/LibreTV) |
 | **EasyTier** | Virtual networking, no admin required by default | — | [EasyTier/EasyTier](https://github.com/EasyTier/EasyTier) |
 
-Template definitions live in [`config/schemas/`](config/schemas) and are distributed with the repository and the release zip. New or modified templates do not require code changes.
+Template definitions live in [`config/schemas/`](config/schemas) with the repository manifest `config/schemas/index.json`. The release zip no longer bundles templates; first launch fetches templates and icons from GitHub, and they can be refreshed later. New or modified templates do not require code changes (update `index.json` when adding a template).
 
 ## Project structure
 
@@ -131,11 +132,11 @@ AILancher/
 │  │  └─ tests/                # integration, regression, matrix and real end-to-end tests
 │  └─ app/                     # ail-app → ailauncher.exe: GPUI interface and desktop integration
 ├─ config/
-│  ├─ schemas/*.json           # 8 built-in service templates (embedded at build time and shipped in releases)
+│  ├─ schemas/*.json           # 8 service template sources + index.json (fetched from GitHub on first run, not shipped in the release zip)
 │  ├─ release-notes.json       # bilingual release notes (embedded fallback and shipped in releases)
 │  └─ hardware-db.json         # hardware reference database
-├─ docs/                       # architecture, functional docs (F-00 ~ F-23), version history and preview images
-└─ Cargo.toml                  # Cargo workspace (version = 1.6.17)
+├─ docs/                       # architecture, functional docs (F-00 ~ F-24), version history and preview images
+└─ Cargo.toml                  # Cargo workspace (version = 1.6.18)
 ```
 
 Runtime data lives next to the executable:
@@ -144,14 +145,15 @@ Runtime data lives next to the executable:
 app/
 ├─ ailauncher.exe
 ├─ config/
-│  ├─ schemas/*.json           # service templates (created automatically on first run)
+│  ├─ schemas/*.json           # service templates (fetched from GitHub on first run, refreshable)
+│  ├─ schemas/icons/           # template/service icon cache (same folder tree as templates; legacy data/logos migrates automatically)
+│  ├─ github-mirrors.json      # GitHub mirror list (JSON, appendable; master switch in Settings, off by default)
 │  ├─ services/*.json          # service instances (local paths and parameter references)
 │  ├─ release-notes.json       # release notes used by the notes dialog and version popup
 │  └─ hardware-db.json         # optional hardware reference database
 ├─ data/
 │  ├─ settings.json            # global settings (secrets stay local and are never uploaded)
 │  ├─ overrides.json           # parameter overrides, accent color, extra configuration
-│  ├─ logos/                   # cached service icons
 │  └─ sample-history/          # daily sampling history YYYY-MM-DD.jsonl
 └─ logs/                       # service console logs and update logs
 ```
@@ -195,7 +197,7 @@ See [docs/架构设计-Rust版.md](docs/架构设计-Rust版.md) for design deta
 
 - [Documentation index](docs/00_索引.md) — functional ID map and stage documents
 - [Rust architecture](docs/架构设计-Rust版.md) — project structure, data directories, schema layers, web facade, deployment and self-update
-- [Changelog](docs/CHANGELOG.md) · [v1.6.17 release notes](docs/versions/v1.6.17.md)
+- [Changelog](docs/CHANGELOG.md) · [v1.6.18 release notes](docs/versions/v1.6.18.md)
 - [Functional documentation](docs/02_要件定义/F-00_非功能与约束.md) — requirements, basic design and detailed design
 
 ## Notes

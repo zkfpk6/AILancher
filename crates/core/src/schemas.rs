@@ -1,7 +1,7 @@
 //! 服务模板（Schema）与用户服务实例的分离。
 //!
 //! - 模板保存在 `config/schemas/<id>.json`：存放可复用的蓝图与默认值（名称、图标、仓库、字段定义、默认启动参数、
-//!   状态检测、更新源元数据等）。内置 8 个模板随程序嵌入，首次运行自动补齐到 schemas 目录。
+//!   状态检测、更新源元数据等）。模板不随程序内嵌，由 `templates` 模块在首次启动时从 GitHub 拉取，之后可刷新。
 //! - 服务实例保存在 `config/services/<id>.json`：只存「这个用户 / 这台机器」的属性（安装路径、可执行文件、
 //!   配置文件路径、更新目标目录、排序等），通过 `"schema": "<模板id>"` 引用模板。
 //! - 加载时把模板默认值与实例覆盖合并为运行期 `ServiceDef`；用户参数值仍保存在 `data/overrides.json`。
@@ -10,33 +10,19 @@
 use std::collections::BTreeMap;
 use std::fs;
 use std::path::Path;
-use std::sync::OnceLock;
 
 use regex::Regex;
-use serde::Serialize;
 
 use crate::models::{
     ConfigFileSpec, FieldSpec, OptionSpec, ProcSpec, ServiceDef, StatusSpec, UpdateSpec,
 };
 use crate::paths::AppPaths;
 
-/// 内置模板（统一存放在仓库根目录 `config/schemas/`，随 git 与 Release zip 一并分发）。顺序即模板选择器中的默认展示顺序。
-const BUILTIN_SCHEMAS: &[(&str, &str)] = &[
-    ("alma", include_str!("../../../config/schemas/alma.json")),
-    ("basalt", include_str!("../../../config/schemas/basalt.json")),
-    ("webui", include_str!("../../../config/schemas/webui.json")),
-    ("newapi", include_str!("../../../config/schemas/newapi.json")),
-    ("pansou", include_str!("../../../config/schemas/pansou.json")),
-    ("tunnel", include_str!("../../../config/schemas/tunnel.json")),
-    ("libretv", include_str!("../../../config/schemas/libretv.json")),
-    ("easytier", include_str!("../../../config/schemas/easytier.json")),
-];
-
 fn sanitize_file_text(text: &str) -> String {
     crate::config::sanitize_json(text)
 }
 
-fn parse_schema_text(text: &str) -> Option<ServiceDef> {
+pub(crate) fn parse_schema_text(text: &str) -> Option<ServiceDef> {
     let clean = sanitize_file_text(text);
     let mut def: ServiceDef = serde_json::from_str(&clean).ok()?;
     def.schema = None;
@@ -46,58 +32,29 @@ fn parse_schema_text(text: &str) -> Option<ServiceDef> {
     Some(def)
 }
 
-fn builtin_map() -> &'static BTreeMap<String, ServiceDef> {
-    static MAP: OnceLock<BTreeMap<String, ServiceDef>> = OnceLock::new();
-    MAP.get_or_init(|| {
-        let mut m = BTreeMap::new();
-        for (id, raw) in BUILTIN_SCHEMAS {
-            if let Some(d) = parse_schema_text(raw) {
-                let key = if d.id.trim().is_empty() { (*id).to_string() } else { d.id.to_lowercase() };
-                m.insert(key, d);
-            }
-        }
-        m
-    })
-}
-
-/// 把内置模板补齐到 `config/schemas/`；已存在的模板不覆盖，允许用户修改或删除。
-pub fn ensure_builtin(paths: &AppPaths) {
-    let dir = paths.schemas_dir();
-    if fs::create_dir_all(&dir).is_err() {
-        return;
-    }
-    for (id, raw) in BUILTIN_SCHEMAS {
-        let target = dir.join(format!("{id}.json"));
-        if !target.exists() {
-            let _ = fs::write(&target, raw.as_bytes());
-        }
-    }
-}
-
-/// 读取 `config/schemas/*.json`（内置缺失时从嵌入副本兜底），按 order、名称排序。
+/// 读取 `config/schemas/*.json`，按 order、名称排序。
+/// 模板不再随程序/压缩包内置，首次启动由 `templates::sync_from_github` 拉取到本地。
 pub fn load_schemas(paths: &AppPaths) -> Vec<ServiceDef> {
-    ensure_builtin(paths);
     let dir = paths.schemas_dir();
-    let mut by_id: BTreeMap<String, ServiceDef> = builtin_map().clone();
-    let mut on_disk: BTreeMap<String, ServiceDef> = BTreeMap::new();
+    let mut by_id: BTreeMap<String, ServiceDef> = BTreeMap::new();
     if let Ok(rd) = fs::read_dir(&dir) {
         for e in rd.flatten() {
             let p = e.path();
             if p.extension().and_then(|s| s.to_str()).map(|s| s.eq_ignore_ascii_case("json")).unwrap_or(false) {
                 if let Ok(text) = fs::read_to_string(&p) {
                     if let Some(d) = parse_schema_text(&text) {
-                        on_disk.insert(d.id.to_lowercase(), d);
+                        by_id.insert(d.id.to_lowercase(), d);
                     }
                 }
             }
         }
     }
-    // 磁盘上的模板（含用户新增/修改/删除后仍存在磁盘的）优先覆盖内置；
-    // 用户手动删掉某个内置模板文件时，ensure_builtin 刚已补回，因此仍会出现。
-    for (k, v) in on_disk {
-        by_id.insert(k, v);
-    }
     let mut list: Vec<ServiceDef> = by_id.into_values().collect();
+    sort_schemas(&mut list);
+    list
+}
+
+fn sort_schemas(list: &mut Vec<ServiceDef>) {
     list.sort_by(|a, b| {
         let ao = if a.order > 0.0 { a.order } else { 9999.0 };
         let bo = if b.order > 0.0 { b.order } else { 9999.0 };
@@ -105,9 +62,7 @@ pub fn load_schemas(paths: &AppPaths) -> Vec<ServiceDef> {
             .unwrap_or(std::cmp::Ordering::Equal)
             .then_with(|| a.name.to_lowercase().cmp(&b.name.to_lowercase()))
     });
-    list
 }
-
 pub fn load_schema(paths: &AppPaths, id: &str) -> Option<ServiceDef> {
     load_schemas(paths)
         .into_iter()
@@ -703,9 +658,21 @@ mod tests {
     }
 
     #[test]
-    fn builtin_schemas_are_sanitized_templates() {
-        let map = builtin_map();
-        assert!(map.len() >= 8);
+    fn repo_schemas_are_sanitized_templates() {
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("..").join("..").join("config").join("schemas");
+        let mut map: BTreeMap<String, ServiceDef> = BTreeMap::new();
+        for e in fs::read_dir(&root).unwrap().flatten() {
+            let p = e.path();
+            if p.file_name().map(|n| n.to_string_lossy().eq_ignore_ascii_case("index.json")).unwrap_or(false) { continue; }
+            if p.extension().map(|x| x == "json").unwrap_or(false) {
+                if let Ok(text) = fs::read_to_string(&p) {
+                    if let Some(d) = parse_schema_text(&text) {
+                        map.insert(d.id.to_lowercase(), d);
+                    }
+                }
+            }
+        }
+        assert!(map.len() >= 8, "仓库 config/schemas 至少包含 8 个模板");
         let basalt = map.get("basalt").expect("basalt template");
         assert!(basalt.update.as_ref().and_then(|u| u.repo.clone()).is_some(), "git repo belongs to template");
         assert!(!basalt.name.is_empty());

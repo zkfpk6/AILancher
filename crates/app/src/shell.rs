@@ -157,6 +157,12 @@ pub struct Root {
     pub settings_inputs_loaded: bool,
     /// kind: "ok" | "err" | "busy"。0 = 单行滚动条。
     pub token_test: (String, String),
+    /// GitHub 镜像站测试结果 (kind, text)。
+    pub mirror_test: (String, String),
+    /// 正在从 GitHub 拉取/刷新模板与图标。
+    pub syncing_templates: bool,
+    /// 模板同步状态 (kind, text)。
+    pub template_sync_msg: (String, String),
     /// 启动自动检查到新版本但当时有其他弹窗/设置页打开，待界面空闲时弹出。
     pub pending_self_update: Option<ail_core::updates::SelfUpdateInfo>,
     /// GitHub 未配置 Token 限流后，等当前弹窗关闭就自动跳到「设置 → 网络与启动」。
@@ -272,6 +278,9 @@ impl Root {
             settings_backup: None,
             settings_inputs_loaded: false,
             token_test: (String::new(), String::new()),
+            mirror_test: (String::new(), String::new()),
+            syncing_templates: false,
+            template_sync_msg: (String::new(), String::new()),
             pending_self_update: None,
             pending_open_network: false,
             basalt_busy: false,
@@ -305,6 +314,9 @@ impl Root {
         let auto_check = this.settings.auto_check_self_update;
         if auto_check && !no_net && !hidden && !offscreen {
             this.start_startup_self_update_check(cx);
+        }
+        if !no_net {
+            this.start_template_sync_if_needed(cx);
         }
         this
     }

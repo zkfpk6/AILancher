@@ -1008,29 +1008,52 @@ pub fn deploy_service_with_events(
             text: crate::i18n::tr("正在克隆代码仓库").into(),
             percent: None,
         });
-        let mut args: Vec<String> = vec!["clone".into(), "--depth".into(), "1".into()];
-        if let Some(br) = def.deploy.as_ref().and_then(|d| d.branch.as_deref()).map(str::trim).filter(|s| !s.is_empty()) {
-            args.push("--branch".into());
-            args.push(br.to_string());
-        }
-        args.push(repo.clone());
-        args.push(dir.to_string_lossy().to_string());
-        let mut c = Command::new("git");
-        c.args(&args);
-        c.env("GIT_TERMINAL_PROMPT", "0");
-        hide_console(&mut c);
-        let display = display_cmd("git", &args);
-        let (code, _out, err_out) = stream_command(c, None, &display, emit)
-            .map_err(|e| crate::tf!("无法执行 git（请确认已安装 Git）：{e}"))?;
-        if code != 0 {
+        let clone_candidates = crate::mirror::candidates(
+            settings.github_mirror_enabled,
+            &settings.github_mirrors,
+            &repo,
+        );
+        let total_candidates = clone_candidates.len();
+        let mut last_fail = String::new();
+        let mut cloned_ok = false;
+        for (ci, candidate) in clone_candidates.iter().enumerate() {
+            if ci > 0 {
+                emit(TaskEvent::Log(crate::tf!("克隆失败，回退尝试：{}", candidate)));
+            } else if candidate != &repo {
+                emit(TaskEvent::Log(crate::tf!("启用 GitHub 镜像站，克隆地址：{}", candidate)));
+            }
+            let mut args: Vec<String> = vec!["clone".into(), "--depth".into(), "1".into()];
+            if let Some(br) = def.deploy.as_ref().and_then(|d| d.branch.as_deref()).map(str::trim).filter(|s| !s.is_empty()) {
+                args.push("--branch".into());
+                args.push(br.to_string());
+            }
+            args.push(candidate.clone());
+            args.push(dir.to_string_lossy().to_string());
+            let mut c = Command::new("git");
+            c.args(&args);
+            c.env("GIT_TERMINAL_PROMPT", "0");
+            hide_console(&mut c);
+            let display = display_cmd("git", &args);
+            let (code, _out, err_out) = stream_command(c, None, &display, emit)
+                .map_err(|e| crate::tf!("无法执行 git（请确认已安装 Git）：{e}"))?;
+            if code == 0 {
+                cloned_ok = true;
+                break;
+            }
             let err = err_out.trim().to_string();
             let _ = fs::remove_dir_all(&dir);
-            return Err(crate::tf!(
-                "git clone 失败（退出码 {code}）：{}",
+            last_fail = crate::tf!(
+                "退出码 {code}：{}",
                 err.chars().take(500).collect::<String>()
-            ));
+            );
+            if ci + 1 >= total_candidates {
+                break;
+            }
+            emit(TaskEvent::Log(crate::tf!("git clone 失败（{last_fail}），准备尝试下一个地址")));
         }
-        emit(TaskEvent::Log(crate::i18n::tr("代码仓库克隆完成").into()));
+        if !cloned_ok {
+            return Err(crate::tf!("git clone 失败（{last_fail}）"));
+        }        emit(TaskEvent::Log(crate::i18n::tr("代码仓库克隆完成").into()));
     } else {
         emit(TaskEvent::Log(crate::i18n::tr("检测到已有仓库克隆，跳过 git clone").into()));
     }

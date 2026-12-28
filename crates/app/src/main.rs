@@ -103,6 +103,8 @@ fn main() {
     }
 
     let paths = AppPaths::from_exe();
+    // 旧版图标缓存在 data/logos；启动时迁移到 config/schemas/icons，与模板同目录树。
+    paths.migrate_legacy_logos();
 
     let store = ConfigStore::new(paths.clone());
     let mut settings = store.load_settings();

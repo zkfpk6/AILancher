@@ -42,9 +42,53 @@ impl AppPaths {
         self.exe_dir.join("logs")
     }
 
-    /// 服务原图标缓存（按服务 id 存 PNG）与取色结果（data/logos）。
+    /// 服务原图标缓存（按服务 id 存 PNG）与取色结果。
+    /// 与模板放在同一棵目录树下：`config/schemas/icons/`，模板和图标一起拉取、一起刷新。
     pub fn logos_dir(&self) -> PathBuf {
+        self.schemas_dir().join("icons")
+    }
+
+    /// 旧版图标缓存目录 `data/logos/`（仅用于首次启动迁移到 `config/schemas/icons/`）。
+    pub fn legacy_logos_dir(&self) -> PathBuf {
         self.data_dir().join("logos")
+    }
+
+    /// 把旧版 `data/logos/` 中的图标缓存迁移到 `config/schemas/icons/`。
+    /// 只移动不删除用户模板；源文件迁移成功后移除旧文件，失败时保留源文件并复制。
+    pub fn migrate_legacy_logos(&self) {
+        let old = self.legacy_logos_dir();
+        let new = self.logos_dir();
+        if !old.is_dir() || old == new {
+            return;
+        }
+        if fs::create_dir_all(&new).is_err() {
+            return;
+        }
+        let Ok(rd) = fs::read_dir(&old) else { return };
+        for e in rd.flatten() {
+            let from = e.path();
+            if !from.is_file() {
+                continue;
+            }
+            let Some(name) = from.file_name() else { continue };
+            let to = new.join(name);
+            if to.exists() {
+                let _ = fs::remove_file(&from);
+                continue;
+            }
+            if fs::rename(&from, &to).is_err() {
+                if fs::copy(&from, &to).is_ok() {
+                    let _ = fs::remove_file(&from);
+                }
+            }
+        }
+        // 旧目录为空时顺手移除；非空说明迁移未完成，保留现场。
+        let _ = fs::remove_dir(&old);
+    }
+
+    /// GitHub 镜像站配置文件：`config/github-mirrors.json`。
+    pub fn github_mirrors_file(&self) -> PathBuf {
+        self.config_dir().join("github-mirrors.json")
     }
 
     /// 服务定义目录：每个服务一个 JSON，放进新文件即被发现，删掉即消失。
@@ -103,6 +147,7 @@ impl AppPaths {
         ] {
             fs::create_dir_all(dir)?;
         }
+        self.migrate_legacy_logos();
         Ok(())
     }
 }

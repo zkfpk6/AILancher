@@ -267,9 +267,24 @@ fn config_extra_and_deleted_config_files_filter_consistently() {
 // schemas / svcgen
 // ---------------------------------------------------------------------------
 
+fn copy_repo_schemas(paths: &AppPaths) {
+    let src = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("..").join("..").join("config").join("schemas");
+    let dst = paths.schemas_dir();
+    std::fs::create_dir_all(&dst).unwrap();
+    for e in std::fs::read_dir(&src).unwrap().flatten() {
+        let p = e.path();
+        if p.extension().map(|x| x == "json").unwrap_or(false) {
+            if let Some(name) = p.file_name() {
+                std::fs::copy(&p, dst.join(name)).unwrap();
+            }
+        }
+    }
+}
+
 #[test]
 fn schemas_builtins_are_valid_and_have_web_and_deploy_invariants() {
     let tmp = Tmp::new("builtins");
+    copy_repo_schemas(&tmp.paths);
     let list = schemas::load_schemas(&tmp.paths);
     assert_eq!(list.len(), 8, "应加载 8 个内置模板");
     let ids: Vec<&str> = list.iter().map(|s| s.id.as_str()).collect();
@@ -705,6 +720,7 @@ fn command_build_all_field_forms_and_secondary_ports() {
 
     // PanSou：网关端口 / 监听地址 / 后端端口
     let tmp = Tmp::new("pansou-cmd");
+    copy_repo_schemas(&tmp.paths);
     let ps = schemas::load_schema(&tmp.paths, "pansou").unwrap();
     let mut ps_ov = ServiceOverride::default();
     ps_ov.fields.insert("port".into(), Some("8099".into()));
@@ -1298,6 +1314,7 @@ fn paths_are_all_under_root_and_ensure_dirs_creates_structure() {
         assert!(d.starts_with(&tmp.root), "{} 必须位于程序目录下", d.display());
     }
     assert_eq!(p.services_dir(), tmp.root.join("config").join("services"));
+    assert_eq!(p.logos_dir(), tmp.root.join("config").join("schemas").join("icons"));
     assert_eq!(p.settings_file(), tmp.root.join("data").join("settings.json"));
     fs::remove_dir_all(tmp.root.join("config")).unwrap();
     fs::remove_dir_all(tmp.root.join("data")).unwrap();
@@ -1306,6 +1323,26 @@ fn paths_are_all_under_root_and_ensure_dirs_creates_structure() {
     for d in [p.data_dir(), p.log_dir(), p.services_dir(), p.schemas_dir(), p.logos_dir()] {
         assert!(d.is_dir(), "{} 应已创建", d.display());
     }
+}
+
+#[test]
+fn legacy_logos_migrate_into_schemas_icons_folder() {
+    let tmp = Tmp::new("logo-migrate");
+    let p = AppPaths::with_dir(&tmp.root);
+    let old = p.legacy_logos_dir();
+    fs::create_dir_all(&old).unwrap();
+    fs::write(old.join("alma.png"), b"png-data").unwrap();
+    fs::write(old.join("alma.json"), b"{\"url\":\"x\"}").unwrap();
+    // 目标已有同名文件时保留目标并清理旧文件
+    fs::create_dir_all(p.logos_dir()).unwrap();
+    fs::write(p.logos_dir().join("keep.png"), b"new").unwrap();
+    fs::write(old.join("keep.png"), b"old").unwrap();
+    p.migrate_legacy_logos();
+    assert_eq!(fs::read(p.logos_dir().join("alma.png")).unwrap(), b"png-data");
+    assert!(p.logos_dir().join("alma.json").is_file());
+    assert_eq!(fs::read(p.logos_dir().join("keep.png")).unwrap(), b"new");
+    assert!(!old.join("alma.png").exists());
+    assert!(!old.exists(), "旧目录清空后应被移除");
 }
 
 #[test]
