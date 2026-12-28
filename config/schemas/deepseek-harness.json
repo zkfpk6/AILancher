@@ -1,0 +1,170 @@
+{
+  "id": "deepseek-harness",
+  "name": "DeepSeek Harness",
+  "subtitle": "DeepSeek 官方智能体运行框架（dsh Web 服务）",
+  "icon": "terminal",
+  "accent": "#2563EB",
+  "cwd": null,
+  "processes": [
+    {
+      "exe": "dsh.cmd",
+      "args": [
+        "web",
+        "--host",
+        "{host}",
+        "--port",
+        "{port}",
+        "--no-open"
+      ],
+      "env": {},
+      "elevated": false,
+      "shell": false,
+      "cwd": null
+    }
+  ],
+  "status": {
+    "type": "port",
+    "port": 3080,
+    "processName": null,
+    "cmdMatch": "dsh"
+  },
+  "web": "http://127.0.0.1:3080",
+  "fields": [
+    {
+      "key": "host",
+      "label": "监听地址",
+      "arg": "{host}",
+      "env": null,
+      "group": "basic",
+      "type": "text",
+      "desc": "dsh web 的 --host 参数，默认 127.0.0.1（仅本机）。官方服务端会校验合法主机名，不建议直接填 0.0.0.0 通配地址；需要局域网访问请使用可信反向代理或启动器隧道。",
+      "flagOnly": false,
+      "invert": false,
+      "multi": false,
+      "default": "127.0.0.1"
+    },
+    {
+      "key": "port",
+      "label": "端口",
+      "arg": "{port}",
+      "env": null,
+      "group": "basic",
+      "type": "number",
+      "desc": "dsh web 的 --port 参数，默认 3080。",
+      "flagOnly": false,
+      "invert": false,
+      "multi": false,
+      "default": "3080"
+    },
+    {
+      "key": "apiKey",
+      "label": "DeepSeek API 密钥",
+      "arg": null,
+      "env": "DEEPSEEK_API_KEY",
+      "group": "basic",
+      "type": "password",
+      "desc": "运行智能体时使用的 DeepSeek API Key（DEEPSEEK_API_KEY）；也可启动后在 Web 界面中配置。",
+      "flagOnly": false,
+      "invert": false,
+      "multi": false
+    },
+    {
+      "key": "baseUrl",
+      "label": "自定义模型接口地址",
+      "arg": null,
+      "env": "DEEPSEEK_BASE_URL",
+      "group": "advanced",
+      "type": "text",
+      "desc": "覆盖默认模型 API 地址（DEEPSEEK_BASE_URL），用于代理或兼容端点；留空使用官方地址。",
+      "flagOnly": false,
+      "invert": false,
+      "multi": false
+    },
+    {
+      "key": "dshHome",
+      "label": "Harness 数据目录",
+      "arg": null,
+      "env": "DSH_HOME",
+      "group": "advanced",
+      "type": "folder",
+      "desc": "dsh 的会话与配置数据目录（DSH_HOME）；留空使用默认位置。",
+      "flagOnly": false,
+      "invert": false,
+      "multi": false
+    },
+    {
+      "key": "publicUrl",
+      "label": "对外公告地址",
+      "arg": "--public-url",
+      "env": null,
+      "group": "advanced",
+      "type": "text",
+      "desc": "dsh web 的 --public-url 参数；通过反向代理暴露时填写外部可访问 URL。",
+      "flagOnly": false,
+      "invert": false,
+      "multi": false
+    },
+    {
+      "key": "trustedHost",
+      "label": "信任的主机",
+      "arg": "--trusted-host",
+      "env": null,
+      "group": "advanced",
+      "type": "text",
+      "desc": "dsh web 的 --trusted-host 参数，指定允许访问的主机名（可多次配置时用逗号分隔）。",
+      "flagOnly": false,
+      "invert": false,
+      "multi": false
+    },
+    {
+      "key": "tlsCert",
+      "label": "TLS 证书",
+      "arg": "--tls-cert",
+      "env": null,
+      "group": "advanced",
+      "type": "path",
+      "desc": "启用 HTTPS 时的证书文件路径（--tls-cert）；需与私钥同时配置。",
+      "flagOnly": false,
+      "invert": false,
+      "multi": false
+    },
+    {
+      "key": "tlsKey",
+      "label": "TLS 私钥",
+      "arg": "--tls-key",
+      "env": null,
+      "group": "advanced",
+      "type": "path",
+      "desc": "启用 HTTPS 时的私钥文件路径（--tls-key）；需与证书同时配置。",
+      "flagOnly": false,
+      "invert": false,
+      "multi": false
+    }
+  ],
+  "notes": "DeepSeek Harness（dsh）官方 npm 包 @deepseek-ai/dsh，运行 dsh web 提供 Web UI/服务，默认 http://127.0.0.1:3080。官方要求 Node.js ^24.22.3 或 >=26.13.1（本项目本机 Node 22 可能无法运行，请按官方要求升级）。模板通过 npm 全局安装/更新 @deepseek-ai/dsh；首次使用请先到「检查更新」点「检查更新」并安装，或手动执行 npm install -g @deepseek-ai/dsh。",
+  "order": 12,
+  "logoUrl": "https://avatars.githubusercontent.com/deepseek-ai?size=160",
+  "accentMode": "auto",
+  "update": {
+    "kind": "npm",
+    "repo": "deepseek-ai/deepseek-harness",
+    "package": "@deepseek-ai/dsh",
+    "prerelease": false,
+    "currentType": "npm",
+    "installType": "command",
+    "commandExe": "cmd.exe",
+    "commandArgs": [
+      "/D",
+      "/C",
+      "npm install -g @deepseek-ai/dsh@{version}"
+    ],
+    "stopBefore": true
+  },
+  "webAccess": {
+    "hostField": "host",
+    "portField": "port",
+    "hostDefault": "127.0.0.1",
+    "portDefault": "3080",
+    "scheme": "http"
+  }
+}

@@ -44,3 +44,8 @@
 | 默认状态 | 镜像站默认关闭，不主动改变任何系统级网络配置或系统代理 |
 | 安全 | Token 仅随直连 `api.github.com` 发送，不发送给第三方镜像站 |
 | 失败处理 | 无网络或模板拉取失败保留本地已有模板并在界面提示，可从模板选择器/设置页重试 |
+
+## v1.6.22 补充
+
+- 内置模板清单由 8 个扩充到 14 个；远端刷新仍以 GitHub `main` 的 `config/schemas/index.json` 为准，新增模板同样随清单同步。
+- `full_suite::schemas_builtins_are_valid_and_have_web_and_deploy_invariants` 已按 14 个模板校验结构、Web 访问与部署不变量。

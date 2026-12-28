@@ -1,0 +1,248 @@
+{
+  "id": "swarmui",
+  "name": "SwarmUI",
+  "subtitle": "Stable Diffusion 图形界面与多后端管理（.NET 8）",
+  "icon": "gauge",
+  "accent": "#0EA5E9",
+  "cwd": null,
+  "processes": [
+    {
+      "exe": "",
+      "args": [
+        "--host",
+        "{host}",
+        "--port",
+        "{port}"
+      ],
+      "env": {
+        "ASPNETCORE_ENVIRONMENT": "Production",
+        "DOTNET_CLI_TELEMETRY_OPTOUT": "1"
+      },
+      "elevated": false,
+      "shell": false,
+      "cwd": null
+    }
+  ],
+  "status": {
+    "type": "port",
+    "port": 7801,
+    "processName": null,
+    "cmdMatch": "SwarmUI"
+  },
+  "web": "http://127.0.0.1:7801",
+  "fields": [
+    {
+      "key": "host",
+      "label": "监听地址",
+      "arg": "{host}",
+      "env": null,
+      "group": "basic",
+      "type": "select",
+      "desc": "SwarmUI 的 --host 参数，localhost 仅本机；0.0.0.0 允许局域网访问。",
+      "flagOnly": false,
+      "invert": false,
+      "multi": false,
+      "default": "localhost",
+      "options": [
+        {
+          "value": "localhost",
+          "label": "localhost · 仅本机"
+        },
+        {
+          "value": "0.0.0.0",
+          "label": "0.0.0.0 · 允许局域网访问"
+        }
+      ]
+    },
+    {
+      "key": "port",
+      "label": "端口",
+      "arg": "{port}",
+      "env": null,
+      "group": "basic",
+      "type": "number",
+      "desc": "SwarmUI 的 --port 参数，默认 7801。",
+      "flagOnly": false,
+      "invert": false,
+      "multi": false,
+      "default": "7801"
+    },
+    {
+      "key": "dataDir",
+      "label": "数据目录",
+      "arg": "--data_dir",
+      "env": null,
+      "group": "basic",
+      "type": "folder",
+      "desc": "数据目录（--data_dir），默认 Data（相对安装目录）。",
+      "flagOnly": false,
+      "invert": false,
+      "multi": false,
+      "default": "Data"
+    },
+    {
+      "key": "settingsFile",
+      "label": "设置文件",
+      "arg": "--settings_file",
+      "env": null,
+      "group": "advanced",
+      "type": "path",
+      "desc": "主设置文件（--settings_file），默认 Data\\Settings.fds。",
+      "flagOnly": false,
+      "invert": false,
+      "multi": false,
+      "default": "Data\\Settings.fds"
+    },
+    {
+      "key": "backendsFile",
+      "label": "后端配置文件",
+      "arg": "--backends_file",
+      "env": null,
+      "group": "advanced",
+      "type": "path",
+      "desc": "后端配置（--backends_file），默认 Data\\Backends.fds；ComfyUI 等后端路径保存在此。",
+      "flagOnly": false,
+      "invert": false,
+      "multi": false,
+      "default": "Data\\Backends.fds"
+    },
+    {
+      "key": "environment",
+      "label": "运行环境",
+      "arg": "--environment",
+      "env": null,
+      "group": "advanced",
+      "type": "select",
+      "desc": "ASP.NET 运行环境（--environment），一般保持 Production。",
+      "flagOnly": false,
+      "invert": false,
+      "multi": false,
+      "default": "Production",
+      "options": [
+        {
+          "value": "Production",
+          "label": "Production"
+        },
+        {
+          "value": "Development",
+          "label": "Development"
+        }
+      ]
+    },
+    {
+      "key": "launchMode",
+      "label": "启动模式",
+      "arg": "--launch_mode",
+      "env": null,
+      "group": "advanced",
+      "type": "select",
+      "desc": "启动后打开方式（--launch_mode）：none 不自动打开，web 打开浏览器，app 打开桌面窗口。",
+      "flagOnly": false,
+      "invert": false,
+      "multi": false,
+      "default": "none",
+      "options": [
+        {
+          "value": "none",
+          "label": "none"
+        },
+        {
+          "value": "web",
+          "label": "web"
+        },
+        {
+          "value": "app",
+          "label": "app"
+        }
+      ]
+    },
+    {
+      "key": "lockSettings",
+      "label": "锁定服务端设置",
+      "arg": "--lock_settings",
+      "env": null,
+      "group": "advanced",
+      "type": "bool",
+      "desc": "--lock_settings：在界面上锁定服务端设置，避免误改。",
+      "flagOnly": true,
+      "invert": false,
+      "multi": false,
+      "default": "false"
+    },
+    {
+      "key": "noPersist",
+      "label": "不持久化数据",
+      "arg": "--no_persist",
+      "env": null,
+      "group": "advanced",
+      "type": "bool",
+      "desc": "--no_persist：不把设置持久化到文件，仅本次运行生效。",
+      "flagOnly": true,
+      "invert": false,
+      "multi": false,
+      "default": "false"
+    },
+    {
+      "key": "cloudflaredPath",
+      "label": "cloudflared 路径",
+      "arg": "--cloudflared_path",
+      "env": null,
+      "group": "advanced",
+      "type": "path",
+      "desc": "指定 cloudflared.exe 路径（--cloudflared_path），用于界面里的 Cloudflare 隧道。",
+      "flagOnly": false,
+      "invert": false,
+      "multi": false
+    },
+    {
+      "key": "ngrokPath",
+      "label": "ngrok 路径",
+      "arg": "--ngrok_path",
+      "env": null,
+      "group": "advanced",
+      "type": "path",
+      "desc": "指定 ngrok 路径（--ngrok_path），用于界面里的 ngrok 隧道。",
+      "flagOnly": false,
+      "invert": false,
+      "multi": false
+    }
+  ],
+  "notes": "SwarmUI 由官方仓库直装：需要本机已安装 Git 与 .NET 8 SDK（或更高版本 SDK）。首次部署会 clone mcmonkeyprojects/SwarmUI（master）并构建到 src\\bin\\live_release，默认 http://127.0.0.1:7801。SwarmUI 的 GitHub Release 标签更新较慢，所以模板按 master 最新提交检查更新：更新时 fetch/reset 到最新提交并重新构建，同时在安装目录写 .swarmui-version 记录提交号。ComfyUI 后端可首次在界面中安装，或自行配置 Settings.fds。",
+  "order": 14,
+  "logoUrl": "https://avatars.githubusercontent.com/mcmonkeyprojects?size=160",
+  "accentMode": "auto",
+  "update": {
+    "kind": "github-commits",
+    "repo": "mcmonkeyprojects/SwarmUI",
+    "currentType": "json",
+    "currentProperty": "sha",
+    "currentRegex": "^([0-9a-f]{12})",
+    "installType": "command",
+    "commandExe": "powershell.exe",
+    "commandArgs": [
+      "-NoProfile",
+      "-ExecutionPolicy",
+      "Bypass",
+      "-Command",
+      "Set-Location -LiteralPath '{DIR}'; git fetch --depth 1 origin master; if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }; git reset --hard FETCH_HEAD; if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }; dotnet build src\\SwarmUI.csproj --configuration Release -o src\\bin\\live_release; if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }; $sha=(git rev-parse HEAD).Trim(); [IO.File]::WriteAllText((Join-Path (Get-Location) '.swarmui-version'), (@{sha=$sha}|ConvertTo-Json -Compress))"
+    ],
+    "stopBefore": true
+  },
+  "webAccess": {
+    "hostField": "host",
+    "portField": "port",
+    "hostDefault": "localhost",
+    "portDefault": "7801",
+    "scheme": "http"
+  },
+  "deploy": {
+    "repo": "mcmonkeyprojects/SwarmUI",
+    "branch": "master",
+    "dir": "swarmui",
+    "exe": "src\\bin\\live_release\\SwarmUI.exe",
+    "steps": [
+      "ps:$ErrorActionPreference='Stop'; git fetch --depth 1 origin master; if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }; git reset --hard FETCH_HEAD; if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }; dotnet build src\\SwarmUI.csproj --configuration Release -o src\\bin\\live_release; if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }; $sha=(git rev-parse HEAD).Trim(); [IO.File]::WriteAllText((Join-Path (Get-Location) '.swarmui-version'), (@{sha=$sha}|ConvertTo-Json -Compress))"
+    ],
+    "versionPath": ".swarmui-version"
+  }
+}

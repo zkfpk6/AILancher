@@ -1,0 +1,302 @@
+{
+  "id": "comfyui",
+  "name": "ComfyUI",
+  "subtitle": "节点式图像/视频生成工作流（Windows 便携版）",
+  "icon": "gauge",
+  "accent": "#8B5CF6",
+  "cwd": null,
+  "processes": [
+    {
+      "exe": "",
+      "args": [
+        "main.py",
+        "--listen",
+        "{host}",
+        "--port",
+        "{port}"
+      ],
+      "env": {
+        "PYTHONIOENCODING": "utf-8"
+      },
+      "elevated": false,
+      "shell": false,
+      "cwd": null
+    }
+  ],
+  "status": {
+    "type": "port",
+    "port": 8188,
+    "processName": null,
+    "cmdMatch": "main.py"
+  },
+  "web": "http://127.0.0.1:8188",
+  "fields": [
+    {
+      "key": "host",
+      "label": "监听地址",
+      "arg": "{host}",
+      "env": null,
+      "group": "basic",
+      "type": "select",
+      "desc": "ComfyUI 的 --listen 参数；127.0.0.1 仅本机，0.0.0.0 允许局域网访问（无内置鉴权，请谨慎）。",
+      "flagOnly": false,
+      "invert": false,
+      "multi": false,
+      "default": "127.0.0.1",
+      "options": [
+        {
+          "value": "127.0.0.1",
+          "label": "127.0.0.1（仅本机）"
+        },
+        {
+          "value": "0.0.0.0",
+          "label": "0.0.0.0（允许局域网）"
+        }
+      ]
+    },
+    {
+      "key": "port",
+      "label": "端口",
+      "arg": "{port}",
+      "env": null,
+      "group": "basic",
+      "type": "number",
+      "desc": "ComfyUI 的 --port 参数，默认 8188。",
+      "flagOnly": false,
+      "invert": false,
+      "multi": false,
+      "default": "8188"
+    },
+    {
+      "key": "modelsDirectory",
+      "label": "模型目录",
+      "arg": "--models-directory",
+      "env": null,
+      "group": "basic",
+      "type": "folder",
+      "desc": "模型存放目录（--models-directory）；留空使用便携包内 ComfyUI\\models。",
+      "flagOnly": false,
+      "invert": false,
+      "multi": false
+    },
+    {
+      "key": "baseDirectory",
+      "label": "基础目录",
+      "arg": "--base-directory",
+      "env": null,
+      "group": "advanced",
+      "type": "folder",
+      "desc": "ComfyUI 的基础目录（--base-directory），用于统一重定向 input/output/models 等子目录。",
+      "flagOnly": false,
+      "invert": false,
+      "multi": false
+    },
+    {
+      "key": "outputDirectory",
+      "label": "输出目录",
+      "arg": "--output-directory",
+      "env": null,
+      "group": "advanced",
+      "type": "folder",
+      "desc": "生成结果保存目录（--output-directory）；留空使用默认 output。",
+      "flagOnly": false,
+      "invert": false,
+      "multi": false
+    },
+    {
+      "key": "inputDirectory",
+      "label": "输入目录",
+      "arg": "--input-directory",
+      "env": null,
+      "group": "advanced",
+      "type": "folder",
+      "desc": "上传/输入素材目录（--input-directory）；留空使用默认 input。",
+      "flagOnly": false,
+      "invert": false,
+      "multi": false
+    },
+    {
+      "key": "tempDirectory",
+      "label": "临时目录",
+      "arg": "--temp-directory",
+      "env": null,
+      "group": "advanced",
+      "type": "folder",
+      "desc": "临时文件目录（--temp-directory）；留空使用默认 temp。",
+      "flagOnly": false,
+      "invert": false,
+      "multi": false
+    },
+    {
+      "key": "userDirectory",
+      "label": "用户目录",
+      "arg": "--user-directory",
+      "env": null,
+      "group": "advanced",
+      "type": "folder",
+      "desc": "用户配置目录（--user-directory）；留空使用默认 user。",
+      "flagOnly": false,
+      "invert": false,
+      "multi": false
+    },
+    {
+      "key": "extraModelPaths",
+      "label": "额外模型路径配置",
+      "arg": "--extra-model-paths-config",
+      "env": null,
+      "group": "advanced",
+      "type": "path",
+      "desc": "额外的 extra_model_paths.yaml 路径（--extra-model-paths-config），用于复用已有模型目录。",
+      "flagOnly": false,
+      "invert": false,
+      "multi": false
+    },
+    {
+      "key": "cudaDevice",
+      "label": "CUDA 设备",
+      "arg": "--cuda-device",
+      "env": null,
+      "group": "advanced",
+      "type": "text",
+      "desc": "指定使用的 CUDA 设备编号或名称（--cuda-device）；留空自动选择。",
+      "flagOnly": false,
+      "invert": false,
+      "multi": false
+    },
+    {
+      "key": "reserveVram",
+      "label": "预留显存",
+      "arg": "--reserve-vram",
+      "env": null,
+      "group": "advanced",
+      "type": "number",
+      "desc": "给系统保留的显存（--reserve-vram，单位 GB）；留空使用 ComfyUI 默认策略。",
+      "flagOnly": false,
+      "invert": false,
+      "multi": false
+    },
+    {
+      "key": "gpuOnly",
+      "label": "全部跑在 GPU",
+      "arg": "--gpu-only",
+      "env": null,
+      "group": "advanced",
+      "type": "bool",
+      "desc": "--gpu-only：所有模型和操作尽量放在 GPU 上（显存不足时不建议）。",
+      "flagOnly": true,
+      "invert": false,
+      "multi": false,
+      "default": "false"
+    },
+    {
+      "key": "highvram",
+      "label": "保留模型在显存",
+      "arg": "--highvram",
+      "env": null,
+      "group": "advanced",
+      "type": "bool",
+      "desc": "--highvram：尽量让模型常驻显存，速度优先；显存有限时慎用。",
+      "flagOnly": true,
+      "invert": false,
+      "multi": false,
+      "default": "false"
+    },
+    {
+      "key": "lowvram",
+      "label": "低显存模式",
+      "arg": "--lowvram",
+      "env": null,
+      "group": "advanced",
+      "type": "bool",
+      "desc": "--lowvram：显存不足时拆分模型到内存，速度下降但可运行更大的模型。",
+      "flagOnly": true,
+      "invert": false,
+      "multi": false,
+      "default": "false"
+    },
+    {
+      "key": "cpu",
+      "label": "纯 CPU 运行",
+      "arg": "--cpu",
+      "env": null,
+      "group": "advanced",
+      "type": "bool",
+      "desc": "--cpu：完全不使用显卡（速度很慢，通常只做排障）。",
+      "flagOnly": true,
+      "invert": false,
+      "multi": false,
+      "default": "false"
+    },
+    {
+      "key": "offline",
+      "label": "离线模式",
+      "arg": "--offline",
+      "env": null,
+      "group": "advanced",
+      "type": "bool",
+      "desc": "离线模式（--offline），避免访问网络（会禁用部分在线节点/检查）。",
+      "flagOnly": true,
+      "invert": false,
+      "multi": false,
+      "default": "false"
+    },
+    {
+      "key": "enableManager",
+      "label": "启用 ComfyUI-Manager",
+      "arg": "--enable-manager",
+      "env": null,
+      "group": "advanced",
+      "type": "bool",
+      "desc": "启用内置 ComfyUI-Manager（--enable-manager，具体可用性取决于便携包版本）。",
+      "flagOnly": true,
+      "invert": false,
+      "multi": false,
+      "default": "false"
+    },
+    {
+      "key": "autoLaunch",
+      "label": "启动自动打开浏览器",
+      "arg": "--auto-launch",
+      "env": null,
+      "group": "advanced",
+      "type": "bool",
+      "desc": "启动后自动打开系统浏览器（--auto-launch）；由启动器管理时建议保持关闭。",
+      "flagOnly": true,
+      "invert": false,
+      "multi": false,
+      "default": "false"
+    }
+  ],
+  "notes": "ComfyUI Windows NVIDIA 便携版（ComfyUI_windows_portable_nvidia.7z），由自带 Python 运行 ComfyUI\\main.py，默认 http://127.0.0.1:8188，健康检查可用 /system_stats。首次部署/更新会下载官方 7z 便携包（约 2 GB）到程序目录缓存并解压，便携包自带 PyTorch CUDA 环境；首次运行首次加载模型可能较慢。",
+  "order": 13,
+  "logoUrl": "https://avatars.githubusercontent.com/Comfy-Org?size=160",
+  "accentMode": "auto",
+  "update": {
+    "kind": "github-release",
+    "repo": "Comfy-Org/ComfyUI",
+    "prerelease": false,
+    "tagRegex": "^v?\\d",
+    "currentType": "file",
+    "currentPath": null,
+    "currentRegex": "__version__\\s*=\\s*[\\\"']([^\\\"']+)[\\\"']",
+    "installType": "zip",
+    "assetRegex": "^ComfyUI_windows_portable_nvidia\\.7z$",
+    "zipStripRoot": true,
+    "stopBefore": true
+  },
+  "webAccess": {
+    "hostField": "host",
+    "portField": "port",
+    "hostDefault": "127.0.0.1",
+    "portDefault": "8188",
+    "scheme": "http"
+  },
+  "deploy": {
+    "repo": "Comfy-Org/ComfyUI",
+    "dir": "comfyui",
+    "exe": "python_embeded\\python.exe",
+    "cwd": "ComfyUI",
+    "steps": [],
+    "versionPath": "ComfyUI\\comfyui_version.py"
+  }
+}

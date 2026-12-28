@@ -1,6 +1,22 @@
 {
   "versions": [
     {
+      "version": "1.6.22",
+      "date": "2026-12-28",
+      "items": [
+        "新增 6 个官方服务模板（共 14 个）：Strata、Ollama、Orca、DeepSeek Harness、ComfyUI、SwarmUI；已写入 config/schemas 与 index.json，可在「刷新模板与图标」后直接选择。",
+        "更新器新增 npm 更新源（registry.npmjs.org 版本列表、npm 全局包版本检测与预发布版本安装），并新增 currentType=file，可从文本文件（如 ComfyUI 的 comfyui_version.py）按正则读取当前版本。",
+        "command 安装方式支持先按资产正则下载 Release 安装包并复用统一下载缓存与镜像回退，命令参数支持 {asset}、{DIR}、{version}、{tag}、{tmp} 占位符；模板一键部署同样支持 command 静默安装器（如 Orca 的 /S /D={DIR}）。",
+        "编辑服务：更新来源新增 npm，当前版本检测方式新增文本文件 / npm 全局包，补齐输入标签、校验提示与英文文案；Ollama 模板拆分 host/port 字段并统一写入 OLLAMA_HOST，避免端口重复拼接。"
+      ],
+      "itemsEn": [
+        "Added 6 official service templates (14 total): Strata, Ollama, Orca, DeepSeek Harness, ComfyUI and SwarmUI, with entries in config/schemas and index.json; refresh templates in the app to use them.",
+        "Updater now supports the npm source (registry.npmjs.org version list, npm global package version detection and prerelease installation) plus currentType=file to read the current version from a text file via regex (e.g. ComfyUI's comfyui_version.py).",
+        "Command installs can now download a matched release asset through the shared download cache and mirror fallback, with {asset}, {DIR}, {version}, {tag} and {tmp} placeholders; template one-click deployment supports command installers too (e.g. Orca /S /D={DIR}).",
+        "Edit Service: npm update source and Text File / npm Global Package version detection options, with labels, validation hints and English translations; Ollama template splits host/port fields and writes OLLAMA_HOST without duplicating the port."
+      ]
+    },
+    {
       "version": "1.6.21",
       "date": "2026-12-28",
       "items": [

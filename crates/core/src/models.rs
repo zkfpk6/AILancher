@@ -112,7 +112,7 @@ impl ServiceDef {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct UpdateSpec {
-    /// github-release | github-tags | github-commits | pypi | feed | none
+    /// github-release | github-tags | github-commits | pypi | npm | feed | none
     pub kind: String,
     pub repo: Option<String>,
     /// kind=feed 时的更新源地址（如 Electron 的 latest.yml）。
@@ -123,7 +123,7 @@ pub struct UpdateSpec {
     pub note: Option<String>,
 
     // ---- 当前版本检测 ----
-    /// exe | cmd | json | uvcache
+    /// exe | cmd | file | json | npm | uvcache
     pub current_type: String,
     pub current_path: Option<String>,
     pub current_args: Option<Vec<String>>,

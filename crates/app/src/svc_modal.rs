@@ -271,9 +271,13 @@ fn build_def(st: &SvcModalState, get: &dyn Fn(&str) -> String, area: &dyn Fn(&st
             command_args: None, stop_before: false,
         });
         u.kind = uk.clone();
-        if uk == "pypi" {
+        if uk == "pypi" || uk == "npm" {
             u.package = non_empty(get(&ik("pypiPackage")));
-            u.repo = None;
+            if uk == "npm" {
+                u.repo = normalize_repo_input(&repo_raw).or_else(|| non_empty(repo_raw));
+            } else {
+                u.repo = None;
+            }
         } else {
             u.repo = normalize_repo_input(&repo_raw).or_else(|| non_empty(repo_raw));
             u.package = None;
@@ -283,6 +287,9 @@ fn build_def(st: &SvcModalState, get: &dyn Fn(&str) -> String, area: &dyn Fn(&st
         if u.current_type == "cmd" {
             let ca = crate::parse_lines(&area(&ik("currentArgsText")));
             u.current_args = if ca.is_empty() { None } else { Some(ca) };
+            u.current_regex = non_empty(get(&ik("currentRegex")));
+        } else if u.current_type == "file" {
+            u.current_args = None;
             u.current_regex = non_empty(get(&ik("currentRegex")));
         } else {
             u.current_args = None;
@@ -524,7 +531,9 @@ impl Root {
                 Err(repo_error_msg().to_string())
             } else if st.update_kind == "pypi" && uf::val_of(self, cx, &ik("pypiPackage")).trim().is_empty() {
                 Err(ail_core::i18n::tr("更新方式选了 PyPI 时，请填写包名（如 open-webui）").to_string())
-            } else if st.update_kind != "none" && st.update_kind != "pypi" && normalize_repo_input(&repo_raw).is_none() {
+            } else if st.update_kind == "npm" && uf::val_of(self, cx, &ik("pypiPackage")).trim().is_empty() {
+                Err(ail_core::i18n::tr("更新方式选了 npm 时，请填写包名（如 @deepseek-ai/dsh）").to_string())
+            } else if st.update_kind != "none" && st.update_kind != "pypi" && st.update_kind != "npm" && normalize_repo_input(&repo_raw).is_none() {
                 Err(ail_core::i18n::tr("更新方式选了 GitHub 时，请填写有效的 Git 仓库地址（owner/repo 或完整 GitHub 链接）").to_string())
             } else {
                 let lu = uf::val_of(self, cx, &ik("logoUrl")).trim().to_string();
@@ -1385,7 +1394,7 @@ fn render_form(
     col = col.child(sec_st);
 
     // ================= 05 版本与自动更新 =================
-    let mut sec_u = section_card(pal, "05", ail_core::i18n::tr("版本与自动更新"), ail_core::i18n::tr("选择不自动更新时可完全留空；选择 GitHub / PyPI 后按需补全仓库与当前版本检测。"));
+    let mut sec_u = section_card(pal, "05", ail_core::i18n::tr("版本与自动更新"), ail_core::i18n::tr("选择不自动更新时可完全留空；选择 GitHub / PyPI / npm 后按需补全仓库、包名与当前版本检测。"));
     sec_u = sec_u.child(field_shell(
         pal,
         ail_core::i18n::tr("更新来源"),
@@ -1393,12 +1402,12 @@ fn render_form(
         false,
         pills_row(pal, owner, "ns-uk", &st.update_kind, &[
             ("none", ail_core::i18n::tr("不自动更新")), ("github-release", "GitHub Release"), ("github-tags", "GitHub Tags"),
-            ("github-commits", "GitHub Commits"), ("pypi", "PyPI"),
+            ("github-commits", "GitHub Commits"), ("pypi", "PyPI"), ("npm", "npm"),
         ], "update_kind"),
         Some(ail_core::i18n::tr("只影响「检查更新 / 一键更新」；不会在保存时自动下载。")),
     ));
 
-    if st.update_kind != "pypi" {
+    if st.update_kind != "pypi" && st.update_kind != "npm" {
         let repo_ent = uf::input_ent(root, &ik("repoUrl"), window, cx, "", ail_core::i18n::tr("owner/repo 或 https://github.com/owner/repo"), false);
         let repo_row = div()
             .w_full()
@@ -1438,7 +1447,7 @@ fn render_form(
             ail_core::i18n::tr("本机当前版本检测方式"),
             "update.currentType",
             false,
-            pills_row(pal, owner, "ns-ct", &st.current_type, &[("exe", ail_core::i18n::tr("exe 文件信息")), ("cmd", ail_core::i18n::tr("命令行输出")), ("json", ail_core::i18n::tr("JSON 文件")), ("uvcache", ail_core::i18n::tr("uv 缓存"))], "current_type"),
+            pills_row(pal, owner, "ns-ct", &st.current_type, &[("exe", ail_core::i18n::tr("exe 文件信息")), ("cmd", ail_core::i18n::tr("命令行输出")), ("file", ail_core::i18n::tr("文本文件")), ("json", ail_core::i18n::tr("JSON 文件")), ("npm", ail_core::i18n::tr("npm 全局包")), ("uvcache", ail_core::i18n::tr("uv 缓存"))], "current_type"),
             Some(ail_core::i18n::tr("决定「当前版本」如何读取；一般保持 exe 文件信息即可。")),
         ));
         if !st.schema_mode {
@@ -1452,6 +1461,9 @@ fn render_form(
                 field_shell(pal, ail_core::i18n::tr("版本命令参数"), "update.currentArgs", false, uf::render_area(pal, &ca_ent, 66.0, true), Some(ail_core::i18n::tr("每行一个参数。"))),
                 field_shell(pal, ail_core::i18n::tr("版本提取正则"), "update.currentRegex", false, uf::render_input(pal, &cr_ent, true, 36.0, true), None),
             ));
+        } else if st.current_type == "file" {
+            let cr_ent = uf::input_ent(root, &ik("currentRegex"), window, cx, "", ail_core::i18n::tr(r#"提取版本的正则，如 __version__\s*=\s*["']([^"']+)["']"#), false);
+            sec_u = sec_u.child(field_shell(pal, ail_core::i18n::tr("版本提取正则"), "update.currentRegex", false, uf::render_input(pal, &cr_ent, true, 36.0, true), Some(ail_core::i18n::tr("从文本文件内容中提取版本号；建议只保留一个捕获组。"))));
         }
         if st.update_kind == "github-release" {
             let ar_ent = uf::input_ent(root, &ik("assetRegex"), window, cx, "", ail_core::i18n::tr(r"匹配安装包文件名，如 windows.*amd64\.zip$"), false);
@@ -1478,8 +1490,16 @@ fn render_form(
             ));
         }
     } else {
-        let pkg_ent = uf::input_ent(root, &ik("pypiPackage"), window, cx, "", ail_core::i18n::tr("如 open-webui"), false);
-        sec_u = sec_u.child(field_shell(pal, ail_core::i18n::tr("PyPI 包名"), "update.package", true, uf::render_input(pal, &pkg_ent, true, 36.0, true), Some(ail_core::i18n::tr("例如 open-webui。"))));
+        let is_npm = st.update_kind == "npm";
+        let pkg_ent = uf::input_ent(root, &ik("pypiPackage"), window, cx, "", if is_npm { ail_core::i18n::tr("如 @deepseek-ai/dsh") } else { ail_core::i18n::tr("如 open-webui") }, false);
+        sec_u = sec_u.child(field_shell(
+            pal,
+            if is_npm { ail_core::i18n::tr("npm 包名") } else { ail_core::i18n::tr("PyPI 包名") },
+            "update.package",
+            true,
+            uf::render_input(pal, &pkg_ent, true, 36.0, true),
+            Some(if is_npm { ail_core::i18n::tr("例如 @deepseek-ai/dsh。") } else { ail_core::i18n::tr("例如 open-webui。") }),
+        ));
     }
     if !st.schema_mode {
         let cv_ent = uf::input_ent(root, &ik("currentVersion"), window, cx, "", ail_core::i18n::tr("手动钉死当前版本（留空 = 自动检测）"), false);

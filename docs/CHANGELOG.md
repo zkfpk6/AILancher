@@ -2,6 +2,13 @@
 
 > 每个版本也提供独立文档：`docs/versions/v1.6.N.md`。历史版本只增不删；新版本发布时必须同步更新本文件、`versions/`、`config/release-notes.json` 与 Cargo 版本。
 
+## v1.6.22（2026-12-28）
+
+- 新增 6 个官方服务模板：Strata、Ollama、Orca、DeepSeek Harness、ComfyUI、SwarmUI（共 14 个）。
+- 更新器支持 npm 源与 npm 全局包版本检测；新增从文本文件读取当前版本（`currentType=file`）。
+- `command` 安装支持下载 Release 资产并走统一下载缓存/镜像回退，支持 `{asset}/{DIR}/{version}/{tag}/{tmp}` 占位符；模板部署支持 `command` 静默安装器。
+- 编辑服务补齐 npm 来源、文本文件/npm 版本检测与英文文案；Ollama 模板修正 host/port 与 `OLLAMA_HOST`。
+
 ## v1.6.21（2026-12-28）
 
 - 「检查更新」弹窗只保留「立即更新」和「关闭」；更新失败或无发布附件时再提示并显示「手动下载」+「关闭」。

@@ -49,10 +49,10 @@ pub const DEFAULT_PROMPT: &str = r##"你是 AILancher 本地服务启动器的�
   ],
   "configFiles": [ { "key": "config", "label": "配置文件", "path": "配置文件路径", "desc": "说明" } ],
   "update": {
-    "kind": "github-release|github-tags|github-commits|pypi",
+    "kind": "github-release|github-tags|github-commits|pypi|npm|feed|none",
     "repo": "owner/repo",
-    "package": "pypi 包名（仅 pypi）",
-    "currentType": "exe|cmd|json|uvcache",
+    "package": "pypi / npm 包名（仅 pypi / npm）",
+    "currentType": "exe|cmd|file|json|npm|uvcache",
     "currentPath": "用于检测当前版本的 exe 或脚本路径",
     "currentArgs": ["cmd 模式下取版本的参数，如 --version"],
     "currentRegex": "cmd 输出中提取版本号的正则",

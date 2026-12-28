@@ -1,0 +1,66 @@
+{
+  "id": "orca",
+  "name": "Orca",
+  "subtitle": "并行 Agent 开发 IDE / 桌面客户端（stablyai/orca）",
+  "icon": "code",
+  "accent": "#10B981",
+  "cwd": null,
+  "processes": [
+    {
+      "exe": "",
+      "args": [],
+      "env": {},
+      "elevated": false,
+      "shell": false,
+      "cwd": null
+    }
+  ],
+  "status": {
+    "type": "process",
+    "port": 0,
+    "processName": "Orca",
+    "cmdMatch": null
+  },
+  "web": null,
+  "fields": [
+    {
+      "key": "dataDir",
+      "label": "配置/数据目录（profile）",
+      "arg": null,
+      "env": "ORCA_USER_DATA_PATH",
+      "group": "advanced",
+      "type": "folder",
+      "desc": "Orca 的用户配置、终端宿主与更新缓存目录（ORCA_USER_DATA_PATH）；留空使用用户 profile 默认位置。安装目录由部署过程固定到程序数据目录。",
+      "flagOnly": false,
+      "invert": false,
+      "multi": false
+    }
+  ],
+  "notes": "Orca 桌面 IDE（stablyai/orca，orca.dev）。模板使用官方 x64 安装包 orca-windows-setup.exe 静默安装到 data\\apps\\orca，随后启动 Orca.exe。Orca 是桌面应用，没有内置 Web 管理界面和固定服务端口，因此按进程名 Orca 判断运行。首次部署/更新会先把安装包下载到程序目录缓存，缓存命中会复用，安装成功后删除缓存。Orca 自带应用内更新（Settings → General → Updates）；若要从启动器统一更新，使用这里的「检查更新」。",
+  "order": 11,
+  "logoUrl": "https://raw.githubusercontent.com/stablyai/orca/main/resources/build/icon.png",
+  "accentMode": "auto",
+  "update": {
+    "kind": "github-release",
+    "repo": "stablyai/orca",
+    "prerelease": false,
+    "tagRegex": "^v?\\d",
+    "currentType": "exe",
+    "currentPath": null,
+    "installType": "command",
+    "assetRegex": "^orca-windows-setup\\.exe$",
+    "commandExe": "{asset}",
+    "commandArgs": [
+      "/S",
+      "/D={DIR}"
+    ],
+    "stopBefore": true
+  },
+  "webAccess": null,
+  "deploy": {
+    "repo": "stablyai/orca",
+    "dir": "orca",
+    "exe": "Orca.exe",
+    "steps": []
+  }
+}

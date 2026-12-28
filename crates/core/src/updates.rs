@@ -653,6 +653,10 @@ impl UpdateManager {
                 source = Some(format!("https://pypi.org/project/{}/", spec.package.as_deref().unwrap_or("")));
                 fetch_pypi(http, spec)
             }
+            "npm" => {
+                source = Some(format!("https://www.npmjs.com/package/{}", spec.package.as_deref().unwrap_or("")));
+                fetch_npm(http, spec)
+            }
             "feed" => {
                 source = spec.feed_url.clone();
                 fetch_feed(http, spec)
@@ -674,6 +678,9 @@ impl UpdateManager {
                 if let Some(l) = &latest {
                     if let Some(cur) = current.as_deref().filter(|s| !s.is_empty()) {
                         avail = has_update(Some(&spec.kind), &l.version, cur);
+                    } else if spec.kind.eq_ignore_ascii_case("npm") && l.installable {
+                        // npm 全局包尚未安装时也允许直接点「安装」。
+                        avail = true;
                     }
                 }
                 CheckOneResult {
@@ -851,9 +858,12 @@ impl UpdateManager {
             }
         }
 
+        let inst_l = inst_type.to_lowercase();
+        let command_needs_asset = inst_l == "command"
+            && rel.asset_url.as_deref().map(|u| !u.is_empty()).unwrap_or(false);
         let mut asset_path: Option<PathBuf> = None;
-        match inst_type.to_lowercase().as_str() {
-            "file" | "zip" | "targz" => {
+        match inst_l.as_str() {
+            "file" | "zip" | "targz" | "command" if inst_l != "command" || command_needs_asset => {
                 let Some(url) = rel.asset_url.as_deref().filter(|u| !u.is_empty()) else {
                     let _ = std::fs::remove_dir_all(&tmp_dir);
                     return (false, crate::i18n::tr("该版本没有匹配的下载资产").into());
@@ -1008,7 +1018,22 @@ impl UpdateManager {
                 Ok(())
             }
             "command" => {
-                let exe = resolve_command_path(spec.command_exe.as_deref().unwrap_or(""));
+                let dir_hint = if let Some(d) = spec.to_dir.as_deref().filter(|s| !s.trim().is_empty()) {
+                    d.to_string()
+                } else {
+                    effective_install_dir(spec, &def).0
+                };
+                let asset_s = asset_path.as_deref().map(|p| p.to_str().unwrap_or("")).unwrap_or("");
+                let tmp_s = tmp_dir.to_str().unwrap_or("");
+                let repl = |s: &str| {
+                    s.replace("{asset}", asset_s)
+                        .replace("{version}", &rel.version)
+                        .replace("{tag}", &rel.tag)
+                        .replace("{tmp}", tmp_s)
+                        .replace("{DIR}", &dir_hint)
+                };
+                let raw_exe = repl(spec.command_exe.as_deref().unwrap_or(""));
+                let exe = resolve_command_path(&raw_exe);
                 if exe.is_empty() {
                     return Err(crate::i18n::tr("未配置 install.commandExe").into());
                 }
@@ -1017,12 +1042,7 @@ impl UpdateManager {
                     .clone()
                     .unwrap_or_default()
                     .into_iter()
-                    .map(|a| {
-                        a.replace("{asset}", asset_path.as_deref().map(|p| p.to_str().unwrap_or("")).unwrap_or(""))
-                            .replace("{version}", &rel.version)
-                            .replace("{tag}", &rel.tag)
-                            .replace("{tmp}", tmp_dir.to_str().unwrap_or(""))
-                    })
+                    .map(|a| repl(&a))
                     .collect();
                 let mut shown = exe.clone();
                 for a in &args {
@@ -1121,6 +1141,11 @@ impl UpdateManager {
         }
         let mut raw = match kind.as_str() {
             "cmd" => run_capture(&exe, spec.current_args.as_deref().unwrap_or(&[]), 8000).unwrap_or_default(),
+            "file" => std::fs::read_to_string(&exe).unwrap_or_default(),
+            "npm" => detect_npm_global(
+                spec.package.as_deref().or(spec.current_name.as_deref()).unwrap_or(""),
+            )
+            .unwrap_or_default(),
             "json" => read_json_prop(&abs_path(spec.current_path.as_deref().unwrap_or("")), spec.current_property.as_deref().unwrap_or("")).unwrap_or_default(),
             "uvcache" => detect_uv_cache(spec.current_name.as_deref().or(spec.package.as_deref()).unwrap_or("")),
             _ => file_version_info(&exe)
@@ -1508,6 +1533,8 @@ pub fn fetch_latest_release(settings: &AppSettings, spec: &UpdateSpec) -> Result
     let cancel = AtomicBool::new(false);
     let list = match spec.kind.to_lowercase().as_str() {
         "github-release" => fetch_github_releases(&http, &bad, spec, &cancel)?,
+        "pypi" => fetch_pypi(&http, spec)?,
+        "npm" => fetch_npm(&http, spec)?,
         "feed" => fetch_feed(&http, spec)?,
         "github-tags" => fetch_github_tags(&http, &bad, spec)?,
         "github-commits" => fetch_github_commits(&http, &bad, spec)?,
@@ -1575,6 +1602,142 @@ fn fetch_pypi(http: &HttpClient, spec: &UpdateSpec) -> Result<Vec<UpdateReleaseD
         .collect())
 }
 
+/// 解析 npm registry packument；独立成纯函数方便离线测试。
+fn parse_npm_packument(raw: &str, spec: &UpdateSpec) -> Result<Vec<UpdateReleaseDto>, String> {
+    let v: Value = serde_json::from_str(raw).map_err(|e| crate::tf!("JSON 解析失败：{e}"))?;
+    let latest = v
+        .get("dist-tags")
+        .and_then(|t| t.get("latest"))
+        .and_then(|x| x.as_str())
+        .or_else(|| v.get("version").and_then(|x| x.as_str()))
+        .unwrap_or("")
+        .trim()
+        .to_string();
+    let summary = v
+        .get("description")
+        .and_then(|x| x.as_str())
+        .map(|s| s.to_string());
+    let mut timed: Vec<(String, String)> = Vec::new();
+    if let Some(obj) = v.get("time").and_then(|t| t.as_object()) {
+        for (k, val) in obj {
+            if k == "created" || k == "modified" {
+                continue;
+            }
+            if k.chars().next().map(|c| c.is_ascii_digit()).unwrap_or(false) {
+                if let Some(ts) = val.as_str() {
+                    timed.push((k.clone(), ts.to_string()));
+                }
+            }
+        }
+    }
+    timed.sort_by(|a, b| b.1.cmp(&a.1));
+    let mut versions: Vec<String> = Vec::new();
+    if !latest.is_empty() {
+        versions.push(latest.clone());
+    }
+    for (ver, _) in &timed {
+        if versions.len() >= 15 {
+            break;
+        }
+        if !versions.iter().any(|x| x.eq_ignore_ascii_case(ver)) {
+            versions.push(ver.clone());
+        }
+    }
+    if versions.len() < 15 {
+        if let Some(obj) = v.get("versions").and_then(|x| x.as_object()) {
+            for k in obj.keys() {
+                if versions.len() >= 15 {
+                    break;
+                }
+                if !versions.iter().any(|x| x.eq_ignore_ascii_case(k)) {
+                    versions.push(k.clone());
+                }
+            }
+        }
+    }
+    if versions.is_empty() {
+        return Err(crate::i18n::tr("npm registry 返回的版本列表为空").into());
+    }
+    let dates: HashMap<String, String> = timed
+        .into_iter()
+        .filter_map(|(ver, ts)| {
+            let d = ts.split('T').next().unwrap_or("").trim().to_string();
+            (!d.is_empty()).then_some((ver, d))
+        })
+        .collect();
+    let installable = spec.install_type.as_deref().map(|s| !s.trim().is_empty()).unwrap_or(false);
+    Ok(versions
+        .into_iter()
+        .map(|ver| UpdateReleaseDto {
+            tag: ver.clone(),
+            version: ver.clone(),
+            name: summary.clone(),
+            date: dates.get(&ver).cloned(),
+            prerelease: false,
+            installable,
+            asset_name: None,
+            asset_url: None,
+            asset_size: 0,
+            notes: None,
+        })
+        .collect())
+}
+
+fn fetch_npm(http: &HttpClient, spec: &UpdateSpec) -> Result<Vec<UpdateReleaseDto>, String> {
+    let pkg = spec.package.as_deref().unwrap_or("").trim();
+    if pkg.is_empty() {
+        return Err(crate::i18n::tr("未配置 npm 包名").into());
+    }
+    let enc = pkg.replace('/', "%2F");
+    let url = format!("https://registry.npmjs.org/{enc}");
+    let resp = http.get(&url, 20_000)?;
+    if !resp.ok() {
+        return Err(format!("npm registry {}", resp.status));
+    }
+    parse_npm_packument(&resp.text(), spec)
+}
+
+/// 读取本机 npm 全局安装目录里的包版本；用于 `currentType = "npm"`。
+fn detect_npm_global(pkg: &str) -> Option<String> {
+    let pkg = pkg.trim().trim_start_matches('/');
+    if pkg.is_empty() {
+        return None;
+    }
+    let rel = pkg.replace('/', "\\");
+    let mut roots: Vec<PathBuf> = Vec::new();
+    if let Some(out) = run_capture(
+        "cmd.exe",
+        &["/D".to_string(), "/C".to_string(), "npm root -g".to_string()],
+        6000,
+    ) {
+        for line in out.lines().rev() {
+            let t = line.trim();
+            if !t.is_empty() && t.contains("node_modules") {
+                roots.push(PathBuf::from(t));
+                break;
+            }
+        }
+    }
+    if let Ok(appdata) = std::env::var("APPDATA") {
+        roots.push(PathBuf::from(appdata).join("npm").join("node_modules"));
+    }
+    if let Ok(pf) = std::env::var("ProgramFiles") {
+        if !pf.trim().is_empty() {
+            roots.push(PathBuf::from(pf).join("nodejs").join("node_modules"));
+        }
+    }
+    for root in roots {
+        let manifest = root.join(&rel).join("package.json");
+        let Ok(text) = std::fs::read_to_string(&manifest) else { continue };
+        let text = text.trim_start_matches('\u{feff}');
+        let Ok(v) = serde_json::from_str::<Value>(text) else { continue };
+        if let Some(ver) = v.get("version").and_then(|x| x.as_str()).map(str::trim).filter(|s| !s.is_empty()) {
+            return Some(ver.to_string());
+        }
+    }
+    None
+}
+
 fn detect_uv_cache(pkg: &str) -> String {
     if pkg.trim().is_empty() {
         return String::new();
@@ -1635,7 +1798,7 @@ fn read_json_prop(path: &str, prop: &str) -> Option<String> {
 
 /// 命令路径解析：带目录分隔符或绝对路径按当前目录/环境变量展开；裸命令名（如 uvx.exe、
 /// powershell.exe）保持原样交给 Command 按 PATH 查找，不能错误地拼到程序当前目录。
-fn resolve_command_path(s: &str) -> String {
+pub(crate) fn resolve_command_path(s: &str) -> String {
     let expanded = crate::command::expand_env_vars(s.trim());
     let trimmed = expanded.trim();
     if trimmed.is_empty() {
@@ -2524,6 +2687,58 @@ mod tests {
         assert_eq!(p.logs.len(), 2);
         assert!(p.logs[0].contains("tool update"));
         assert_eq!(p.phase, "install");
+    }
+
+    #[test]
+    fn npm_packument_prefers_latest_and_lists_recent_versions() {
+        let raw = r#"{
+            "dist-tags": {"latest": "0.4.0-rc.1", "next": "0.4.0-rc.1"},
+            "description": "DeepSeek Harness",
+            "time": {
+                "created": "2026-01-01T00:00:00Z",
+                "modified": "2026-12-27T00:00:00Z",
+                "0.3.0": "2026-10-01T00:00:00Z",
+                "0.4.0-rc.1": "2026-12-26T16:00:00Z"
+            }
+        }"#;
+        let spec = UpdateSpec {
+            kind: "npm".into(),
+            package: Some("@deepseek-ai/dsh".into()),
+            install_type: Some("command".into()),
+            ..Default::default()
+        };
+        let list = parse_npm_packument(raw, &spec).unwrap();
+        assert_eq!(list[0].version, "0.4.0-rc.1");
+        assert_eq!(list[0].date.as_deref(), Some("2026-12-26"));
+        assert!(list[0].installable);
+        assert!(list.iter().any(|r| r.version == "0.3.0"));
+        assert_eq!(list.len(), 2);
+    }
+
+    #[test]
+    fn file_current_version_reads_text_and_applies_regex() {
+        let dir = std::env::temp_dir().join(format!("ail-file-ver-{}", now_unix_ms()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let ver_file = dir.join("comfyui_version.py");
+        std::fs::write(&ver_file, "__version__ = \"0.50.0\"\n").unwrap();
+        let def = ServiceDef {
+            id: "comfyui".into(),
+            name: "ComfyUI".into(),
+            update: Some(UpdateSpec {
+                kind: "github-release".into(),
+                repo: Some("Comfy-Org/ComfyUI".into()),
+                current_type: "file".into(),
+                current_path: Some(ver_file.to_string_lossy().to_string()),
+                current_regex: Some(r#"__version__\s*=\s*["']([^"']+)["']"#.into()),
+                ..Default::default()
+            }),
+            ..Default::default()
+        };
+        let paths = AppPaths::from_exe();
+        let runner = ServiceRunner::new(paths.clone(), None);
+        let mgr = UpdateManager::new(paths, runner, Arc::new(|| AppSettings::default()));
+        assert_eq!(mgr.detect_current(&def).as_deref(), Some("0.50.0"));
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }
 

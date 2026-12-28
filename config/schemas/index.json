@@ -7,6 +7,12 @@
     "pansou.json",
     "tunnel.json",
     "libretv.json",
-    "easytier.json"
+    "easytier.json",
+    "strata.json",
+    "ollama.json",
+    "orca.json",
+    "deepseek-harness.json",
+    "comfyui.json",
+    "swarmui.json"
   ]
 }

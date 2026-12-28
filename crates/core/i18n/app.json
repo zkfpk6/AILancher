@@ -1011,5 +1011,14 @@
   "更新失败": "Update failed",
   "自动更新失败：{err}": "Automatic update failed: {err}",
   "请手动下载最新版本安装包，关闭 AILancher 后运行安装包完成更新。": "Please download the latest version installer manually, close AILancher, and run the installer to complete the update.",
-  "请确认网络可以访问 GitHub（可在设置中配置代理或 GitHub Token），然后重新打开「检查更新」。": "Please make sure the network can access GitHub (proxy or GitHub Token can be configured in Settings), then reopen \"Check for Updates\"."
+  "请确认网络可以访问 GitHub（可在设置中配置代理或 GitHub Token），然后重新打开「检查更新」。": "Please make sure the network can access GitHub (proxy or GitHub Token can be configured in Settings), then reopen \"Check for Updates\".",
+  "选择不自动更新时可完全留空；选择 GitHub / PyPI / npm 后按需补全仓库、包名与当前版本检测。": "Leave blank when auto-update is disabled; when GitHub / PyPI / npm is selected, fill in the repository, package name, and local version detection as needed.",
+  "文本文件": "Text File",
+  "npm 全局包": "npm Global Package",
+  "npm 包名": "npm Package Name",
+  "如 @deepseek-ai/dsh": "e.g. @deepseek-ai/dsh",
+  "例如 @deepseek-ai/dsh。": "e.g. @deepseek-ai/dsh.",
+  "更新方式选了 npm 时，请填写包名（如 @deepseek-ai/dsh）": "When npm is selected as the update source, enter a package name (e.g. @deepseek-ai/dsh).",
+  "从文本文件内容中提取版本号；建议只保留一个捕获组。": "Extract the version from the text file content; using a single capture group is recommended.",
+  "提取版本的正则，如 __version__\\s*=\\s*[\"']([^\"']+)[\"']": "Regex to extract the version, e.g. __version__\\s*=\\s*[\"']([^\"']+)[\"']"
 }

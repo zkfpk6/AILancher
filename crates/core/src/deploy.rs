@@ -128,7 +128,10 @@ fn release_update_spec(def: &ServiceDef) -> Option<&UpdateSpec> {
         return None;
     }
     let it = u.install_type.as_deref().unwrap_or("").to_lowercase();
-    if !matches!(it.as_str(), "file" | "zip" | "targz") {
+    if !matches!(it.as_str(), "file" | "zip" | "targz" | "command") {
+        return None;
+    }
+    if it == "command" && u.command_exe.as_deref().map(str::trim).filter(|s| !s.is_empty()).is_none() {
         return None;
     }
     if u.asset_regex.as_deref().unwrap_or("").trim().is_empty() && kind != "feed" {
@@ -785,6 +788,53 @@ fn deploy_release(
         "targz" => {
             fs::create_dir_all(dir).map_err(|e| crate::tf!("创建安装目录失败：{e}"))?;
             crate::updates::extract_archive(&asset_path, dir, true)?;
+            let rel_exe = safe_rel_path(&dep_exe, false)
+                .ok_or_else(|| crate::i18n::tr("模板 deploy.exe 路径不合法").to_string())?;
+            Ok(find_release_exe(dir, &rel_exe))
+        }
+        "command" => {
+            fs::create_dir_all(dir).map_err(|e| crate::tf!("创建安装目录失败：{e}"))?;
+            let dir_s = dir.to_string_lossy().to_string();
+            let asset_s = asset_path.to_string_lossy().to_string();
+            let tmp_s = tmp_root.to_string_lossy().to_string();
+            let repl = |s: &str| {
+                s.replace("{asset}", &asset_s)
+                    .replace("{DIR}", &dir_s)
+                    .replace("{version}", &rel.version)
+                    .replace("{tag}", &rel.tag)
+                    .replace("{tmp}", &tmp_s)
+            };
+            let raw_exe = repl(upd.command_exe.as_deref().unwrap_or(""));
+            let exe = crate::updates::resolve_command_path(&raw_exe);
+            if exe.trim().is_empty() {
+                return Err(crate::i18n::tr("未配置 install.commandExe").to_string());
+            }
+            let args: Vec<String> = upd
+                .command_args
+                .clone()
+                .unwrap_or_default()
+                .into_iter()
+                .map(|a| repl(&a))
+                .collect();
+            let display = display_cmd(&exe, &args);
+            emit(TaskEvent::Log(format!("$ {display}")));
+            let mut cmd = std::process::Command::new(&exe);
+            cmd.args(&args);
+            hide_console(&mut cmd);
+            let (code, out, err) = stream_command(cmd, Some(dir), &display, emit)
+                .map_err(|e| crate::tf!("执行安装命令失败：{e}"))?;
+            if code != 0 {
+                let detail: String = format!("{err}\n{out}")
+                    .trim()
+                    .chars()
+                    .rev()
+                    .take(500)
+                    .collect::<String>()
+                    .chars()
+                    .rev()
+                    .collect();
+                return Err(crate::tf!("安装命令失败（退出码 {code}）：{}", detail.trim()));
+            }
             let rel_exe = safe_rel_path(&dep_exe, false)
                 .ok_or_else(|| crate::i18n::tr("模板 deploy.exe 路径不合法").to_string())?;
             Ok(find_release_exe(dir, &rel_exe))

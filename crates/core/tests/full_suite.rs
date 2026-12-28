@@ -286,9 +286,12 @@ fn schemas_builtins_are_valid_and_have_web_and_deploy_invariants() {
     let tmp = Tmp::new("builtins");
     copy_repo_schemas(&tmp.paths);
     let list = schemas::load_schemas(&tmp.paths);
-    assert_eq!(list.len(), 8, "应加载 8 个内置模板");
+    assert_eq!(list.len(), 14, "应加载 14 个内置模板");
     let ids: Vec<&str> = list.iter().map(|s| s.id.as_str()).collect();
-    for must in ["alma", "basalt", "easytier", "libretv", "newapi", "pansou", "tunnel", "webui"] {
+    for must in [
+        "alma", "basalt", "easytier", "libretv", "newapi", "pansou", "tunnel", "webui",
+        "strata", "ollama", "orca", "deepseek-harness", "comfyui", "swarmui",
+    ] {
         assert!(ids.contains(&must), "缺少内置模板 {must}");
     }
     for s in &list {

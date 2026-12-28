@@ -1,0 +1,256 @@
+{
+  "id": "strata",
+  "name": "Strata",
+  "subtitle": "本地大模型推理与终端服务（Strata Terminal + Engine）",
+  "icon": "bolt",
+  "accent": "#F97316",
+  "cwd": null,
+  "processes": [
+    {
+      "exe": "",
+      "args": [
+        "launch",
+        "--no-tui",
+        "--yes"
+      ],
+      "env": {},
+      "elevated": false,
+      "shell": false,
+      "cwd": null
+    }
+  ],
+  "status": {
+    "type": "port",
+    "port": 8082,
+    "processName": null,
+    "cmdMatch": "strata"
+  },
+  "web": "http://127.0.0.1:8082",
+  "fields": [
+    {
+      "key": "family",
+      "label": "模型家族",
+      "arg": "--family",
+      "env": null,
+      "group": "basic",
+      "type": "select",
+      "desc": "Strata 支持的模型家族；保留官方默认 qwen 即可，切换家族会影响可用模型/量化包。",
+      "flagOnly": false,
+      "invert": false,
+      "multi": false,
+      "default": "qwen",
+      "options": [
+        {
+          "value": "qwen",
+          "label": "qwen"
+        },
+        {
+          "value": "coder",
+          "label": "coder"
+        },
+        {
+          "value": "unsloth",
+          "label": "unsloth"
+        },
+        {
+          "value": "gyro",
+          "label": "gyro"
+        },
+        {
+          "value": "swift",
+          "label": "swift"
+        },
+        {
+          "value": "nvfp4",
+          "label": "nvfp4"
+        },
+        {
+          "value": "qwen36",
+          "label": "qwen36"
+        }
+      ]
+    },
+    {
+      "key": "model",
+      "label": "量化/包型号",
+      "arg": "--model",
+      "env": null,
+      "group": "basic",
+      "type": "text",
+      "desc": "对应模型家族的量化或打包型号，例如 q2_0；首次启动会按该型号下载适配本机 GPU 的引擎和权重。",
+      "flagOnly": false,
+      "invert": false,
+      "multi": false,
+      "default": "q2_0"
+    },
+    {
+      "key": "port",
+      "label": "服务端口",
+      "arg": "--port",
+      "env": null,
+      "group": "basic",
+      "type": "number",
+      "desc": "本地 API 与 Web 服务端口。Strata 官方默认 8080，此模板改用 8082，避免与本机 PanSou 网关的 8080 冲突。",
+      "flagOnly": false,
+      "invert": false,
+      "multi": false,
+      "default": "8082"
+    },
+    {
+      "key": "access",
+      "label": "访问范围",
+      "arg": "--access",
+      "env": null,
+      "group": "basic",
+      "type": "select",
+      "desc": "网络暴露方式：local 仅本机，lan 允许局域网，cloudflare/tailscale 由 Strata 处理对应隧道。",
+      "flagOnly": false,
+      "invert": false,
+      "multi": false,
+      "default": "local",
+      "options": [
+        {
+          "value": "local",
+          "label": "local（仅本机）"
+        },
+        {
+          "value": "lan",
+          "label": "lan（局域网）"
+        },
+        {
+          "value": "cloudflare",
+          "label": "cloudflare"
+        },
+        {
+          "value": "tailscale",
+          "label": "tailscale"
+        }
+      ]
+    },
+    {
+      "key": "apiKey",
+      "label": "API Key",
+      "arg": "--api-key",
+      "env": "STRATA_API_KEY",
+      "group": "advanced",
+      "type": "password",
+      "desc": "调用 Strata 本机 API 的密钥；留空则按 Strata 默认不鉴权（仅 local 模式建议留空）。",
+      "flagOnly": false,
+      "invert": false,
+      "multi": false
+    },
+    {
+      "key": "dataDir",
+      "label": "数据/模型目录",
+      "arg": "--data-dir",
+      "env": "STRATA_DATA_DIR",
+      "group": "advanced",
+      "type": "folder",
+      "desc": "Strata 保存配置、已下载模型与运行数据的目录；留空使用程序默认位置。",
+      "flagOnly": false,
+      "invert": false,
+      "multi": false
+    },
+    {
+      "key": "modelPath",
+      "label": "已有模型路径",
+      "arg": "--model-path",
+      "env": null,
+      "group": "advanced",
+      "type": "path",
+      "desc": "直接指定已下载好的模型/量化包路径，跳过自动下载。",
+      "flagOnly": false,
+      "invert": false,
+      "multi": false
+    },
+    {
+      "key": "context",
+      "label": "上下文长度",
+      "arg": "--context",
+      "env": null,
+      "group": "advanced",
+      "type": "text",
+      "desc": "模型上下文长度，例如 32k、128k；需与所选模型能力匹配，过大可能超出显存。",
+      "flagOnly": false,
+      "invert": false,
+      "multi": false,
+      "default": "32k"
+    },
+    {
+      "key": "parallel",
+      "label": "并发请求数",
+      "arg": "--parallel",
+      "env": null,
+      "group": "advanced",
+      "type": "number",
+      "desc": "同时处理的请求数量；显存有限时建议保持默认或 1。",
+      "flagOnly": false,
+      "invert": false,
+      "multi": false
+    },
+    {
+      "key": "vision",
+      "label": "图片读取",
+      "arg": "--vision",
+      "env": null,
+      "group": "advanced",
+      "type": "select",
+      "desc": "多模态图片输入方式：off 关闭，on/gpu/cpu 指定视觉编码执行位置。",
+      "flagOnly": false,
+      "invert": false,
+      "multi": false,
+      "options": [
+        {
+          "value": "off",
+          "label": "off"
+        },
+        {
+          "value": "on",
+          "label": "on"
+        },
+        {
+          "value": "gpu",
+          "label": "gpu"
+        },
+        {
+          "value": "cpu",
+          "label": "cpu"
+        }
+      ]
+    }
+  ],
+  "notes": "Strata Terminal 以无终端界面启动本地推理服务（默认端口 8082；官方默认 8080，模板避开 PanSou 网关）。首次部署从官方 Release 下载 Windows 终端包（bin\\strata.cmd），首次启动/切换模型时由 Strata 自行下载适配 GPU 的引擎与模型权重。strata --version 会同时显示应用版本（如 0.2.44）和 control build（如 0.1.96），更新比较使用应用版本。",
+  "order": 9,
+  "logoUrl": "https://raw.githubusercontent.com/Niko1221/Strata/main/app/host/public/icon-512.png",
+  "accentMode": "auto",
+  "update": {
+    "kind": "github-release",
+    "repo": "Niko1221/Strata",
+    "prerelease": false,
+    "tagRegex": "^[vV]?\\d",
+    "note": null,
+    "currentType": "cmd",
+    "currentPath": null,
+    "currentArgs": [
+      "--version"
+    ],
+    "currentRegex": "strata\\s+([0-9]+\\.[0-9]+\\.[0-9]+)",
+    "installType": "zip",
+    "assetRegex": "^strata-control-[0-9.]+-windows-x86_64\\.zip$",
+    "zipStripRoot": false,
+    "stopBefore": true
+  },
+  "webAccess": {
+    "hostField": null,
+    "portField": "port",
+    "hostDefault": "127.0.0.1",
+    "portDefault": "8082",
+    "scheme": "http"
+  },
+  "deploy": {
+    "repo": "Niko1221/Strata",
+    "dir": "strata",
+    "exe": "bin\\strata.cmd",
+    "steps": []
+  }
+}

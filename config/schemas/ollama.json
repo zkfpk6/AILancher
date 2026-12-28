@@ -1,0 +1,266 @@
+{
+  "id": "ollama",
+  "name": "Ollama",
+  "subtitle": "本地大模型运行与 OpenAI 兼容 API 服务",
+  "icon": "cube",
+  "accent": "#111827",
+  "cwd": null,
+  "processes": [
+    {
+      "exe": "ollama.exe",
+      "args": [
+        "serve"
+      ],
+      "env": {
+        "OLLAMA_HOST": "{host}:{port}"
+      },
+      "elevated": false,
+      "shell": false,
+      "cwd": null
+    }
+  ],
+  "status": {
+    "type": "port",
+    "port": 11434,
+    "processName": null,
+    "cmdMatch": "ollama"
+  },
+  "web": "http://127.0.0.1:11434",
+  "fields": [
+    {
+      "key": "host",
+      "label": "监听地址",
+      "arg": "{host}",
+      "env": null,
+      "group": "basic",
+      "type": "select",
+      "desc": "Ollama 通过环境变量 OLLAMA_HOST={host}:{port} 绑定监听地址。0.0.0.0 会暴露给局域网，Ollama 默认没有身份认证，请勿在不可信网络使用。",
+      "flagOnly": false,
+      "invert": false,
+      "multi": false,
+      "default": "127.0.0.1",
+      "options": [
+        {
+          "value": "127.0.0.1",
+          "label": "127.0.0.1（仅本机）"
+        },
+        {
+          "value": "0.0.0.0",
+          "label": "0.0.0.0（允许局域网）"
+        }
+      ]
+    },
+    {
+      "key": "port",
+      "label": "端口",
+      "arg": "{port}",
+      "env": null,
+      "group": "basic",
+      "type": "number",
+      "desc": "Ollama API 端口，默认 11434；同时写入 OLLAMA_HOST 的端口部分。",
+      "flagOnly": false,
+      "invert": false,
+      "multi": false,
+      "default": "11434"
+    },
+    {
+      "key": "modelsDir",
+      "label": "模型目录",
+      "arg": null,
+      "env": "OLLAMA_MODELS",
+      "group": "basic",
+      "type": "folder",
+      "desc": "保存已拉取模型的目录（OLLAMA_MODELS）；留空使用用户目录默认 %USERPROFILE%\\.ollama\\models。模型较大时建议放到剩余空间充足的分区。",
+      "flagOnly": false,
+      "invert": false,
+      "multi": false
+    },
+    {
+      "key": "keepAlive",
+      "label": "模型驻留时长",
+      "arg": null,
+      "env": "OLLAMA_KEEP_ALIVE",
+      "group": "advanced",
+      "type": "text",
+      "desc": "请求结束后模型在内存/显存中保留的时间（OLLAMA_KEEP_ALIVE），如 5m、30s、-1（常驻）、0（立即卸载）。",
+      "flagOnly": false,
+      "invert": false,
+      "multi": false,
+      "default": "5m"
+    },
+    {
+      "key": "contextLength",
+      "label": "默认上下文长度",
+      "arg": null,
+      "env": "OLLAMA_CONTEXT_LENGTH",
+      "group": "advanced",
+      "type": "number",
+      "desc": "未在 Modelfile/请求中指定上下文时使用的默认上下文长度（OLLAMA_CONTEXT_LENGTH），数值越大越占显存。",
+      "flagOnly": false,
+      "invert": false,
+      "multi": false
+    },
+    {
+      "key": "numParallel",
+      "label": "单模型并行请求数",
+      "arg": null,
+      "env": "OLLAMA_NUM_PARALLEL",
+      "group": "advanced",
+      "type": "number",
+      "desc": "每个模型可同时处理的请求数（OLLAMA_NUM_PARALLEL）；增大可提升吞吐但会成倍增加 KV 缓存占用。",
+      "flagOnly": false,
+      "invert": false,
+      "multi": false
+    },
+    {
+      "key": "maxLoadedModels",
+      "label": "最大并发加载模型数",
+      "arg": null,
+      "env": "OLLAMA_MAX_LOADED_MODELS",
+      "group": "advanced",
+      "type": "number",
+      "desc": "同时驻留在内存/显存中的模型数量上限（OLLAMA_MAX_LOADED_MODELS）。",
+      "flagOnly": false,
+      "invert": false,
+      "multi": false
+    },
+    {
+      "key": "maxQueue",
+      "label": "最大排队请求数",
+      "arg": null,
+      "env": "OLLAMA_MAX_QUEUE",
+      "group": "advanced",
+      "type": "number",
+      "desc": "等待处理的请求队列上限（OLLAMA_MAX_QUEUE），默认 512。",
+      "flagOnly": false,
+      "invert": false,
+      "multi": false,
+      "default": "512"
+    },
+    {
+      "key": "origins",
+      "label": "允许跨域来源",
+      "arg": null,
+      "env": "OLLAMA_ORIGINS",
+      "group": "advanced",
+      "type": "text",
+      "desc": "允许访问 Ollama API 的浏览器来源（OLLAMA_ORIGINS），多个来源用逗号分隔；如需在网页应用中直连本机 API 再配置。",
+      "flagOnly": false,
+      "invert": false,
+      "multi": false
+    },
+    {
+      "key": "flashAttention",
+      "label": "Flash Attention",
+      "arg": null,
+      "env": "OLLAMA_FLASH_ATTENTION",
+      "group": "advanced",
+      "type": "bool",
+      "desc": "启用 Flash Attention 可降低显存占用并提升长上下文速度（OLLAMA_FLASH_ATTENTION）；需模型/显卡支持。",
+      "flagOnly": false,
+      "invert": false,
+      "multi": false,
+      "default": "false"
+    },
+    {
+      "key": "kvCacheType",
+      "label": "K/V 缓存量化类型",
+      "arg": null,
+      "env": "OLLAMA_KV_CACHE_TYPE",
+      "group": "advanced",
+      "type": "select",
+      "desc": "KV 缓存精度（OLLAMA_KV_CACHE_TYPE）：f16 精度最高，q8_0 省显存，q4_0 更省但可能降低质量。",
+      "flagOnly": false,
+      "invert": false,
+      "multi": false,
+      "default": "f16",
+      "options": [
+        {
+          "value": "f16",
+          "label": "f16（高精度）"
+        },
+        {
+          "value": "q8_0",
+          "label": "q8_0（8-bit，省显存）"
+        },
+        {
+          "value": "q4_0",
+          "label": "q4_0（4-bit，更省显存）"
+        }
+      ]
+    },
+    {
+      "key": "kvCachePolicy",
+      "label": "对话缓存策略",
+      "arg": null,
+      "env": "OLLAMA_KV_CACHE_POLICY",
+      "group": "advanced",
+      "type": "select",
+      "desc": "多轮对话中 KV 缓存的保留策略（OLLAMA_KV_CACHE_POLICY）。",
+      "flagOnly": false,
+      "invert": false,
+      "multi": false,
+      "default": "balanced",
+      "options": [
+        {
+          "value": "balanced",
+          "label": "balanced（默认）"
+        },
+        {
+          "value": "lean",
+          "label": "lean（优先释放）"
+        },
+        {
+          "value": "warm",
+          "label": "warm（优先速度）"
+        }
+      ]
+    },
+    {
+      "key": "debug",
+      "label": "调试日志",
+      "arg": null,
+      "env": "OLLAMA_DEBUG",
+      "group": "advanced",
+      "type": "bool",
+      "desc": "开启后输出更详细的调试日志（OLLAMA_DEBUG），排障时使用。",
+      "flagOnly": false,
+      "invert": false,
+      "multi": false,
+      "default": "false"
+    }
+  ],
+  "notes": "Ollama 服务端（ollama serve），默认监听 127.0.0.1:11434，无内置 Web UI，但提供 REST/OpenAI 兼容 API（/api、/v1）及根路径健康提示。模板采用 Windows amd64 zip 便携包部署到程序数据目录，首次部署从官方 Release 下载 ollama-windows-amd64.zip，更新覆盖解压。AMD 显卡可另下载同版本 ollama-windows-amd64-rocm.zip 叠加到安装目录。",
+  "order": 10,
+  "logoUrl": "https://raw.githubusercontent.com/ollama/ollama/main/docs/images/logo.png",
+  "accentMode": "auto",
+  "update": {
+    "kind": "github-release",
+    "repo": "ollama/ollama",
+    "prerelease": false,
+    "tagRegex": "^v?\\d",
+    "currentType": "cmd",
+    "currentPath": null,
+    "currentArgs": [
+      "--version"
+    ],
+    "currentRegex": "version is\\s+([0-9][^\\s]*)",
+    "installType": "zip",
+    "assetRegex": "^ollama-windows-amd64\\.zip$",
+    "zipStripRoot": false,
+    "stopBefore": true
+  },
+  "webAccess": {
+    "hostField": "host",
+    "portField": "port",
+    "hostDefault": "127.0.0.1",
+    "portDefault": "11434",
+    "scheme": "http"
+  },
+  "deploy": {
+    "repo": "ollama/ollama",
+    "dir": "ollama",
+    "exe": "ollama.exe",
+    "steps": []
+  }
+}

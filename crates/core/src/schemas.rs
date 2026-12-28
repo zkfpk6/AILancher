@@ -492,6 +492,22 @@ pub fn normalize_schema_for_save(def: &mut ServiceDef, existing: &[ServiceDef]) 
                     def.update = Some(u);
                 }
             }
+            "npm" => {
+                if u.package.as_deref().unwrap_or("").trim().is_empty() {
+                    warnings.push(crate::i18n::tr("update.package 为空，已忽略更新配置").into());
+                } else {
+                    u.package = u.package.take().map(|s| s.trim().to_string());
+                    if u.current_type.trim().is_empty() {
+                        u.current_type = "npm".into();
+                    }
+                    u.current_type = u.current_type.trim().to_lowercase();
+                    if let Some(it) = u.install_type.take() {
+                        let t = it.trim().to_lowercase();
+                        u.install_type = if t.is_empty() { None } else { Some(t) };
+                    }
+                    def.update = Some(u);
+                }
+            }
             "none" => {
                 if u.current_version.as_deref().map(|s| !s.trim().is_empty()).unwrap_or(false) {
                     def.update = Some(u);
