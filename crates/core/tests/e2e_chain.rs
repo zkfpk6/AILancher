@@ -202,7 +202,7 @@ fn full_chain_schema_to_deploy_run_http_logs_stop_config_delete() {
     assert_eq!(def.name, "E2E 演示服务");
     assert_eq!(def.processes[0].args, vec!["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", "..\\server.ps1"]);
     assert!(deploy::needs_deploy(&def, &tmp.paths), "没有可执行文件时必须判定为未部署");
-    let msg = deploy::deploy_service(&def, &tmp.paths).expect("本地仓库一键部署应成功");
+    let msg = deploy::deploy_service(&def, &tmp.paths, &AppSettings::default()).expect("本地仓库一键部署应成功");
     assert!(msg.contains("已克隆到"), "部署摘要：{msg}");
     let target = deploy::target_dir(&def, &tmp.paths);
     assert!(target.join(".git").is_dir());

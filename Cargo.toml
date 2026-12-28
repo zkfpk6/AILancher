@@ -4,9 +4,10 @@ members = ["crates/core", "crates/app"]
 exclude = ["probe-arc"]
 
 [workspace.package]
-version = "1.6.14"
+version = "1.6.15"
 edition = "2024"
 rust-version = "1.101"
+license = "MIT"
 
 [workspace.dependencies]
 serde = { version = "1", features = ["derive"] }
@@ -41,3 +42,4 @@ opt-level = "s"
 lto = "thin"
 codegen-units = 1
 strip = "debuginfo"
+

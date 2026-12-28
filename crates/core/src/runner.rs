@@ -721,7 +721,12 @@ impl ServiceRunner {
                             entry.message = None;
                         } else if entry
                             .started
-                            .map(|t| t.elapsed() >= PORT_START_GRACE)
+                            .map(|t| {
+                                // 进程还活着时放宽端口等待（首次 uvx/uv sync 拉依赖可能超过 20 秒），
+                                // 进程已退出则仍按短宽限判定。
+                                let limit = if alive { Duration::from_secs(240) } else { PORT_START_GRACE };
+                                t.elapsed() >= limit
+                            })
                             .unwrap_or(true)
                         {
                             entry.port_pids.clear();
@@ -1002,3 +1007,4 @@ mod tests {
         assert_eq!(super::decode_console_bytes("正在 Ping 127.0.0.1".as_bytes()), "正在 Ping 127.0.0.1");
     }
 }
+

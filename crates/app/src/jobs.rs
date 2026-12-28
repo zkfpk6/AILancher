@@ -74,9 +74,10 @@ impl Root {
         }
         self.deploying = Some(def.id.clone());
         let paths = self.paths.clone();
+        let settings = self.settings.clone();
         let id_c = def.id.clone();
         spawn_bg(cx, move || {
-            let res = ail_core::deploy::deploy_service(&def, &paths);
+            let res = ail_core::deploy::deploy_service(&def, &paths, &settings);
             match res {
                 Ok(msg) => BgMsg::DeployDone { id: id_c, ok: true, msg },
                 Err(e) => BgMsg::DeployDone { id: id_c, ok: false, msg: e },
@@ -139,35 +140,44 @@ impl Root {
             prog.total.store(info.asset_size as u64, ProgOrdering::Relaxed);
         }
         let prog_bg = prog.clone();
-        spawn_bg(cx, move || {
-            let progress_cb = |done: u64, total: Option<u64>| {
-                prog_bg.downloaded.store(done, ProgOrdering::Relaxed);
-                if let Some(t) = total {
-                    if t > 0 {
-                        prog_bg.total.store(t, ProgOrdering::Relaxed);
+        // 注意：这里不能再用 spawn_bg（共用后台执行器）跑阻塞下载——单一 worker 被阻塞时，
+        // UI 侧依赖 background_executor().timer 的刷新计时器也跟着停摆，进度会一直停在 0%。
+        // 改为独立线程下载/安装，UI 定时器轮询原子进度并接收完成消息。
+        let (tx, rx) = std::sync::mpsc::channel::<BgMsg>();
+        let exe_bg = exe.clone();
+        std::thread::Builder::new()
+            .name("ail-self-update".into())
+            .spawn(move || {
+                let progress_cb = |done: u64, total: Option<u64>| {
+                    prog_bg.downloaded.store(done, ProgOrdering::Relaxed);
+                    if let Some(t) = total {
+                        if t > 0 {
+                            prog_bg.total.store(t, ProgOrdering::Relaxed);
+                        }
                     }
-                }
-            };
-            let stage_cb = |stage: &'static str| {
-                let p = match stage {
-                    "extract" => 2u8,
-                    "install" => 3u8,
-                    "done" => 4u8,
-                    _ => 1u8,
                 };
-                prog_bg.phase.store(p, ProgOrdering::Relaxed);
-            };
-            let res = ail_core::updates::install_self_update(
-                &settings,
-                &info,
-                &exe,
-                &progress_cb,
-                &stage_cb,
-            );
-            prog_bg.active.store(false, ProgOrdering::Relaxed);
-            BgMsg::SelfUpdateInstallDone(res)
-        });
-        // 100ms 刷新一次进度条、速度与剩余时间，直到后台任务结束或弹窗关闭。
+                let stage_cb = |stage: &'static str| {
+                    let p = match stage {
+                        "extract" => 2u8,
+                        "install" => 3u8,
+                        "done" => 4u8,
+                        _ => 1u8,
+                    };
+                    prog_bg.phase.store(p, ProgOrdering::Relaxed);
+                };
+                let res = ail_core::updates::install_self_update(
+                    &settings,
+                    &info,
+                    &exe_bg,
+                    &progress_cb,
+                    &stage_cb,
+                );
+                prog_bg.active.store(false, ProgOrdering::Relaxed);
+                let _ = tx.send(BgMsg::SelfUpdateInstallDone(res));
+            })
+            .map_err(|e| e.to_string())
+            .ok();
+        // 50ms 刷新一次进度条、速度与剩余时间，同时轮询后台线程完成消息。
         let prog_ui = prog.clone();
         cx.spawn(async move |this, cx| {
             let mut prev_bytes = 0u64;
@@ -175,7 +185,7 @@ impl Root {
             let mut speed = 0.0f64;
             loop {
                 cx.background_executor()
-                    .timer(Duration::from_millis(100))
+                    .timer(Duration::from_millis(50))
                     .await;
                 let active = prog_ui.active.load(ProgOrdering::Relaxed);
                 let bytes = prog_ui.downloaded.load(ProgOrdering::Relaxed);
@@ -208,7 +218,28 @@ impl Root {
                         }
                     }
                 });
-                if alive.is_err() || !active {
+                if alive.is_err() {
+                    break;
+                }
+                match rx.try_recv() {
+                    Ok(msg) => {
+                        let _ = this.update(cx, |r, rcx| {
+                            r.bg_queue.push(msg);
+                            rcx.notify();
+                        });
+                        break;
+                    }
+                    Err(std::sync::mpsc::TryRecvError::Disconnected) => break,
+                    Err(std::sync::mpsc::TryRecvError::Empty) => {}
+                }
+                if !active {
+                    // 线程可能刚发完消息，再给一次机会取出完成态，否则退出。
+                    if let Ok(msg) = rx.try_recv() {
+                        let _ = this.update(cx, |r, rcx| {
+                            r.bg_queue.push(msg);
+                            rcx.notify();
+                        });
+                    }
                     break;
                 }
             }
@@ -294,11 +325,14 @@ fn restart_after_update_script(exe: &str, dir: &str, old_pid: u32) -> String {
     let exe_ps = exe.replace('\'', "''");
     let dir_ps = dir.replace('\'', "''");
     format!(
-        "$ErrorActionPreference = 'SilentlyContinue'; \
-         $old = Get-Process -Id {old_pid} -ErrorAction SilentlyContinue; \
-         if ($old) {{ [void]$old.WaitForExit(30000) }}; \
-         Start-Sleep -Milliseconds 500; \
-         Start-Process -FilePath '{exe_ps}' -WorkingDirectory '{dir_ps}'"
+        "$ErrorActionPreference = 'SilentlyContinue'\r\n\
+         $old = Get-Process -Id {old_pid} -ErrorAction SilentlyContinue\r\n\
+         if ($old) {{ [void]$old.WaitForExit(30000) }}\r\n\
+         Start-Sleep -Milliseconds 500\r\n\
+         $self = $PSCommandPath\r\n\
+         Remove-Item -LiteralPath $self -Force -ErrorAction SilentlyContinue\r\n\
+         Set-Location -LiteralPath '{dir_ps}'\r\n\
+         & '{exe_ps}'\r\n"
     )
 }
 
@@ -309,6 +343,7 @@ fn spawn_restart_after_update(exe_path: &str) -> Result<(), String> {
     use std::os::windows::process::CommandExt;
     const CREATE_NO_WINDOW: u32 = 0x08000000;
     let exe = exe_path.trim().replace('"', "");
+    let exe = exe.strip_prefix(r"\\?\").unwrap_or(&exe).to_string();
     if exe.is_empty() {
         return Err(ail_core::i18n::tr("可执行文件路径为空").into());
     }
@@ -317,16 +352,25 @@ fn spawn_restart_after_update(exe_path: &str) -> Result<(), String> {
         .parent()
         .map(|p| p.to_string_lossy().to_string())
         .unwrap_or_default();
+    // 用独立的临时 .ps1 启动：UTF-8 BOM 保证中文/特殊字符路径在 PowerShell 5.1 下正确解析；
+    // 脚本直接用调用运算符 & 启动 exe，不走 cmd 引号转义，也不走 ShellExecute（避免
+    // 路径被误解析时弹出「找不到 '\'」的系统错误框）。
     let script = restart_after_update_script(&exe, &dir, old_pid);
-    let enc = encode_utf16le_base64(&script);
+    let script_path = std::env::temp_dir().join(format!("ail-restart-{}.ps1", old_pid));
+    let mut bytes = vec![0xEFu8, 0xBB, 0xBF];
+    bytes.extend_from_slice(script.as_bytes());
+    std::fs::write(&script_path, bytes).map_err(|e| e.to_string())?;
+    let script_str = script_path.to_string_lossy().to_string();
     Command::new("powershell.exe")
         .args([
             "-NoProfile",
             "-NonInteractive",
             "-WindowStyle",
             "Hidden",
-            "-EncodedCommand",
-            &enc,
+            "-ExecutionPolicy",
+            "Bypass",
+            "-File",
+            &script_str,
         ])
         .stdin(Stdio::null())
         .stdout(Stdio::null())
@@ -1187,6 +1231,11 @@ impl Root {
                                 st.installing = false;
                                 st.install_done = true;
                                 st.install_error = None;
+                                st.phase = 4;
+                                if st.total > 0 {
+                                    st.downloaded = st.total;
+                                }
+                                st.speed_bps = 0.0;
                                 st.install_msg = ail_core::tf!("v{} 已安装，正在自动重启…", done.version);
                             }
                             self.toast(ail_core::tf!("已更新到 v{}，正在重启…", done.version), ToastLevel::Ok, cx);
@@ -1541,10 +1590,11 @@ mod tests {
             4321,
         );
         assert!(s.contains(r"'C:\Program Files\O''Brien\ailauncher.exe'"), "{s}");
-        assert!(s.contains(r"-WorkingDirectory 'C:\Program Files\O''Brien'"), "{s}");
+        assert!(s.contains(r"Set-Location -LiteralPath 'C:\Program Files\O''Brien'"), "{s}");
         assert!(s.contains("Get-Process -Id 4321"), "{s}");
         assert!(s.contains("WaitForExit(30000)"), "{s}");
-        assert!(s.contains("Start-Process -FilePath"), "{s}");
+        assert!(s.contains("& 'C:\\Program Files\\O''Brien\\ailauncher.exe'"), "{s}");
+        assert!(!s.contains("Start-Process"), "{s}");
         assert_eq!(encode_utf16le_base64("A"), "QQA=");
         assert_eq!(encode_utf16le_base64("AB"), "QQBCAA==");
     }

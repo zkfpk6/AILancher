@@ -9,9 +9,7 @@
     {
       "exe": "",
       "args": [
-        "serve",
-        "--config",
-        "{config}"
+        "serve"
       ],
       "env": {},
       "elevated": false,
@@ -57,7 +55,7 @@
       "label": "引擎配置文件",
       "group": "basic",
       "type": "path",
-      "arg": "{config}",
+      "arg": "--config",
       "default": null,
       "desc": "当前使用的引擎配置文件（--config 指向的 JSON）；server.host / server.port 由上方地址与端口自动维护，不在配置表单里重复编辑。"
     },
@@ -100,7 +98,7 @@
     }
   ],
   "notes": "Basalt 本地 LLM 推理服务。通过 --config 指向引擎配置 JSON，模型、显存、采样等参数都在该 JSON 中；接口密钥、配置路径与启动参数可在「编辑参数」里设置。",
-  "order": 1.0,
+  "order": 1,
   "logoUrl": "https://raw.githubusercontent.com/jesdga95/basalt/main/serve/web/apple-touch-icon.png",
   "accentMode": "auto",
   "update": {
@@ -121,6 +119,7 @@
   },
   "deploy": {
     "repo": "jesdga95/basalt",
-    "dir": "basalt"
+    "dir": "basalt",
+    "exe": "bin\\basalt.exe"
   }
 }

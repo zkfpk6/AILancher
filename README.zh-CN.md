@@ -10,7 +10,7 @@
   <img src="https://img.shields.io/badge/Rust-1.101%2B-000000?style=flat-square&logo=rust&logoColor=white" alt="Rust">
   <img src="https://img.shields.io/badge/UI-GPUI-7c5cff?style=flat-square" alt="GPUI">
   <a href="https://github.com/zkfpk6/AILancher/stargazers"><img src="https://img.shields.io/github/stars/zkfpk6/AILancher?style=flat-square&color=e3b341" alt="Stars"></a>
-  <img src="https://img.shields.io/badge/license-not%20specified-lightgrey?style=flat-square" alt="License">
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-green?style=flat-square" alt="MIT License"></a>
 </p>
 
 <p align="center">
@@ -82,9 +82,9 @@
 
 | 资产 | 适合场景 | 内容 |
 |---|---|---|
-| `AILancher-v1.6.14-win64.zip` | 推荐，离线完整包 | `ailauncher.exe` + `README.md` + `README.zh-CN.md` + `config/schemas/*.json` + `config/release-notes.json` + `config/hardware-db.json` |
-| `AILancher-v1.6.14-win64.exe` | 只要主程序 | 单文件 exe，首次运行自动补齐模板与配置目录 |
-| `AILancher-v1.6.14-SHA256SUMS.txt` | 校验完整性 | 以上资产的 SHA-256 校验值 |
+| `AILancher-v1.6.15-win64.zip` | 推荐，离线完整包 | `ailauncher.exe` + `README.md` + `README.zh-CN.md` + `config/schemas/*.json` + `config/release-notes.json` + `config/hardware-db.json` |
+| `AILancher-v1.6.15-win64.exe` | 只要主程序 | 单文件 exe，首次运行自动补齐模板与配置目录 |
+| `AILancher-v1.6.15-SHA256SUMS.txt` | 校验完整性 | 以上资产的 SHA-256 校验值 |
 
 1. 解压 zip（或直接把 exe 放进一个空目录，例如 `D:\Tools\AILancher\`），双击 `ailauncher.exe` 运行。
 2. 首次启动会请求管理员权限（UAC），这是管理本地服务端口与进程所需的正常行为。
@@ -133,7 +133,7 @@ AILancher/
 │  ├─ release-notes.json       # 版本更新日志（中英双语，编译期内置兜底）
 │  └─ hardware-db.json         # 硬件资料库
 ├─ docs/                       # 架构设计、机能文档（F-00 ~ F-23）、版本历史与预览图
-└─ Cargo.toml                  # Cargo workspace（version = 1.6.14）
+└─ Cargo.toml                  # Cargo workspace（version = 1.6.15）
 ```
 
 运行时数据全部位于 exe 同目录：
@@ -193,7 +193,7 @@ cargo build --release -p ail-app
 
 - [文档索引](docs/00_索引.md) — 机能 ID 对照与各阶段文档入口
 - [Rust 版架构设计](docs/架构设计-Rust版.md) — 工程结构、数据目录、模板分层、Web 门面、一键部署、自身更新
-- [更新日志](docs/CHANGELOG.md) · [v1.6.14 版本说明](docs/versions/v1.6.14.md)
+- [更新日志](docs/CHANGELOG.md) · [v1.6.15 版本说明](docs/versions/v1.6.15.md)
 - [机能文档](docs/02_要件定义/F-00_非功能与约束.md) — 需求、基本设计与详细设计
 
 ## 说明
@@ -204,4 +204,5 @@ cargo build --release -p ail-app
 
 ## License
 
-本项目尚未声明开源许可证；在作者补充许可证前，请勿用于商业分发。欢迎通过 Issue 反馈问题或建议。
+本项目采用 [MIT License](LICENSE) 开源，可自由使用、修改与分发（请保留版权与许可声明）。欢迎通过 Issue 反馈问题或建议。
+

@@ -245,6 +245,9 @@ fn merge_update(base: Option<UpdateSpec>, over: Option<UpdateSpec>) -> Option<Up
             if o.repo.as_deref().map(|s| !s.trim().is_empty()).unwrap_or(false) {
                 b.repo = o.repo;
             }
+            if o.feed_url.as_deref().map(|s| !s.trim().is_empty()).unwrap_or(false) {
+                b.feed_url = o.feed_url;
+            }
             if o.package.as_deref().map(|s| !s.trim().is_empty()).unwrap_or(false) {
                 b.package = o.package;
             }

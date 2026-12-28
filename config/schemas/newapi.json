@@ -678,7 +678,7 @@
     }
   ],
   "notes": "New API 是 OpenAI 兼容的模型网关与计费管理面板。数据库与日志默认放在安装目录内；除 --port / --log-dir 外，大部分设置通过环境变量传入。",
-  "order": 4.0,
+  "order": 4,
   "logoUrl": "https://raw.githubusercontent.com/QuantumNous/new-api/main/web/public/logo.png",
   "accentMode": "auto",
   "update": {
@@ -689,7 +689,10 @@
     "currentType": "cmd",
     "currentRegex": "v?([0-9]+\\.[0-9]+\\.[0-9]+-rc\\.[0-9]+)",
     "installType": "file",
-    "assetRegex": "^new-api-v.*\\.exe$"
+    "assetRegex": "^new-api-v.*\\.exe$",
+    "currentArgs": [
+      "--version"
+    ]
   },
   "webAccess": {
     "hostField": "host",
@@ -699,6 +702,7 @@
   },
   "deploy": {
     "repo": "QuantumNous/new-api",
-    "dir": "newapi"
+    "dir": "newapi",
+    "exe": "new-api.exe"
   }
 }

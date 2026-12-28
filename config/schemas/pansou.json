@@ -418,7 +418,7 @@
     }
   ],
   "notes": "PanSou 搜索后端 + gateway 网关：pansou 负责搜索、gateway 提供网页入口，状态按搜索后端端口判断。所有配置通过环境变量传入，代理、缓存目录等可在参数里修改。",
-  "order": 5.0,
+  "order": 5,
   "logoUrl": "https://avatars.githubusercontent.com/fish2018?size=160",
   "accentMode": "auto",
   "update": {
@@ -427,7 +427,19 @@
     "currentType": "json",
     "currentRegex": "^([0-9a-f]{12})",
     "currentProperty": "sha",
-    "installType": "command"
+    "installType": "command",
+    "commandExe": "powershell.exe",
+    "commandArgs": [
+      "-NoProfile",
+      "-ExecutionPolicy",
+      "Bypass",
+      "-File",
+      "{DIR}\\app\\update-pansou.ps1",
+      "-Commit",
+      "{tag}",
+      "-NoRestart"
+    ],
+    "stopBefore": true
   },
   "webAccess": {
     "hostField": "host",
@@ -446,19 +458,25 @@
       "app\\gateway.exe"
     ],
     "steps": [
-      "ps:New-Item -ItemType Directory -Force -Path app,data\\cache,data\\logs | Out-Null",
-      "ps:$go = (Get-Command go -ErrorAction SilentlyContinue | Select-Object -ExpandProperty Source); if (-not $go -and (Test-Path \"$env:ProgramFiles\\Go\\bin\\go.exe\")) { $go = \"$env:ProgramFiles\\Go\\bin\\go.exe\" }; if (-not $go -and (Test-Path \"$env:USERPROFILE\\go\\bin\\go.exe\")) { $go = \"$env:USERPROFILE\\go\\bin\\go.exe\" }; foreach ($cand in @(\"C:\\Go\\bin\\go.exe\", \"D:\\Go\\bin\\go.exe\", \"E:\\pansou\\build\\go125\\go\\bin\\go.exe\")) { if (-not $go -and (Test-Path $cand)) { $go = $cand } }; if (-not $go) { Write-Error '未找到 Go 工具链，请先安装 Go 1.25+' ; exit 1 }; $env:CGO_ENABLED='0'; if (-not $env:GOPROXY) { $env:GOPROXY='https://goproxy.cn,direct' }; & $go build -trimpath -ldflags '-s -w' -o 'app\\pansou.exe' .; exit $LASTEXITCODE"
+      "ps:New-Item -ItemType Directory -Force -Path app,data\\cache,data\\logs,build\\gopath | Out-Null",
+      "ps:$go = (Get-Command go.exe -ErrorAction SilentlyContinue | Select-Object -ExpandProperty Source); if (-not $go -and (Test-Path \"$env:ProgramFiles\\Go\\bin\\go.exe\")) { $go = \"$env:ProgramFiles\\Go\\bin\\go.exe\" }; if (-not $go -and (Test-Path \"$env:USERPROFILE\\go\\bin\\go.exe\")) { $go = \"$env:USERPROFILE\\go\\bin\\go.exe\" }; foreach ($cand in @(\"C:\\Go\\bin\\go.exe\", \"D:\\Go\\bin\\go.exe\", \"E:\\pansou\\build\\go125\\go\\bin\\go.exe\")) { if (-not $go -and (Test-Path $cand)) { $go = $cand } }; if (-not $go) { New-Item -ItemType Directory -Force -Path 'build' | Out-Null; $zip='build\\go125.zip'; try { [Net.ServicePointManager]::SecurityProtocol=[Net.SecurityProtocolType]::Tls12; Invoke-WebRequest -Uri 'https://go.dev/dl/go1.25.14.windows-amd64.zip' -OutFile $zip -UseBasicParsing; Expand-Archive -LiteralPath $zip -DestinationPath 'build\\go125' -Force; Remove-Item -LiteralPath $zip -Force -ErrorAction SilentlyContinue } catch {}; $cand='build\\go125\\go\\bin\\go.exe'; if (Test-Path $cand) { $go=$cand } }; if (-not $go) { Write-Error '未找到 Go 工具链，且自动下载失败，请检查网络后重试'; exit 1 }; $env:GOTOOLCHAIN='go1.25.14'; $env:CGO_ENABLED='0'; $env:GOPATH=(Join-Path (Get-Location) 'build\\gopath'); $env:GOMODCACHE=(Join-Path $env:GOPATH 'pkg\\mod'); if (-not $env:GOPROXY) { $env:GOPROXY='https://goproxy.cn,https://proxy.golang.org,direct' }; try { $tcp=New-Object System.Net.Sockets.TcpClient; $iar=$tcp.BeginConnect('127.0.0.1',7890,$null,$null); if ($iar.AsyncWaitHandle.WaitOne(200) -and $tcp.Connected) { $env:HTTP_PROXY='http://127.0.0.1:7890'; $env:HTTPS_PROXY='http://127.0.0.1:7890' }; $tcp.Close() } catch {}; & $go build -trimpath -ldflags '-s -w' -o 'app\\pansou.exe' .; exit $LASTEXITCODE",
+      "ps:$sha = (& git rev-parse HEAD).Trim(); $json = @{ sha = $sha } | ConvertTo-Json; [System.IO.File]::WriteAllText((Join-Path (Get-Location) 'app\\.pansou-version'), $json, (New-Object System.Text.UTF8Encoding($false)))"
     ],
     "bundled": [
       {
         "asset": "pansou-gateway.exe",
         "path": "app\\gateway.exe"
+      },
+      {
+        "asset": "pansou-update.ps1",
+        "path": "app\\update-pansou.ps1"
       }
     ],
     "fields": {
       "cachePath": "{DIR}\\data\\cache",
       "logPath": "{DIR}\\data\\logs"
     },
-    "note": "克隆 fish2018/pansou，使用本机 Go 编译 app\\pansou.exe，并释放内置网关 exe 到 app\\gateway.exe；缓存与日志目录自动写入 data\\cache、data\\logs。"
+    "note": "克隆 fish2018/pansou，使用本机 Go 编译 app\\pansou.exe，并释放内置网关 exe 到 app\\gateway.exe 与自动更新脚本；缓存与日志目录自动写入 data\\cache、data\\logs。",
+    "versionPath": "app\\.pansou-version"
   }
 }

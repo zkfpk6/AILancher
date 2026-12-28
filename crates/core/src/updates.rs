@@ -548,6 +548,10 @@ impl UpdateManager {
                 source = Some(format!("https://pypi.org/project/{}/", spec.package.as_deref().unwrap_or("")));
                 fetch_pypi(http, spec)
             }
+            "feed" => {
+                source = spec.feed_url.clone();
+                fetch_feed(http, spec)
+            }
             _ => Err(crate::i18n::tr("未知的 update.kind").into()),
         };
         match fetched {
@@ -746,7 +750,7 @@ impl UpdateManager {
                 extract_archive(asset_path.as_ref().unwrap(), Path::new(&dir), true)
             }
             "command" => {
-                let exe = abs_path(spec.command_exe.as_deref().unwrap_or(""));
+                let exe = resolve_command_path(spec.command_exe.as_deref().unwrap_or(""));
                 if exe.is_empty() {
                     return Err(crate::i18n::tr("未配置 install.commandExe").into());
                 }
@@ -824,9 +828,17 @@ impl UpdateManager {
             return Some(manual.to_string());
         }
         let kind = spec.current_type.to_lowercase();
-        let mut exe = abs_path(spec.current_path.as_deref().unwrap_or(""));
+        let mut exe = if kind == "cmd" {
+            resolve_command_path(spec.current_path.as_deref().unwrap_or(""))
+        } else {
+            abs_path(spec.current_path.as_deref().unwrap_or(""))
+        };
         if exe.is_empty() && (kind == "exe" || kind == "cmd") {
-            exe = def.processes.first().map(|p| abs_path(&p.exe)).unwrap_or_default();
+            exe = def
+                .processes
+                .first()
+                .map(|p| if kind == "cmd" { resolve_command_path(&p.exe) } else { abs_path(&p.exe) })
+                .unwrap_or_default();
         }
         let mut raw = match kind.as_str() {
             "cmd" => run_capture(&exe, spec.current_args.as_deref().unwrap_or(&[]), 8000).unwrap_or_default(),
@@ -1090,6 +1102,140 @@ fn fetch_github_tags(http: &HttpClient, bad_token: &Mutex<String>, spec: &Update
     Ok(list)
 }
 
+/// Electron 风格的 `latest.yml` 更新源：解析 version / files / releaseNotes。
+fn fetch_feed(http: &HttpClient, spec: &UpdateSpec) -> Result<Vec<UpdateReleaseDto>, String> {
+    let feed_url = spec
+        .feed_url
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .ok_or_else(|| crate::i18n::tr("未配置 update.feedUrl").to_string())?;
+    let resp = http.get(feed_url, 20_000)?;
+    if !resp.ok() {
+        return Err(format!("HTTP {}", resp.status));
+    }
+    let text = String::from_utf8_lossy(&resp.body);
+    parse_feed_yml(&text, feed_url, spec)
+}
+
+fn resolve_relative_url(base: &str, rel: &str) -> String {
+    let rel = rel.trim();
+    if rel.starts_with("http://") || rel.starts_with("https://") {
+        return rel.to_string();
+    }
+    let root = if let Some(rest) = base.strip_prefix("https://") {
+        rest.split('/').next().map(|h| format!("https://{h}")).unwrap_or_default()
+    } else if let Some(rest) = base.strip_prefix("http://") {
+        rest.split('/').next().map(|h| format!("http://{h}")).unwrap_or_default()
+    } else {
+        String::new()
+    };
+    if root.is_empty() {
+        rel.to_string()
+    } else {
+        format!("{}/{}", root.trim_end_matches('/'), rel.trim_start_matches('/'))
+    }
+}
+
+fn parse_feed_yml(text: &str, feed_url: &str, spec: &UpdateSpec) -> Result<Vec<UpdateReleaseDto>, String> {
+    let mut version = String::new();
+    let mut notes = String::new();
+    let mut files: Vec<(String, u64)> = Vec::new();
+    let mut in_files = false;
+    let mut in_notes = false;
+    let mut cur_url = String::new();
+    let mut cur_size = 0i64;
+    let push_cur = |files: &mut Vec<(String, u64)>, url: &mut String, size: &mut i64| {
+        if !url.trim().is_empty() {
+            files.push((url.trim().to_string(), (*size).max(0) as u64));
+        }
+        url.clear();
+        *size = 0;
+    };
+    for line in text.lines() {
+        let trimmed = line.trim();
+        if in_notes {
+            if !line.starts_with(' ') && !line.starts_with('\t') && !trimmed.is_empty() && trimmed.contains(':') {
+                in_notes = false;
+            } else {
+                notes.push_str(line.trim_start());
+                notes.push('\n');
+                continue;
+            }
+        }
+        if let Some(v) = trimmed.strip_prefix("version:") {
+            version = v.trim().trim_matches(['\'', '"']).to_string();
+        } else if trimmed.starts_with("files:") {
+            in_files = true;
+        } else if trimmed.starts_with("releaseNotes:") {
+            in_files = false;
+            in_notes = true;
+        } else if in_files {
+            if let Some(v) = trimmed.strip_prefix("- url:") {
+                push_cur(&mut files, &mut cur_url, &mut cur_size);
+                cur_url = v.trim().trim_matches(['\'', '"']).to_string();
+            } else if let Some(v) = trimmed.strip_prefix("url:") {
+                cur_url = v.trim().trim_matches(['\'', '"']).to_string();
+            } else if let Some(v) = trimmed.strip_prefix("size:") {
+                cur_size = v.trim().parse::<i64>().unwrap_or(0);
+            } else if !line.starts_with(' ') && !line.starts_with('\t') && !trimmed.is_empty() {
+                push_cur(&mut files, &mut cur_url, &mut cur_size);
+                in_files = false;
+            }
+        }
+    }
+    if in_files {
+        push_cur(&mut files, &mut cur_url, &mut cur_size);
+    }
+    if version.is_empty() {
+        return Err(crate::i18n::tr("更新源缺少 version 字段").into());
+    }
+    let asset_re = spec
+        .asset_regex
+        .as_deref()
+        .and_then(|s| regex::RegexBuilder::new(s).case_insensitive(true).build().ok());
+    let picked = files
+        .iter()
+        .find(|(u, _)| asset_re.as_ref().map(|re| re.is_match(u)).unwrap_or(true))
+        .or_else(|| files.first())
+        .cloned();
+    let installable = spec
+        .install_type
+        .as_deref()
+        .map(|s| !s.trim().is_empty())
+        .unwrap_or(false)
+        && (picked.is_some() || spec.install_type.as_deref().map(|t| t.eq_ignore_ascii_case("command")).unwrap_or(false));
+    Ok(vec![UpdateReleaseDto {
+        tag: version.clone(),
+        version,
+        name: None,
+        date: None,
+        prerelease: false,
+        installable,
+        asset_name: picked.as_ref().map(|(u, _)| u.clone()),
+        asset_url: picked.as_ref().map(|(u, _)| resolve_relative_url(feed_url, u)),
+        asset_size: picked.map(|(_, s)| s as i64).unwrap_or(0),
+        notes: if notes.trim().is_empty() { None } else { Some(notes.trim().to_string()) },
+    }])
+}
+
+/// 供一键部署复用：拉取模板更新源的最新一个发布（GitHub Release / Feed）。
+pub fn fetch_latest_release(settings: &AppSettings, spec: &UpdateSpec) -> Result<UpdateReleaseDto, String> {
+    let http = HttpClient::new(settings);
+    let bad = Mutex::new(String::new());
+    let cancel = AtomicBool::new(false);
+    let list = match spec.kind.to_lowercase().as_str() {
+        "github-release" => fetch_github_releases(&http, &bad, spec, &cancel)?,
+        "feed" => fetch_feed(&http, spec)?,
+        "github-tags" => fetch_github_tags(&http, &bad, spec)?,
+        "github-commits" => fetch_github_commits(&http, &bad, spec)?,
+        other => return Err(crate::tf!("暂不支持自动部署的更新源：{other}")),
+    };
+    list.into_iter()
+        .next()
+        .ok_or_else(|| crate::i18n::tr("更新源没有可用版本").to_string())
+}
+
 fn fetch_pypi(http: &HttpClient, spec: &UpdateSpec) -> Result<Vec<UpdateReleaseDto>, String> {
     let pkg = spec.package.as_deref().unwrap_or("");
     let url = format!("https://pypi.org/pypi/{pkg}/json");
@@ -1207,6 +1353,7 @@ fn read_json_prop(path: &str, prop: &str) -> Option<String> {
         return None;
     }
     let text = std::fs::read_to_string(path).ok()?;
+    let text = text.trim_start_matches('\u{feff}');
     let mut cur: Value = serde_json::from_str(&text).ok()?;
     for seg in prop.split('.').filter(|s| !s.is_empty()) {
         cur = if cur.is_object() {
@@ -1224,14 +1371,36 @@ fn read_json_prop(path: &str, prop: &str) -> Option<String> {
     }
 }
 
+/// 命令路径解析：带目录分隔符或绝对路径按当前目录/环境变量展开；裸命令名（如 uvx.exe、
+/// powershell.exe）保持原样交给 Command 按 PATH 查找，不能错误地拼到程序当前目录。
+fn resolve_command_path(s: &str) -> String {
+    let expanded = crate::command::expand_env_vars(s.trim());
+    let trimmed = expanded.trim();
+    if trimmed.is_empty() {
+        return String::new();
+    }
+    let p = Path::new(trimmed);
+    if p.is_absolute() || trimmed.contains('\\') || trimmed.contains('/') {
+        abs_path(trimmed)
+    } else {
+        trimmed.to_string()
+    }
+}
+
 fn run_capture(exe: &str, args: &[String], timeout_ms: u64) -> Option<String> {
-    if exe.is_empty() || !Path::new(exe).is_file() {
+    if exe.is_empty() {
+        return None;
+    }
+    let bare = !Path::new(exe).is_absolute() && !exe.contains('\\') && !exe.contains('/');
+    if !bare && !Path::new(exe).is_file() {
         return None;
     }
     let mut cmd = Command::new(exe);
-    cmd.args(args)
-        .current_dir(Path::new(exe).parent().unwrap_or(Path::new(".")))
-        .stdin(Stdio::null())
+    cmd.args(args);
+    if let Some(parent) = Path::new(exe).parent().filter(|p| !p.as_os_str().is_empty() && p.is_dir()) {
+        cmd.current_dir(parent);
+    }
+    cmd.stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
     #[cfg(windows)]
@@ -1718,7 +1887,7 @@ pub fn install_self_update(
                 copied_files.push("config/schemas".into());
             }
         }
-        for rel in ["config/release-notes.json", "config/hardware-db.json", "README.md", "README.zh-CN.md"] {
+        for rel in ["config/release-notes.json", "config/hardware-db.json", "README.md", "README.zh-CN.md", "LICENSE"] {
             let src = root.join(rel);
             if src.is_file() {
                 let dst = install_dir.join(rel);
@@ -1920,4 +2089,6 @@ mod tests {
         assert!(!has_update(Some("github-release"), "v1.6.5", "1.6.5"));
     }
 }
+
+
 

@@ -305,7 +305,7 @@ fn schemas_builtins_are_valid_and_have_web_and_deploy_invariants() {
         }
         if let Some(d) = &s.deploy {
             for b in &d.bundled {
-                assert_eq!(b.asset, "pansou-gateway.exe", "{} 未知内置资源", s.id);
+                assert!(matches!(b.asset.as_str(), "pansou-gateway.exe" | "pansou-update.ps1"), "{} 未知内置资源", s.id);
                 assert!(!b.path.contains(".."), "{} 内置资源路径穿越", s.id);
             }
         }
@@ -850,7 +850,7 @@ fn deploy_end_to_end_local_git_repo_clone_build_fields_idempotent() {
     write(&tmp.paths.services_dir().join("demo.json"), &serde_json::to_string_pretty(&def).unwrap());
 
     assert!(deploy::needs_deploy(&def, &tmp.paths));
-    let msg = deploy::deploy_service(&def, &tmp.paths).expect("本地仓库部署应成功");
+    let msg = deploy::deploy_service(&def, &tmp.paths, &AppSettings::default()).expect("本地仓库部署应成功");
     assert!(msg.contains("已克隆到"));
     let target = deploy::target_dir(&def, &tmp.paths);
     assert!(target.join(".git").is_dir());
@@ -878,7 +878,7 @@ fn deploy_end_to_end_local_git_repo_clone_build_fields_idempotent() {
     assert_eq!(of.get("homepage").and_then(|x| x.as_deref()), Some(format!("http://127.0.0.1:9000/{dir_s}").as_str()));
 
     // 再次部署：跳过 clone，直接重新执行步骤，仍然成功
-    let msg2 = deploy::deploy_service(&inst, &tmp.paths).unwrap();
+    let msg2 = deploy::deploy_service(&inst, &tmp.paths, &AppSettings::default()).unwrap();
     assert!(msg2.contains("已克隆到"));
 }
 
@@ -906,7 +906,7 @@ fn deploy_wrapped_services_file_updates_only_target_entry() {
         ]
     });
     write(&tmp.paths.services_dir().join("all.json"), &serde_json::to_string_pretty(&wrapped).unwrap());
-    let msg = deploy::deploy_service(&def, &tmp.paths).expect("包装格式实例也应可部署");
+    let msg = deploy::deploy_service(&def, &tmp.paths, &AppSettings::default()).expect("包装格式实例也应可部署");
     assert!(msg.contains("已克隆到"));
     let saved: serde_json::Value = serde_json::from_str(&fs::read_to_string(tmp.paths.services_dir().join("all.json")).unwrap()).unwrap();
     let arr = saved["services"].as_array().unwrap();
@@ -937,7 +937,7 @@ fn deploy_failed_step_reports_error_and_keeps_retry_flag() {
         ..Default::default()
     });
     write(&tmp.paths.services_dir().join("fail.json"), &serde_json::to_string_pretty(&def).unwrap());
-    let err = deploy::deploy_service(&def, &tmp.paths).unwrap_err();
+    let err = deploy::deploy_service(&def, &tmp.paths, &AppSettings::default()).unwrap_err();
     assert!(err.contains("准备命令失败"), "err={err}");
     assert!(deploy::target_dir(&def, &tmp.paths).join(".git").exists());
     assert!(deploy::needs_deploy(&def, &tmp.paths), "编译步骤失败后必须仍允许重新点部署");
@@ -958,7 +958,7 @@ fn deploy_rejects_unsafe_manifest_paths_before_writing_outside() {
     // 不联网：在 clone 前先用一个已存在的 .git 目标目录模拟克隆已完成但 exe 路径穿越
     let target = deploy::target_dir(&def, &tmp.paths);
     fs::create_dir_all(target.join(".git")).unwrap();
-    let err = deploy::deploy_service(&def, &tmp.paths).unwrap_err();
+    let err = deploy::deploy_service(&def, &tmp.paths, &AppSettings::default()).unwrap_err();
     assert!(err.contains("不合法"), "err={err}");
     assert!(!tmp.paths.data_dir().join("outside.exe").exists());
 }
@@ -1501,6 +1501,7 @@ fn memrel_whitelist_normalization() {
     // 白名单不影响空输入
     assert!(memrel::normalize_keep_names(&[]).is_empty());
 }
+
 
 
 

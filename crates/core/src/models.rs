@@ -112,9 +112,11 @@ impl ServiceDef {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct UpdateSpec {
-    /// github-release | github-tags | github-commits | pypi | none
+    /// github-release | github-tags | github-commits | pypi | feed | none
     pub kind: String,
     pub repo: Option<String>,
+    /// kind=feed 时的更新源地址（如 Electron 的 latest.yml）。
+    pub feed_url: Option<String>,
     pub package: Option<String>,
     pub prerelease: bool,
     pub tag_regex: Option<String>,
@@ -148,6 +150,7 @@ impl Default for UpdateSpec {
         Self {
             kind: "none".into(),
             repo: None,
+            feed_url: None,
             package: None,
             prerelease: false,
             tag_regex: None,

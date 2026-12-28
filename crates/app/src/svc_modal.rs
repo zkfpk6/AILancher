@@ -264,7 +264,7 @@ fn build_def(st: &SvcModalState, get: &dyn Fn(&str) -> String, area: &dyn Fn(&st
     let cv_typed = get(&ik("currentVersion")).trim().to_string();
     if !repo_raw.is_empty() || uk != "none" || !cv_typed.is_empty() || st.raw_def.as_ref().and_then(|d| d.update.as_ref()).is_some() {
         let mut u = st.raw_def.as_ref().and_then(|d| d.update.clone()).unwrap_or_else(|| UpdateSpec {
-            kind: "none".into(), repo: None, package: None, prerelease: false, tag_regex: None, note: None,
+            kind: "none".into(), repo: None, feed_url: None, package: None, prerelease: false, tag_regex: None, note: None,
             current_type: "exe".into(), current_path: None, current_args: None, current_regex: None,
             current_property: None, current_name: None, current_version: None, install_type: None,
             asset_regex: None, to_path: None, to_dir: None, zip_strip_root: false, command_exe: None,
@@ -1955,3 +1955,4 @@ fn section_card(pal: &Palette, idx: &str, title: &str, sub: &str) -> arc_gpui::g
 fn grid2(a: AnyElement, b: AnyElement) -> AnyElement {
     div().w_full().flex_none().flex().flex_row().gap(px(14.0)).child(div().flex_1().min_w(px(0.0)).child(a)).child(div().flex_1().min_w(px(0.0)).child(b)).into_any_element()
 }
+

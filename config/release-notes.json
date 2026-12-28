@@ -1,6 +1,26 @@
 {
   "versions": [
     {
+      "version": "1.6.15",
+      "date": "2026-12-28",
+      "items": [
+        "修复应用自动更新进度一直显示 0%：自更新下载改到独立线程执行，界面计时器持续刷新下载进度、速度与安装阶段。",
+        "修复应用自动更新后重启报错：改用带 UTF-8 BOM 的临时 PowerShell 脚本以调用运算符直接启动新版本，不再经 cmd 引号转义或 ShellExecute 触发「找不到 \\」错误框。",
+        "模板一键部署全面重写：发布包型模板直接下载并安装最新发布资产，跳过无意义的 git clone；自动回填实例可执行文件、工作目录与更新路径；git、PowerShell、uv 等部署命令全程隐藏窗口，不再弹出控制台。",
+        "修复模板首次部署后无法直接启动：LibreTV 自动补齐 start.js 并解析系统 Node；Basalt 自动执行 uv sync 创建 .venv；PanSou 自动定位或下载 Go 1.25 并修复版本文件 BOM 与更新脚本在 PowerShell 5.1 下的解析问题；Open WebUI 首次 uvx 安装依赖时放宽端口启动宽限期；EasyTier、New API、Cloudflare Tunnel 补齐版本检测参数；Alma 新增 feed 更新源支持。",
+        "8 个内置模板均完成隔离环境的真实部署、首次启动、检查更新、安装更新与更新后重启验证；Basalt 在无模型时可执行环境已就绪，首次启动需按提示提供模型配置。",
+        "项目正式采用 MIT License：新增 LICENSE 文件，同步 Cargo 元数据、README 徽章与许可说明，Release 压缩包附带 LICENSE 与全部模板配置。"
+      ],
+      "itemsEn": [
+        "Fixed app self-update progress staying at 0%: the download and installation now run on a dedicated thread while the UI timer keeps refreshing progress, speed and stages.",
+        "Fixed the error shown after an app self-update restart: the new version is launched by a temporary UTF-8 BOM PowerShell script using the call operator, avoiding cmd.exe quoting and ShellExecute errors.",
+        "Rewrote one-click template deployment: release-package templates download and install the latest release asset directly instead of running a pointless git clone; instance executable, working directory and update paths are filled automatically; git, PowerShell and uv commands run with hidden windows.",
+        "Fixed freshly deployed templates not starting: LibreTV now creates start.js and resolves system Node; Basalt runs uv sync to create .venv; PanSou locates or downloads Go 1.25 and fixes BOM/encoding issues in its version file and update script under PowerShell 5.1; Open WebUI gets a longer startup grace period while uvx installs dependencies for the first time; EasyTier, New API and Cloudflare Tunnel gain version detection arguments; Alma supports feed update sources.",
+        "All 8 built-in templates were verified in isolated environments through real deploy, first start, update check, update install and restart after update; Basalt prepares its runtime environment and requires a user model configuration before its first start.",
+        "Adopted the MIT License: added LICENSE, updated Cargo metadata, README badges and license sections, and included LICENSE plus all template configurations in the release archive."
+      ]
+    },
+    {
       "version": "1.6.14",
       "date": "2026-12-28",
       "items": [

@@ -496,7 +496,7 @@
     }
   ],
   "notes": "Cloudflare Tunnel 客户端（cloudflared）。服务型进程，无本地监听端口，按进程是否存在判断状态；用 token-file 或 token 连接隧道。",
-  "order": 6.0,
+  "order": 6,
   "logoUrl": "https://avatars.githubusercontent.com/cloudflare?size=160",
   "accentMode": "auto",
   "update": {
@@ -505,10 +505,14 @@
     "currentType": "cmd",
     "currentRegex": "version\\s+([0-9.]+)",
     "installType": "file",
-    "assetRegex": "^cloudflared-windows-amd64\\.exe$"
+    "assetRegex": "^cloudflared-windows-amd64\\.exe$",
+    "currentArgs": [
+      "--version"
+    ]
   },
   "deploy": {
     "repo": "cloudflare/cloudflared",
-    "dir": "cloudflared"
+    "dir": "cloudflared",
+    "exe": "cloudflared.exe"
   }
 }

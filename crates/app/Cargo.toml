@@ -4,6 +4,7 @@ description = "AILancher 界面（GPUI + Arc 组件库）"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
+license.workspace = true
 
 [[bin]]
 name = "ailauncher"
@@ -20,3 +21,4 @@ raw-window-handle = "0.6"
 
 [build-dependencies]
 embed-resource = "3.0.12"
+

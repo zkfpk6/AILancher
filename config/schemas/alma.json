@@ -61,14 +61,16 @@
     }
   ],
   "notes": "Alma 桌面端 + alma-server 后端（REST/WebSocket，默认端口 23001）。按进程名判断运行状态；可配置服务端口与数据目录。",
-  "order": 2.0,
+  "order": 2,
   "logoUrl": "https://raw.githubusercontent.com/yetone/alma/main/desktop-native/resources/icon.png",
   "accentMode": "auto",
   "update": {
-    "kind": "github-tags",
+    "kind": "feed",
     "repo": "yetone/alma",
-    "prerelease": false,
+    "feedUrl": "https://updates.alma.now/latest.yml",
     "currentType": "exe",
+    "installType": "zip",
+    "assetRegex": "win-x64\\.zip$",
     "zipStripRoot": false,
     "stopBefore": true
   },
@@ -81,6 +83,7 @@
   },
   "deploy": {
     "repo": "yetone/alma",
-    "dir": "alma"
+    "dir": "alma",
+    "exe": "Alma.exe"
   }
 }

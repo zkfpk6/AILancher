@@ -750,7 +750,7 @@
     }
   ],
   "notes": "EasyTier 组网客户端。默认以 --no-tun true 免管理员运行（不建虚拟网卡）；需要完整 TUN 组网时在参数里关闭「禁用 TUN」，会弹出 UAC 且无法接管控制台输出。",
-  "order": 8.0,
+  "order": 8,
   "logoUrl": "https://raw.githubusercontent.com/EasyTier/EasyTier/main/easytier-gui/src-tauri/icons/128x128@2x.png",
   "accentMode": "auto",
   "update": {
@@ -761,10 +761,14 @@
     "currentRegex": "easytier-core\\s+([0-9]+\\.[0-9]+\\.[0-9]+)",
     "installType": "zip",
     "assetRegex": "easytier-windows-x86_64-v.*\\.zip$",
-    "zipStripRoot": true
+    "zipStripRoot": true,
+    "currentArgs": [
+      "--version"
+    ]
   },
   "deploy": {
     "repo": "EasyTier/EasyTier",
-    "dir": "easytier"
+    "dir": "easytier",
+    "exe": "easytier-core.exe"
   }
 }

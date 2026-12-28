@@ -985,7 +985,7 @@
     }
   ],
   "notes": "Open WebUI 由 uvx 拉起，首次启动解析依赖较慢。命令行参数较少，绝大多数设置通过环境变量传入；数据目录、端口与初始管理员可在参数里配置。",
-  "order": 3.0,
+  "order": 3,
   "logoUrl": "https://raw.githubusercontent.com/open-webui/open-webui/main/static/static/favicon.png",
   "accentMode": "auto",
   "update": {
@@ -993,7 +993,17 @@
     "package": "open-webui",
     "currentType": "uvcache",
     "currentName": "open-webui",
-    "installType": "command"
+    "installType": "command",
+    "commandExe": "uvx.exe",
+    "commandArgs": [
+      "--refresh-package",
+      "open-webui",
+      "--python",
+      "3.12",
+      "open-webui",
+      "--help"
+    ],
+    "stopBefore": true
   },
   "webAccess": {
     "hostField": "host",

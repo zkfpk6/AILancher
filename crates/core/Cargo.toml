@@ -4,6 +4,7 @@ description = "AILancher 核心：服务定义、配置、命令构建、进程�
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
+license.workspace = true
 publish = false
 
 [dependencies]
@@ -12,3 +13,4 @@ serde_json = { workspace = true }
 windows = { workspace = true }
 image = { version = "0.25", default-features = false, features = ["png", "jpeg", "ico", "bmp", "webp", "gif"] }
 regex = "1"
+

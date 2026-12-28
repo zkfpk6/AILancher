@@ -171,7 +171,7 @@
     }
   ],
   "notes": "LibreTV 影视聚合站。源清单（点播 / 直播 / 订阅）在 app\\config 下的 JSON 文件里；本页环境变量覆盖启动行为与默认值。",
-  "order": 7.0,
+  "order": 7,
   "logoUrl": "https://raw.githubusercontent.com/LibreSpark/LibreTV/main/public/icons/icon-192.png",
   "accentMode": "auto",
   "update": {
@@ -189,6 +189,7 @@
   },
   "deploy": {
     "repo": "LibreSpark/LibreTV",
-    "dir": "libretv"
+    "dir": "libretv",
+    "exe": "node.exe"
   }
 }

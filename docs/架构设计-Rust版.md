@@ -1,6 +1,6 @@
 # AILancher Rust 版（GPUI）架构设计
 
-> 适用版本：v1.6.14 起。Rust 版以本文档与 `CHANGELOG.md`、`versions/` 为准。
+> 适用版本：v1.6.15 起。Rust 版以本文档与 `CHANGELOG.md`、`versions/` 为准。
 
 ## 1. 工程结构
 
@@ -74,3 +74,4 @@
 - 翻译资源：`crates/core/i18n/app.json`（应用层 937 条）与 `core.json`（核心层 336 条）经 `include_str!` 编译期内嵌，不依赖外部文件。
 - 设置与启动：`AppSettings.language` 默认 `"zh"`，`ConfigStore::load_settings` 以 `normalize_lang` 兜底；`main.rs` 在启动时应用设置语言，并允许 `AIL_LANG=en` 临时覆盖。设置页外观 Tab 提供切换控件，保存/取消分别持久化或恢复原语言。
 - 更新日志：`ReleaseNote.items_en`（JSON `itemsEn`）在英文界面优先展示，缺失时回退中文 `items`。
+

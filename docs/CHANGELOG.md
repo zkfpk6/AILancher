@@ -2,6 +2,14 @@
 
 > 每个版本也提供独立文档：`docs/versions/v1.6.N.md`。历史版本只增不删；新版本发布时必须同步更新本文件、`versions/`、`config/release-notes.json` 与 Cargo 版本。
 
+## v1.6.15（2026-12-28）
+
+- 修复应用自动更新进度始终 0%：自更新下载与安装改到独立线程执行，界面计时器持续刷新进度、速度与安装阶段。
+- 修复应用自动更新重启报错：改用带 UTF-8 BOM 的临时 PowerShell 脚本以 `&` 直接启动新版本并剥离 verbatim 前缀，不再触发 ShellExecute「找不到 \」错误框。
+- 模板一键部署重写：发布包型模板（Alma / Basalt / EasyTier / LibreTV / New API / Cloudflare Tunnel）直接下载最新发布资产安装，跳过无效 git clone；自动回填实例可执行文件、工作目录与更新路径；git / PowerShell / uv 部署全程隐藏窗口。
+- 模板首次启动修复：Basalt 部署执行 `uv sync` 生成 `.venv`（uv 不存在时自动下载）；PanSou 自动下载/定位 Go 1.25 并以 `GOTOOLCHAIN=go1.25.14` 构建，版本文件改为无 BOM UTF-8，修复更新脚本在 PowerShell 5.1 下的语法与编码问题；LibreTV 自动生成 `start.js` 并解析 Node；Open WebUI 进程存活时端口启动宽限期延长到 240 秒；EasyTier / New API / Cloudflare Tunnel 补齐版本检测参数；Alma 支持 feed 更新源。
+- 8 个内置模板全部在隔离环境完成真实部署、首次启动、检查更新、安装更新与更新后启动测试；Basalt 需用户提供模型配置后才能启动，其余 7 个模板首次部署即可启动。
+- 采用 MIT License：新增 `LICENSE`，Cargo 元数据、README 徽章与许可说明同步更新；Release zip 收录 LICENSE 与全部模板配置。
 ## v1.6.14（2026-12-28）
 
 - 自动更新进度可视化：更新弹窗新增进度条、百分比、已下载/总大小、实时下载速度与预计剩余时间，并区分「正在下载更新包 / 正在解压更新包 / 正在安装新版本文件 / 正在准备重启」阶段；未拿到 Content-Length 时进度条往返动画提示仍在工作。
@@ -152,3 +160,4 @@
 - 硬件信息页「概要一览」改为简洁单列摘要（一行一类配置，左侧分类标签 + 右侧规格参数，细分割线），不再分块铺卡；「复制概要」保留。
 - 左侧栏底部时钟改为柔和主题色圆角卡片：等宽时间 + 主题色秒数胶囊 + 圆点日期行，视觉更清爽。
 - Rust（GPUI）重写版在完整对齐 C#/Web v1.5.2 后作为独立新版本 v1.6.0 发布；C# 版源码与运行目录保持不动。
+
