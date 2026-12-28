@@ -410,6 +410,20 @@ impl HttpClient {
         cancel: &AtomicBool,
         progress: &dyn Fn(u64, Option<u64>),
     ) -> Result<(), String> {
+        self.download_traced(url, dest, timeout_ms, cancel, progress, &|_| {})
+    }
+
+    /// 与 [`download`](Self::download) 相同，但每次真正发起请求前会回调 `on_try(实际请求地址)`，
+    /// 用于在下载窗口里显示真实走的镜像地址（而不是只显示原始 GitHub 地址）。
+    pub fn download_traced(
+        &self,
+        url: &str,
+        dest: &Path,
+        timeout_ms: u32,
+        cancel: &AtomicBool,
+        progress: &dyn Fn(u64, Option<u64>),
+        on_try: &dyn Fn(&str),
+    ) -> Result<(), String> {
         // 先校验 URL 格式，保证非法链接即使处于取消状态也返回格式错误。
         let _ = parse_url(url)?;
         let candidates = crate::mirror::candidates(
@@ -422,6 +436,7 @@ impl HttpClient {
             if cancel.load(Ordering::Relaxed) {
                 return Err(crate::i18n::tr("已取消下载").into());
             }
+            on_try(&cand);
             match self.download_raw(&cand, dest, timeout_ms, cancel, progress) {
                 Ok(()) => return Ok(()),
                 Err(e) => {

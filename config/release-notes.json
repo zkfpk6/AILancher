@@ -1,6 +1,16 @@
 {
   "versions": [
     {
+      "version": "1.6.19",
+      "date": "2026-12-28",
+      "items": [
+        "修复下载窗口（服务更新、模板部署、uv 工具链、应用自更新）的「命令与输出详情」只显示原始 GitHub 地址的问题：现在记录实际尝试的候选地址（镜像地址或直连兜底），镜像回退时会逐条显示下一个镜像与最终直连，方便确认是否走了镜像；命中下载缓存时不再打印误导性的 GET 行。"
+      ],
+      "itemsEn": [
+        "Fixed the download window (service updates, template deployment, uv toolchain and app self-update) showing only the original GitHub URL in command/output details: it now logs each actual candidate URL (mirror or direct fallback), showing fallback attempts and the final direct URL; cache hits no longer print a misleading GET line."
+      ]
+    },
+    {
       "version": "1.6.18",
       "date": "2026-12-28",
       "items": [

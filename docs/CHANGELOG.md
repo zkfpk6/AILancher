@@ -2,6 +2,9 @@
 
 > 每个版本也提供独立文档：`docs/versions/v1.6.N.md`。历史版本只增不删；新版本发布时必须同步更新本文件、`versions/`、`config/release-notes.json` 与 Cargo 版本。
 
+## v1.6.19（2026-12-28）
+
+- **修复下载详情显示真实地址**：服务更新/模板部署/应用自更新统一改用 `download_cached_traced` + `HttpClient::download_traced`，每次真正请求前记录真实候选地址（镜像地址或直连兜底）；镜像回退逐条可见，缓存命中不再打印误导性的 `$ GET` 行。
 ## v1.6.18（2026-12-28）
 
 - **GitHub 镜像站（默认关闭）**：设置 → 网络与启动 可开关、打开配置、重新加载并逐个测试镜像；`config/github-mirrors.json` 通过 JSON 配置并支持追加节点（`name` / `prefix` / `enabled`，支持 `{url}` 占位符），首次缺失时生成 4 个默认镜像。

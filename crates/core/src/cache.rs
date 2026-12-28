@@ -110,6 +110,35 @@ pub fn download_cached(
     cancel: &AtomicBool,
     progress: &dyn Fn(u64, Option<u64>),
 ) -> Result<CachedDownload, String> {
+    download_cached_traced(
+        http,
+        app_dir,
+        key,
+        file_name,
+        url,
+        expected_size,
+        timeout_ms,
+        cancel,
+        progress,
+        &|_| {},
+    )
+}
+
+/// 与 [`download_cached`] 相同；未命中缓存、真正发起下载时，每次尝试某个候选地址（镜像或直连）前
+/// 回调 `on_try(实际请求地址)`，便于下载窗口展示真实使用的镜像地址与回退过程。
+#[allow(clippy::too_many_arguments)]
+pub fn download_cached_traced(
+    http: &HttpClient,
+    app_dir: &Path,
+    key: &str,
+    file_name: &str,
+    url: &str,
+    expected_size: u64,
+    timeout_ms: u32,
+    cancel: &AtomicBool,
+    progress: &dyn Fn(u64, Option<u64>),
+    on_try: &dyn Fn(&str),
+) -> Result<CachedDownload, String> {
     let path = cache_path(app_dir, key, file_name);
     if let Some(len) = valid_cache_size(&path, expected_size) {
         let total = if expected_size > 0 { expected_size } else { len };
@@ -136,7 +165,7 @@ pub fn download_cached(
         std::process::id()
     ));
     let _ = fs::remove_file(&part);
-    if let Err(e) = http.download(url, &part, timeout_ms, cancel, progress) {
+    if let Err(e) = http.download_traced(url, &part, timeout_ms, cancel, progress, on_try) {
         let _ = fs::remove_file(&part);
         return Err(e);
     }

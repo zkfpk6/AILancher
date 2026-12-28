@@ -872,12 +872,14 @@ impl UpdateManager {
                 ]);
                 let dest = crate::cache::cache_path(self.paths.exe_dir(), &cache_key, &fname);
                 self.set_prog(id, "download", 0, &crate::tf!("下载 {fname}"));
-                self.log_line(id, &format!("$ GET {url} -> {}", dest.display()));
                 let id_c = id.to_string();
                 let fname_c = fname.clone();
+                let id_log = id.to_string();
+                let dest_log = dest.clone();
+                let me_log = Arc::clone(self);
                 let me_cb = Arc::clone(self);
                 let last_cb = std::cell::Cell::new(0u128);
-                let r = crate::cache::download_cached(
+                let r = crate::cache::download_cached_traced(
                     &http,
                     self.paths.exe_dir(),
                     &cache_key,
@@ -895,6 +897,9 @@ impl UpdateManager {
                             let msg = crate::tf!("正在下载 {fname_c}（{pct}%）");
                             me_cb.set_download(&id_c, "download", done, total_n, pct, &msg);
                         }
+                    },
+                    &move |cand| {
+                        me_log.log_line(&id_log, &format!("$ GET {cand} -> {}", dest_log.display()));
                     },
                 );
                 if cancel.load(Ordering::Relaxed) {
@@ -2201,10 +2206,10 @@ pub fn install_self_update(
     ]);
     let dl_path = crate::cache::cache_path(install_dir, &cache_key, &asset_name);
     log(&crate::tf!("当前版本 v{}，目标版本 v{}", info.current, info.latest));
-    log(&format!("$ GET {url} -> {}", dl_path.display()));
+    let dl_path_log = dl_path.clone();
     let client = HttpClient::new(settings);
     let cancel = AtomicBool::new(false);
-    let dl = match crate::cache::download_cached(
+    let dl = match crate::cache::download_cached_traced(
         &client,
         install_dir,
         &cache_key,
@@ -2214,6 +2219,7 @@ pub fn install_self_update(
         120_000,
         &cancel,
         progress,
+        &|cand| log(&format!("$ GET {cand} -> {}", dl_path_log.display())),
     ) {
         Ok(v) => v,
         Err(e) => {

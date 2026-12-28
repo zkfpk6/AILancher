@@ -135,7 +135,7 @@ dependencies = [
 
 [[package]]
 name = "ail-app"
-version = "1.6.18"
+version = "1.6.19"
 dependencies = [
  "ail-core",
  "arc-gpui",
@@ -149,7 +149,7 @@ dependencies = [
 
 [[package]]
 name = "ail-core"
-version = "1.6.18"
+version = "1.6.19"
 dependencies = [
  "image",
  "regex",

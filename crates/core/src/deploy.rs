@@ -572,8 +572,8 @@ fn ensure_uv(
         text: crate::i18n::tr("正在下载 uv 工具链").into(),
         percent: Some(0.0),
     });
-    emit(TaskEvent::Log(format!("$ GET {url} -> {}", zip.display())));
-    let dl = crate::cache::download_cached(
+    let zip_log = zip.clone();
+    let dl = crate::cache::download_cached_traced(
         &http,
         paths.exe_dir(),
         &cache_key,
@@ -584,6 +584,9 @@ fn ensure_uv(
         &cancel,
         &|done, total| {
             emit(TaskEvent::Progress { done, total });
+        },
+        &|cand| {
+            emit(TaskEvent::Log(format!("$ GET {cand} -> {}", zip_log.display())));
         },
     )
     .map_err(|e| crate::tf!("下载 uv 失败：{e}"))?;
@@ -679,12 +682,7 @@ fn deploy_release(
         percent: Some(0.0),
     });
     let cache_display = crate::cache::cache_path(paths.exe_dir(), &cache_key, &asset_name);
-    emit(TaskEvent::Log(format!(
-        "$ GET {} -> {}",
-        asset_url,
-        cache_display.display()
-    )));
-    let dl = match crate::cache::download_cached(
+    let dl = match crate::cache::download_cached_traced(
         &http,
         paths.exe_dir(),
         &cache_key,
@@ -695,6 +693,13 @@ fn deploy_release(
         &cancel,
         &|done, total| {
             emit(TaskEvent::Progress { done, total });
+        },
+        &|cand| {
+            emit(TaskEvent::Log(format!(
+                "$ GET {} -> {}",
+                cand,
+                cache_display.display()
+            )));
         },
     ) {
         Ok(v) => v,
