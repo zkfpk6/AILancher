@@ -1,0 +1,704 @@
+{
+  "id": "newapi",
+  "name": "NewAPI",
+  "subtitle": "API 网关 · 令牌与额度管理",
+  "icon": "key",
+  "accent": null,
+  "cwd": null,
+  "processes": [
+    {
+      "exe": "",
+      "args": [],
+      "env": {},
+      "elevated": false,
+      "shell": false,
+      "cwd": null
+    }
+  ],
+  "status": {
+    "type": "port",
+    "port": 3000
+  },
+  "web": "http://127.0.0.1:3000",
+  "fields": [
+    {
+      "key": "host",
+      "label": "访问地址",
+      "arg": null,
+      "env": null,
+      "group": "basic",
+      "type": "text",
+      "default": "127.0.0.1",
+      "desc": "用于生成网页打开地址；NewAPI 固定监听所有网卡。",
+      "flagOnly": false,
+      "invert": false,
+      "multi": false
+    },
+    {
+      "key": "port",
+      "label": "端口",
+      "group": "basic",
+      "type": "number",
+      "arg": "--port",
+      "default": "3000",
+      "desc": "管理面板与接口共用端口。改动后要同步修改 Cloudflare 隧道与 Open WebUI 里指向的地址。"
+    },
+    {
+      "key": "sessionSecret",
+      "label": "会话密钥",
+      "group": "basic",
+      "type": "password",
+      "env": "SESSION_SECRET",
+      "default": null,
+      "desc": "加密登录会话与访问令牌。改动后所有已登录设备会被强制退出；多机部署各节点必须一致。"
+    },
+    {
+      "key": "sqlite",
+      "label": "SQLite 数据库文件",
+      "group": "basic",
+      "type": "text",
+      "env": "SQLITE_PATH",
+      "default": "one-api.db",
+      "desc": "相对路径相对 NewAPI 安装目录解析；名字别乱改，改了就相当于换一个空库。"
+    },
+    {
+      "key": "logDir",
+      "label": "日志目录",
+      "group": "advanced",
+      "type": "path",
+      "arg": "--log-dir",
+      "default": null,
+      "desc": "程序自身写的运行日志位置，与启动器捕获的控制台输出是两回事。"
+    },
+    {
+      "key": "tz",
+      "label": "时区",
+      "group": "advanced",
+      "type": "text",
+      "env": "TZ",
+      "default": "Asia/Shanghai",
+      "desc": "影响日志时间戳与面板时间显示。"
+    },
+    {
+      "key": "cryptoSecret",
+      "label": "渠道密钥加密口令",
+      "group": "advanced",
+      "type": "password",
+      "env": "CRYPTO_SECRET",
+      "desc": "用于加密数据库里的渠道 API Key。设置后不要再改，否则已有渠道密钥无法解密。",
+      "default": null
+    },
+    {
+      "key": "trustedProxies",
+      "label": "可信代理 IP",
+      "group": "advanced",
+      "type": "text",
+      "env": "TRUSTED_PROXIES",
+      "desc": "反代/隧道后获取真实客户端 IP 用，逗号分隔；* 表示信任所有代理。"
+    },
+    {
+      "key": "trustedRedirectDomains",
+      "label": "允许跳转域名",
+      "group": "advanced",
+      "type": "text",
+      "env": "TRUSTED_REDIRECT_DOMAINS",
+      "desc": "允许登录后跳转到的外部域名白名单，逗号分隔。"
+    },
+    {
+      "key": "tlsSkipVerify",
+      "label": "跳过上游证书校验",
+      "group": "advanced",
+      "type": "bool",
+      "env": "TLS_INSECURE_SKIP_VERIFY",
+      "default": "false",
+      "desc": "请求上游渠道时忽略 TLS 证书错误（仅自签证书时临时开）。"
+    },
+    {
+      "key": "frontendBaseUrl",
+      "label": "前端站点地址",
+      "group": "advanced",
+      "type": "text",
+      "env": "FRONTEND_BASE_URL",
+      "desc": "生成邮件/回跳链接用的站点地址；留空用请求里的 Host。"
+    },
+    {
+      "key": "generateDefaultToken",
+      "label": "生成默认令牌",
+      "group": "advanced",
+      "type": "bool",
+      "env": "GENERATE_DEFAULT_TOKEN",
+      "default": "false",
+      "desc": "启动时为 root 自动生成一个访问令牌并打印到日志。"
+    },
+    {
+      "key": "initialRootToken",
+      "label": "初始 root 令牌",
+      "group": "advanced",
+      "type": "password",
+      "env": "INITIAL_ROOT_TOKEN",
+      "desc": "首次初始化时给 root 账号指定的访问令牌。",
+      "default": null
+    },
+    {
+      "key": "ginMode",
+      "label": "Gin 模式",
+      "group": "advanced",
+      "type": "select",
+      "env": "GIN_MODE",
+      "default": "release",
+      "options": [
+        {
+          "value": "release",
+          "label": "release"
+        },
+        {
+          "value": "debug",
+          "label": "debug"
+        },
+        {
+          "value": "test",
+          "label": "test"
+        }
+      ],
+      "desc": "Go Web 框架运行模式；release 性能最好，debug 输出更多请求日志。"
+    },
+    {
+      "key": "debug",
+      "label": "调试模式",
+      "group": "advanced",
+      "type": "bool",
+      "env": "DEBUG",
+      "default": "false",
+      "desc": "开启更详细的调试日志。"
+    },
+    {
+      "key": "errorLogEnabled",
+      "label": "错误日志落盘",
+      "group": "advanced",
+      "type": "bool",
+      "env": "ERROR_LOG_ENABLED",
+      "default": "false",
+      "desc": "把中继/上游错误写入日志文件，便于排查渠道问题。"
+    },
+    {
+      "key": "enablePprof",
+      "label": "启用 pprof",
+      "group": "advanced",
+      "type": "bool",
+      "env": "ENABLE_PPROF",
+      "default": "false",
+      "desc": "在主端口开放 /debug/pprof 性能分析接口，仅排障时开启。"
+    },
+    {
+      "key": "sqlDsn",
+      "label": "主数据库 DSN",
+      "group": "advanced",
+      "type": "text",
+      "env": "SQL_DSN",
+      "desc": "改用 MySQL / PostgreSQL 的主库连接串；留空使用 SQLite。"
+    },
+    {
+      "key": "logSqlDsn",
+      "label": "日志库 DSN",
+      "group": "advanced",
+      "type": "text",
+      "env": "LOG_SQL_DSN",
+      "desc": "把日志写到独立数据库时的连接串；留空跟主库共用。"
+    },
+    {
+      "key": "sqlMaxIdle",
+      "label": "SQL 最大空闲连接",
+      "group": "advanced",
+      "type": "number",
+      "env": "SQL_MAX_IDLE_CONNS",
+      "default": "100",
+      "desc": "连接池里保留的空闲连接数。"
+    },
+    {
+      "key": "sqlMaxOpen",
+      "label": "SQL 最大连接数",
+      "group": "advanced",
+      "type": "number",
+      "env": "SQL_MAX_OPEN_CONNS",
+      "default": "1000",
+      "desc": "连接池允许同时打开的最大连接数。"
+    },
+    {
+      "key": "sqlMaxLifetime",
+      "label": "SQL 连接最长存活",
+      "group": "advanced",
+      "type": "number",
+      "env": "SQL_MAX_LIFETIME",
+      "default": "60",
+      "unit": "分钟",
+      "desc": "单条数据库连接的最长存活时间，到期自动重建。"
+    },
+    {
+      "key": "redisConn",
+      "label": "Redis 连接串",
+      "group": "advanced",
+      "type": "text",
+      "env": "REDIS_CONN_STRING",
+      "desc": "多实例部署时用 Redis 共享缓存、限流与令牌状态。"
+    },
+    {
+      "key": "redisPoolSize",
+      "label": "Redis 连接池",
+      "group": "advanced",
+      "type": "number",
+      "env": "REDIS_POOL_SIZE",
+      "desc": "Redis 连接池大小。"
+    },
+    {
+      "key": "memoryCache",
+      "label": "内存缓存",
+      "group": "advanced",
+      "type": "bool",
+      "env": "MEMORY_CACHE_ENABLED",
+      "default": "true",
+      "desc": "缓存令牌额度、渠道列表等热点数据，减少数据库查询；关闭后每次请求都查库。"
+    },
+    {
+      "key": "syncFrequency",
+      "label": "数据库同步频率",
+      "group": "advanced",
+      "type": "number",
+      "env": "SYNC_FREQUENCY",
+      "default": "60",
+      "unit": "秒",
+      "desc": "多节点部署时从数据库重新同步配置的频率。"
+    },
+    {
+      "key": "batchUpdate",
+      "label": "批量写回用量",
+      "group": "advanced",
+      "type": "bool",
+      "env": "BATCH_UPDATE_ENABLED",
+      "default": "false",
+      "desc": "把额度/用量更新合并批量写入数据库，减轻数据库压力（会有一小段延迟）。"
+    },
+    {
+      "key": "batchUpdateInterval",
+      "label": "批量写回间隔",
+      "group": "advanced",
+      "type": "number",
+      "env": "BATCH_UPDATE_INTERVAL",
+      "default": "5",
+      "unit": "秒",
+      "desc": "上一次批量写回的时间间隔。"
+    },
+    {
+      "key": "nodeType",
+      "label": "节点类型",
+      "group": "advanced",
+      "type": "select",
+      "env": "NODE_TYPE",
+      "default": "master",
+      "options": [
+        {
+          "value": "master",
+          "label": "master · 主节点"
+        },
+        {
+          "value": "slave",
+          "label": "slave · 从节点"
+        }
+      ],
+      "desc": "主从部署时标记本节点角色。"
+    },
+    {
+      "key": "nodeName",
+      "label": "节点名称",
+      "group": "advanced",
+      "type": "text",
+      "env": "NODE_NAME",
+      "desc": "节点名称，便于在日志中辨认。"
+    },
+    {
+      "key": "criticalLimitEnable",
+      "label": "关键操作限流开关",
+      "group": "advanced",
+      "type": "bool",
+      "env": "CRITICAL_RATE_LIMIT_ENABLE",
+      "default": "true",
+      "desc": "登录、刷新令牌等关键操作是否限流。"
+    },
+    {
+      "key": "criticalLimit",
+      "label": "关键操作限流次数",
+      "group": "advanced",
+      "type": "number",
+      "env": "CRITICAL_RATE_LIMIT",
+      "default": "200",
+      "desc": "同一 IP 在窗口内允许的登录/登出/刷新令牌次数。默认值偏低，本机反复登录/刷新容易误伤，已按之前的经验放宽到 200。"
+    },
+    {
+      "key": "criticalLimitDuration",
+      "label": "关键操作限流窗口",
+      "group": "advanced",
+      "type": "number",
+      "env": "CRITICAL_RATE_LIMIT_DURATION",
+      "default": "1200",
+      "unit": "秒",
+      "desc": "上一条限流的统计时间窗。1200 秒 = 20 分钟。"
+    },
+    {
+      "key": "globalApiRateEnable",
+      "label": "全局 API 限流开关",
+      "group": "advanced",
+      "type": "bool",
+      "env": "GLOBAL_API_RATE_LIMIT_ENABLE",
+      "default": "false",
+      "desc": "对所有 /v1 API 请求启用按 IP 限流。"
+    },
+    {
+      "key": "globalApiRate",
+      "label": "全局 API 限流次数",
+      "group": "advanced",
+      "type": "number",
+      "env": "GLOBAL_API_RATE_LIMIT",
+      "default": "180",
+      "desc": "每 IP 在窗口内允许的 API 请求数。"
+    },
+    {
+      "key": "globalApiRateDuration",
+      "label": "全局 API 限流窗口",
+      "group": "advanced",
+      "type": "number",
+      "env": "GLOBAL_API_RATE_LIMIT_DURATION",
+      "default": "180",
+      "unit": "秒",
+      "desc": "全局 API 限流的统计时间窗。"
+    },
+    {
+      "key": "globalWebRateEnable",
+      "label": "全局网页限流开关",
+      "group": "advanced",
+      "type": "bool",
+      "env": "GLOBAL_WEB_RATE_LIMIT_ENABLE",
+      "default": "false",
+      "desc": "对管理面板等网页请求启用按 IP 限流。"
+    },
+    {
+      "key": "globalWebRate",
+      "label": "全局网页限流次数",
+      "group": "advanced",
+      "type": "number",
+      "env": "GLOBAL_WEB_RATE_LIMIT",
+      "default": "600",
+      "desc": "每 IP 在窗口内允许的网页请求数。"
+    },
+    {
+      "key": "globalWebRateDuration",
+      "label": "全局网页限流窗口",
+      "group": "advanced",
+      "type": "number",
+      "env": "GLOBAL_WEB_RATE_LIMIT_DURATION",
+      "default": "180",
+      "unit": "秒",
+      "desc": "全局网页限流的统计时间窗。"
+    },
+    {
+      "key": "globalStaticRateEnable",
+      "label": "静态资源限流开关",
+      "group": "advanced",
+      "type": "bool",
+      "env": "GLOBAL_STATIC_RATE_LIMIT_ENABLE",
+      "default": "false",
+      "desc": "对静态资源请求单独限流。"
+    },
+    {
+      "key": "globalStaticRate",
+      "label": "静态资源限流次数",
+      "group": "advanced",
+      "type": "number",
+      "env": "GLOBAL_STATIC_RATE_LIMIT",
+      "default": "0",
+      "desc": "每 IP 在窗口内允许的静态资源请求数；0 表示不限制。"
+    },
+    {
+      "key": "globalStaticRateDuration",
+      "label": "静态资源限流窗口",
+      "group": "advanced",
+      "type": "number",
+      "env": "GLOBAL_STATIC_RATE_LIMIT_DURATION",
+      "default": "180",
+      "unit": "秒",
+      "desc": "静态资源限流的统计时间窗。"
+    },
+    {
+      "key": "searchRateEnable",
+      "label": "搜索接口限流开关",
+      "group": "advanced",
+      "type": "bool",
+      "env": "SEARCH_RATE_LIMIT_ENABLE",
+      "default": "false",
+      "desc": "对 /v1/models 等搜索类接口单独限流。"
+    },
+    {
+      "key": "searchRate",
+      "label": "搜索接口限流次数",
+      "group": "advanced",
+      "type": "number",
+      "env": "SEARCH_RATE_LIMIT",
+      "default": "-1",
+      "desc": "每 IP 在窗口内允许次数；-1 表示不限制。"
+    },
+    {
+      "key": "searchRateDuration",
+      "label": "搜索接口限流窗口",
+      "group": "advanced",
+      "type": "number",
+      "env": "SEARCH_RATE_LIMIT_DURATION",
+      "default": "60",
+      "unit": "秒",
+      "desc": "搜索接口限流的统计时间窗。"
+    },
+    {
+      "key": "notifyLimitCount",
+      "label": "通知限流条数",
+      "group": "advanced",
+      "type": "number",
+      "env": "NOTIFY_LIMIT_COUNT",
+      "default": "2",
+      "desc": "同一用户每分钟最多收到几条额度/渠道通知。"
+    },
+    {
+      "key": "notifyLimitDuration",
+      "label": "通知限流窗口",
+      "group": "advanced",
+      "type": "number",
+      "env": "NOTIFICATION_LIMIT_DURATION_MINUTE",
+      "default": "10",
+      "unit": "分钟",
+      "desc": "通知限流的统计时间窗。"
+    },
+    {
+      "key": "relayTimeout",
+      "label": "中继超时",
+      "group": "advanced",
+      "type": "number",
+      "env": "RELAY_TIMEOUT",
+      "default": "0",
+      "unit": "秒",
+      "desc": "转发到上游的总超时；0 表示不限制。"
+    },
+    {
+      "key": "streamingTimeout",
+      "label": "流式超时",
+      "group": "advanced",
+      "type": "number",
+      "env": "STREAMING_TIMEOUT",
+      "default": "120",
+      "unit": "秒",
+      "desc": "流式响应两次数据之间的最长等待时间；长文本推理慢时可调大。"
+    },
+    {
+      "key": "relayMaxIdle",
+      "label": "上游最大空闲连接",
+      "group": "advanced",
+      "type": "number",
+      "env": "RELAY_MAX_IDLE_CONNS",
+      "default": "100",
+      "desc": "到上游允许保留的空闲 HTTP 连接总数。"
+    },
+    {
+      "key": "relayMaxIdlePerHost",
+      "label": "每上游最大空闲连接",
+      "group": "advanced",
+      "type": "number",
+      "env": "RELAY_MAX_IDLE_CONNS_PER_HOST",
+      "default": "100",
+      "desc": "到单个上游主机允许保留的空闲连接数。"
+    },
+    {
+      "key": "maxFileDownloadMb",
+      "label": "媒体下载上限",
+      "group": "advanced",
+      "type": "number",
+      "env": "MAX_FILE_DOWNLOAD_MB",
+      "default": "64",
+      "unit": "MB",
+      "desc": "从上游下载图片/音频等媒体文件的大小上限。"
+    },
+    {
+      "key": "maxRequestBodyMb",
+      "label": "请求体上限",
+      "group": "advanced",
+      "type": "number",
+      "env": "MAX_REQUEST_BODY_MB",
+      "default": "32",
+      "unit": "MB",
+      "desc": "允许客户端提交的最大请求体。"
+    },
+    {
+      "key": "streamScannerMaxBufferMb",
+      "label": "流式扫描缓冲上限",
+      "group": "advanced",
+      "type": "number",
+      "env": "STREAM_SCANNER_MAX_BUFFER_MB",
+      "default": "64",
+      "unit": "MB",
+      "desc": "流式响应按行扫描时允许的最大单行缓冲；单行超长（大块 base64 图片）会报错时可调大。"
+    },
+    {
+      "key": "forceStreamOption",
+      "label": "允许 stream_options",
+      "group": "advanced",
+      "type": "bool",
+      "env": "FORCE_STREAM_OPTION",
+      "default": "true",
+      "desc": "允许客户端在流式请求里用 stream_options 控制是否返回用量。"
+    },
+    {
+      "key": "countToken",
+      "label": "返回 Token 用量",
+      "group": "advanced",
+      "type": "bool",
+      "env": "COUNT_TOKEN",
+      "default": "true",
+      "desc": "在响应里返回 prompt/completion token 统计。"
+    },
+    {
+      "key": "getMediaToken",
+      "label": "提取流式媒体用量",
+      "group": "advanced",
+      "type": "bool",
+      "env": "GET_MEDIA_TOKEN",
+      "default": "true",
+      "desc": "从流式响应里提取图片/音频等媒体的 token 用量。"
+    },
+    {
+      "key": "getMediaTokenNotStream",
+      "label": "非流式媒体用量",
+      "group": "advanced",
+      "type": "bool",
+      "env": "GET_MEDIA_TOKEN_NOT_STREAM",
+      "default": "false",
+      "desc": "非流式响应也提取媒体用量。"
+    },
+    {
+      "key": "channelUpdateFreq",
+      "label": "渠道信息更新频率",
+      "group": "advanced",
+      "type": "text",
+      "env": "CHANNEL_UPDATE_FREQUENCY",
+      "desc": "定时拉取上游渠道信息的频率，如 30m / 1h；留空不启用。"
+    },
+    {
+      "key": "channelTestFreq",
+      "label": "渠道测试频率",
+      "group": "advanced",
+      "type": "text",
+      "env": "CHANNEL_TEST_FREQUENCY",
+      "desc": "定时测试渠道可用性的频率，如 30m；留空不启用。"
+    },
+    {
+      "key": "pollingInterval",
+      "label": "渠道健康轮询",
+      "group": "advanced",
+      "type": "number",
+      "env": "POLLING_INTERVAL",
+      "default": "0",
+      "unit": "秒",
+      "desc": "自动轮询渠道健康状态的间隔；0 = 关闭。"
+    },
+    {
+      "key": "channelTestEnabled",
+      "label": "启用渠道自动测试",
+      "group": "advanced",
+      "type": "bool",
+      "env": "CHANNEL_TEST_ENABLED",
+      "default": "false",
+      "desc": "启动时及定时自动测试渠道。"
+    },
+    {
+      "key": "upstreamModelTaskEnabled",
+      "label": "上游模型更新任务",
+      "group": "advanced",
+      "type": "bool",
+      "env": "CHANNEL_UPSTREAM_MODEL_UPDATE_TASK_ENABLED",
+      "default": "false",
+      "desc": "定时从上游 /models 拉取模型列表并更新渠道。"
+    },
+    {
+      "key": "upstreamModelTaskInterval",
+      "label": "上游模型更新间隔",
+      "group": "advanced",
+      "type": "number",
+      "env": "CHANNEL_UPSTREAM_MODEL_UPDATE_TASK_INTERVAL_MINUTES",
+      "default": "30",
+      "unit": "分钟",
+      "desc": "上一次任务的执行间隔。"
+    },
+    {
+      "key": "updateTask",
+      "label": "异步任务状态更新",
+      "group": "advanced",
+      "type": "bool",
+      "env": "UPDATE_TASK",
+      "default": "true",
+      "desc": "启用视频/音乐等异步任务的状态轮询更新。"
+    },
+    {
+      "key": "taskQueryLimit",
+      "label": "任务查询上限",
+      "group": "advanced",
+      "type": "number",
+      "env": "TASK_QUERY_LIMIT",
+      "default": "1000",
+      "desc": "单次查询任务的最大条数。"
+    },
+    {
+      "key": "taskTimeoutMinutes",
+      "label": "任务超时",
+      "group": "advanced",
+      "type": "number",
+      "env": "TASK_TIMEOUT_MINUTES",
+      "default": "0",
+      "unit": "分钟",
+      "desc": "异步任务超过该时长判为超时；0 = 不限制。"
+    },
+    {
+      "key": "azureApiVersion",
+      "label": "Azure API 版本",
+      "group": "advanced",
+      "type": "text",
+      "env": "AZURE_DEFAULT_API_VERSION",
+      "default": "2024-10-21",
+      "desc": "Azure OpenAI 渠道未单独指定时使用的 api-version。"
+    },
+    {
+      "key": "taskPricePatch",
+      "label": "任务价格补丁",
+      "group": "advanced",
+      "type": "text",
+      "env": "TASK_PRICE_PATCH",
+      "desc": "按模型覆盖异步任务计费倍率，格式见官方文档；留空不启用。"
+    }
+  ],
+  "notes": "New API 是 OpenAI 兼容的模型网关与计费管理面板。数据库与日志默认放在安装目录内；除 --port / --log-dir 外，大部分设置通过环境变量传入。",
+  "order": 4.0,
+  "logoUrl": "https://raw.githubusercontent.com/QuantumNous/new-api/main/web/public/logo.png",
+  "accentMode": "auto",
+  "update": {
+    "kind": "github-release",
+    "repo": "QuantumNous/new-api",
+    "prerelease": true,
+    "tagRegex": "^v[0-9]",
+    "currentType": "cmd",
+    "currentRegex": "v?([0-9]+\\.[0-9]+\\.[0-9]+-rc\\.[0-9]+)",
+    "installType": "file",
+    "assetRegex": "^new-api-v.*\\.exe$"
+  },
+  "webAccess": {
+    "hostField": "host",
+    "portField": "port",
+    "hostDefault": "127.0.0.1",
+    "scheme": "http"
+  },
+  "deploy": {
+    "repo": "QuantumNous/new-api",
+    "dir": "newapi"
+  }
+}

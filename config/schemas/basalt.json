@@ -1,0 +1,126 @@
+{
+  "id": "basalt",
+  "name": "Basalt",
+  "subtitle": "本地推理 · 多配置切换",
+  "icon": "cube",
+  "accent": null,
+  "cwd": null,
+  "processes": [
+    {
+      "exe": "",
+      "args": [
+        "serve",
+        "--config",
+        "{config}"
+      ],
+      "env": {},
+      "elevated": false,
+      "shell": false,
+      "cwd": null
+    }
+  ],
+  "status": {
+    "type": "port",
+    "port": 5000,
+    "cmdMatch": "basalt"
+  },
+  "web": "http://127.0.0.1:5000",
+  "fields": [
+    {
+      "key": "host",
+      "label": "监听地址",
+      "arg": null,
+      "env": null,
+      "group": "basic",
+      "type": "text",
+      "default": "0.0.0.0",
+      "desc": "监听地址；保存或启动时自动写入当前引擎配置文件的 server.host（0.0.0.0 显示为 127.0.0.1）。",
+      "flagOnly": false,
+      "invert": false,
+      "multi": false
+    },
+    {
+      "key": "port",
+      "label": "端口",
+      "arg": null,
+      "env": null,
+      "group": "basic",
+      "type": "number",
+      "default": "5000",
+      "desc": "Web 访问端口；保存或启动时自动写入当前引擎配置文件的 server.port。",
+      "flagOnly": false,
+      "invert": false,
+      "multi": false
+    },
+    {
+      "key": "config",
+      "label": "引擎配置文件",
+      "group": "basic",
+      "type": "path",
+      "arg": "{config}",
+      "default": null,
+      "desc": "当前使用的引擎配置文件（--config 指向的 JSON）；server.host / server.port 由上方地址与端口自动维护，不在配置表单里重复编辑。"
+    },
+    {
+      "key": "apiKey",
+      "label": "API 密钥",
+      "group": "basic",
+      "type": "password",
+      "arg": "--api-key",
+      "default": null,
+      "desc": "客户端调用 /v1 接口时放在 Authorization: Bearer 后面。Basalt 规定它只能写在命令行（--api-key 或 --api-key-file），不能写进 config 文件。"
+    },
+    {
+      "key": "python",
+      "label": "Python 解释器",
+      "group": "advanced",
+      "type": "text",
+      "arg": "--python",
+      "desc": "运行引擎的 Python 解释器 / venv 路径。留空使用 Basalt 自带的 .venv；一般不需要改。",
+      "default": null
+    },
+    {
+      "key": "apiKeyFile",
+      "label": "密钥文件",
+      "group": "advanced",
+      "type": "path",
+      "arg": "--api-key-file",
+      "desc": "从文件首行读取 API 密钥；填了它就不要同时填上面的「API 密钥」。",
+      "default": null
+    },
+    {
+      "key": "open",
+      "label": "启动后打开浏览器",
+      "group": "advanced",
+      "type": "bool",
+      "arg": "--open",
+      "flagOnly": true,
+      "default": "false",
+      "desc": "模型就绪后自动用系统浏览器打开服务地址。"
+    }
+  ],
+  "notes": "Basalt 本地 LLM 推理服务。通过 --config 指向引擎配置 JSON，模型、显存、采样等参数都在该 JSON 中；接口密钥、配置路径与启动参数可在「编辑参数」里设置。",
+  "order": 1.0,
+  "logoUrl": "https://raw.githubusercontent.com/jesdga95/basalt/main/serve/web/apple-touch-icon.png",
+  "accentMode": "auto",
+  "update": {
+    "kind": "github-release",
+    "repo": "jesdga95/basalt",
+    "currentType": "exe",
+    "installType": "zip",
+    "assetRegex": "basalt-v.*-windows-x64\\.zip$",
+    "zipStripRoot": true
+  },
+  "webAccess": {
+    "hostField": "host",
+    "portField": "port",
+    "configField": "config",
+    "hostPath": "server.host",
+    "portPath": "server.port",
+    "scheme": "http"
+  },
+  "deploy": {
+    "repo": "jesdga95/basalt",
+    "dir": "basalt"
+  }
+}

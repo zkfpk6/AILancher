@@ -1,0 +1,1003 @@
+{
+  "id": "webui",
+  "name": "Open WebUI",
+  "subtitle": "对话界面 · 通过 uvx 运行",
+  "icon": "chat",
+  "accent": null,
+  "cwd": null,
+  "processes": [
+    {
+      "exe": "uvx.exe",
+      "args": [
+        "--python",
+        "{python}",
+        "{pkg}",
+        "serve",
+        "--host",
+        "{host}",
+        "--port",
+        "{port}"
+      ],
+      "env": {},
+      "elevated": false,
+      "shell": false,
+      "cwd": null
+    }
+  ],
+  "status": {
+    "type": "port",
+    "port": 5001
+  },
+  "web": "http://127.0.0.1:5001",
+  "fields": [
+    {
+      "key": "host",
+      "label": "监听地址",
+      "group": "basic",
+      "type": "select",
+      "arg": "{host}",
+      "default": "0.0.0.0",
+      "options": [
+        {
+          "value": "0.0.0.0",
+          "label": "0.0.0.0 · 允许局域网访问"
+        },
+        {
+          "value": "127.0.0.1",
+          "label": "127.0.0.1 · 仅本机"
+        }
+      ],
+      "desc": "对应 serve --host。0.0.0.0 时同一局域网的其他设备（手机、平板）也能打开；127.0.0.1 仅本机可访问。"
+    },
+    {
+      "key": "port",
+      "label": "端口",
+      "group": "basic",
+      "type": "number",
+      "arg": "{port}",
+      "default": "5001",
+      "desc": "网页访问端口，浏览器打开 http://127.0.0.1:该端口。"
+    },
+    {
+      "key": "python",
+      "label": "Python 版本",
+      "group": "basic",
+      "type": "text",
+      "arg": "{python}",
+      "default": "3.12",
+      "desc": "uvx 用来运行 Open WebUI 的解释器版本，本机需已由 uv 安装该版本。"
+    },
+    {
+      "key": "pkg",
+      "label": "包版本",
+      "group": "basic",
+      "type": "text",
+      "arg": "{pkg}",
+      "default": "open-webui",
+      "desc": "传给 uvx 的包规格。open-webui = 用本地缓存里已有的版本、不联网；也可以写 open-webui==0.6.9 固定版本。"
+    },
+    {
+      "key": "dataDir",
+      "label": "数据目录",
+      "group": "basic",
+      "type": "path",
+      "env": "DATA_DIR",
+      "default": null,
+      "desc": "对话历史、上传文件、向量库等持久数据的存放位置。换目录等于换一份全新的数据。"
+    },
+    {
+      "key": "webuiUrl",
+      "label": "站点地址",
+      "group": "advanced",
+      "type": "text",
+      "env": "WEBUI_URL",
+      "desc": "安装对外可访问的地址（如 http://192.168.1.10:5001）。搜索、OAuth/SSO、定时任务生成的链接都用它；留空回落到 http://127.0.0.1。"
+    },
+    {
+      "key": "webuiName",
+      "label": "站点名称",
+      "group": "advanced",
+      "type": "text",
+      "env": "WEBUI_NAME",
+      "default": "Open WebUI",
+      "desc": "界面显示的产品名（会在后面附注 Open WebUI）。"
+    },
+    {
+      "key": "secretKey",
+      "label": "会话签名密钥",
+      "group": "advanced",
+      "type": "password",
+      "env": "WEBUI_SECRET_KEY",
+      "desc": "签名登录会话与令牌的密钥；留空则自动生成并保存在数据目录的 .webui_secret_key。注意：serve 在加载 .env 之前就读取它，只能通过环境变量传。",
+      "default": null
+    },
+    {
+      "key": "enableSignup",
+      "label": "允许注册",
+      "group": "advanced",
+      "type": "bool",
+      "env": "ENABLE_SIGNUP",
+      "default": "true",
+      "desc": "允许新用户自助注册；只给自己用建议关掉（可在界面设置里改，会持久化到数据库）。"
+    },
+    {
+      "key": "enableLoginForm",
+      "label": "账号密码登录",
+      "group": "advanced",
+      "type": "bool",
+      "env": "ENABLE_LOGIN_FORM",
+      "default": "true",
+      "desc": "显示账号密码登录表单。"
+    },
+    {
+      "key": "webuiAuth",
+      "label": "启用登录认证",
+      "group": "advanced",
+      "type": "bool",
+      "env": "WEBUI_AUTH",
+      "default": "true",
+      "desc": "关闭后任何人打开页面都直接进入（仅限纯内网可信环境）。"
+    },
+    {
+      "key": "defaultUserRole",
+      "label": "新用户默认角色",
+      "group": "advanced",
+      "type": "select",
+      "env": "DEFAULT_USER_ROLE",
+      "default": "pending",
+      "options": [
+        {
+          "value": "pending",
+          "label": "pending · 先挂起，等管理员批准"
+        },
+        {
+          "value": "user",
+          "label": "user · 普通用户"
+        },
+        {
+          "value": "admin",
+          "label": "admin · 管理员"
+        }
+      ],
+      "desc": "新注册用户默认拿到的角色。"
+    },
+    {
+      "key": "persistentConfig",
+      "label": "配置持久化到数据库",
+      "group": "advanced",
+      "type": "bool",
+      "env": "ENABLE_PERSISTENT_CONFIG",
+      "default": "true",
+      "desc": "开启时首次启动会把环境变量写进数据库，之后以数据库里（设置界面改过的）为准，改环境变量不再生效；关掉则每次启动都以环境变量为准。"
+    },
+    {
+      "key": "resetConfigOnStart",
+      "label": "启动时重置配置",
+      "group": "advanced",
+      "type": "bool",
+      "env": "RESET_CONFIG_ON_START",
+      "default": "false",
+      "desc": "启动时清空数据库里保存的所有设置，重新用环境变量初始化一次。"
+    },
+    {
+      "key": "versionUpdateCheck",
+      "label": "检查版本更新",
+      "group": "advanced",
+      "type": "bool",
+      "env": "ENABLE_VERSION_UPDATE_CHECK",
+      "default": "true",
+      "desc": "启动与运行时检查是否有新版本。"
+    },
+    {
+      "key": "offlineMode",
+      "label": "离线模式",
+      "group": "advanced",
+      "type": "bool",
+      "env": "OFFLINE_MODE",
+      "default": "false",
+      "desc": "不访问外网（更新检查、CDN 资源、社区分享等全部关闭）。"
+    },
+    {
+      "key": "hfOffline",
+      "label": "HuggingFace 离线",
+      "group": "advanced",
+      "type": "bool",
+      "env": "HF_HUB_OFFLINE",
+      "default": "false",
+      "desc": "不从 HuggingFace 下载模型（嵌入/重排模型需要事先缓存好）。"
+    },
+    {
+      "key": "globalLogLevel",
+      "label": "日志级别",
+      "group": "advanced",
+      "type": "select",
+      "env": "GLOBAL_LOG_LEVEL",
+      "default": "INFO",
+      "options": [
+        {
+          "value": "DEBUG",
+          "label": "DEBUG"
+        },
+        {
+          "value": "INFO",
+          "label": "INFO"
+        },
+        {
+          "value": "WARNING",
+          "label": "WARNING"
+        },
+        {
+          "value": "ERROR",
+          "label": "ERROR"
+        }
+      ],
+      "desc": "后端日志输出级别。排障时临时改 DEBUG。"
+    },
+    {
+      "key": "uvicornWorkers",
+      "label": "Worker 进程数",
+      "group": "advanced",
+      "type": "number",
+      "env": "UVICORN_WORKERS",
+      "default": "1",
+      "desc": "多进程 worker 数；SQLite + 本地向量库时保持 1，调高需要 Redis 配合。"
+    },
+    {
+      "key": "aiohttpTimeout",
+      "label": "上游请求超时",
+      "group": "advanced",
+      "type": "number",
+      "env": "AIOHTTP_CLIENT_TIMEOUT",
+      "default": "300",
+      "unit": "秒",
+      "desc": "访问 Basalt / NewAPI 等上游模型的请求超时。长上下文生成很慢时可调大。"
+    },
+    {
+      "key": "aiohttpTimeoutModelList",
+      "label": "模型列表超时",
+      "group": "advanced",
+      "type": "number",
+      "env": "AIOHTTP_CLIENT_TIMEOUT_MODEL_LIST",
+      "default": "10",
+      "unit": "秒",
+      "desc": "拉取上游 /models 列表的超时。"
+    },
+    {
+      "key": "taskModel",
+      "label": "辅助任务模型",
+      "group": "advanced",
+      "type": "text",
+      "env": "TASK_MODEL",
+      "desc": "标题、标签、追问、自动补全等辅助任务用哪个本地模型；留空用当前对话模型。"
+    },
+    {
+      "key": "taskModelExternal",
+      "label": "辅助任务外部模型",
+      "group": "advanced",
+      "type": "text",
+      "env": "TASK_MODEL_EXTERNAL",
+      "desc": "辅助任务改用外部 OpenAI 兼容接口的模型名；留空用前面的本地模型。"
+    },
+    {
+      "key": "enableTitleGen",
+      "label": "自动生成标题",
+      "group": "advanced",
+      "type": "bool",
+      "env": "ENABLE_TITLE_GENERATION",
+      "default": "true",
+      "desc": "用模型给对话自动起标题。"
+    },
+    {
+      "key": "enableFollowUp",
+      "label": "生成追问建议",
+      "group": "advanced",
+      "type": "bool",
+      "env": "ENABLE_FOLLOW_UP_GENERATION",
+      "default": "true",
+      "desc": "回答完之后生成“你可能还想问”。"
+    },
+    {
+      "key": "enableTagsGen",
+      "label": "自动生成标签",
+      "group": "advanced",
+      "type": "bool",
+      "env": "ENABLE_TAGS_GENERATION",
+      "default": "true",
+      "desc": "根据对话内容自动打标签。"
+    },
+    {
+      "key": "enableAutocomplete",
+      "label": "输入自动补全",
+      "group": "advanced",
+      "type": "bool",
+      "env": "ENABLE_AUTOCOMPLETE_GENERATION",
+      "default": "false",
+      "desc": "输入框里边打字边让模型续写建议。"
+    },
+    {
+      "key": "defaultModels",
+      "label": "默认模型",
+      "group": "advanced",
+      "type": "text",
+      "env": "DEFAULT_MODELS",
+      "desc": "新对话默认选中的模型 ID；多个用逗号分隔。"
+    },
+    {
+      "key": "jwtExpiresIn",
+      "label": "会话有效期",
+      "group": "advanced",
+      "type": "text",
+      "env": "JWT_EXPIRES_IN",
+      "default": "4h",
+      "desc": "登录会话 JWT 的有效期，如 4h / 30m / -1（永不过期）。"
+    },
+    {
+      "key": "enableOpenaiApi",
+      "label": "启用 OpenAI 接口",
+      "group": "advanced",
+      "type": "bool",
+      "env": "ENABLE_OPENAI_API",
+      "default": "true",
+      "desc": "允许接入 OpenAI 兼容接口（连 Basalt 必须开着）。"
+    },
+    {
+      "key": "openaiBaseUrl",
+      "label": "OpenAI 接口地址",
+      "group": "advanced",
+      "type": "text",
+      "env": "OPENAI_API_BASE_URL",
+      "desc": "默认的 OpenAI 兼容接口地址，例如 http://127.0.0.1:5000/v1（Basalt）。"
+    },
+    {
+      "key": "openaiApiKey",
+      "label": "OpenAI 密钥",
+      "group": "advanced",
+      "type": "password",
+      "env": "OPENAI_API_KEY",
+      "desc": "对应上面接口地址的 API Key（Basalt 的 --api-key）。",
+      "default": null
+    },
+    {
+      "key": "openaiBaseUrls",
+      "label": "多接口地址",
+      "group": "advanced",
+      "type": "text",
+      "env": "OPENAI_API_BASE_URLS",
+      "desc": "多个 OpenAI 兼容接口地址，分号（;）分隔。"
+    },
+    {
+      "key": "openaiApiKeys",
+      "label": "多接口密钥",
+      "group": "advanced",
+      "type": "password",
+      "env": "OPENAI_API_KEYS",
+      "desc": "与多接口地址一一对应的 Key，分号分隔。",
+      "default": null
+    },
+    {
+      "key": "enableOllama",
+      "label": "启用 Ollama 接口",
+      "group": "advanced",
+      "type": "bool",
+      "env": "ENABLE_OLLAMA_API",
+      "default": "true",
+      "desc": "是否接入本地 Ollama（没装可以关掉，减少连接报错）。"
+    },
+    {
+      "key": "ollamaBaseUrl",
+      "label": "Ollama 地址",
+      "group": "advanced",
+      "type": "text",
+      "env": "OLLAMA_BASE_URL",
+      "default": "http://localhost:11434",
+      "desc": "Ollama 服务地址。"
+    },
+    {
+      "key": "enableCodeExecution",
+      "label": "旧版代码执行",
+      "group": "advanced",
+      "type": "bool",
+      "env": "ENABLE_CODE_EXECUTION",
+      "default": "false",
+      "desc": "允许代码解释器在本地执行 Python 代码（有安全风险，确认模型可信再开）。"
+    },
+    {
+      "key": "codeExecutionJupyterUrl",
+      "label": "Jupyter 地址",
+      "group": "advanced",
+      "type": "text",
+      "env": "CODE_EXECUTION_JUPYTER_URL",
+      "desc": "旧版代码执行使用的 Jupyter 地址；留空用内置执行器。"
+    },
+    {
+      "key": "codeExecutionJupyterAuth",
+      "label": "Jupyter 认证方式",
+      "group": "advanced",
+      "type": "text",
+      "env": "CODE_EXECUTION_JUPYTER_AUTH",
+      "desc": "token / password / 留空。"
+    },
+    {
+      "key": "codeExecutionJupyterToken",
+      "label": "Jupyter Token",
+      "group": "advanced",
+      "type": "password",
+      "env": "CODE_EXECUTION_JUPYTER_AUTH_TOKEN",
+      "desc": "Jupyter 认证 token。",
+      "default": null
+    },
+    {
+      "key": "codeExecutionJupyterPassword",
+      "label": "Jupyter 密码",
+      "group": "advanced",
+      "type": "password",
+      "env": "CODE_EXECUTION_JUPYTER_AUTH_PASSWORD",
+      "desc": "Jupyter 认证密码。",
+      "default": null
+    },
+    {
+      "key": "enableCodeInterpreter",
+      "label": "新版代码解释器",
+      "group": "advanced",
+      "type": "bool",
+      "env": "ENABLE_CODE_INTERPRETER",
+      "default": "false",
+      "desc": "开启新版代码解释器（沙箱执行 Python）。"
+    },
+    {
+      "key": "codeInterpreterEngine",
+      "label": "代码解释器引擎",
+      "group": "advanced",
+      "type": "text",
+      "env": "CODE_INTERPRETER_ENGINE",
+      "default": "pyodide",
+      "desc": "pyodide（浏览器内）/ jupyter / pyodide（本地）。"
+    },
+    {
+      "key": "codeInterpreterJupyterUrl",
+      "label": "解释器 Jupyter 地址",
+      "group": "advanced",
+      "type": "text",
+      "env": "CODE_INTERPRETER_JUPYTER_URL",
+      "desc": "新版代码解释器使用 Jupyter 时的地址。"
+    },
+    {
+      "key": "enableWebSearch",
+      "label": "联网搜索",
+      "group": "advanced",
+      "type": "bool",
+      "env": "ENABLE_WEB_SEARCH",
+      "default": "false",
+      "desc": "允许对话中联网搜索。"
+    },
+    {
+      "key": "webSearchEngine",
+      "label": "搜索引擎",
+      "group": "advanced",
+      "type": "text",
+      "env": "WEB_SEARCH_ENGINE",
+      "desc": "searxng / tavily / duckduckgo / google_pse / brave / bing / exa 等。"
+    },
+    {
+      "key": "webSearchResultCount",
+      "label": "搜索结果数",
+      "group": "advanced",
+      "type": "number",
+      "env": "WEB_SEARCH_RESULT_COUNT",
+      "default": "3",
+      "desc": "每次搜索取几条结果塞给模型。"
+    },
+    {
+      "key": "webSearchConcurrent",
+      "label": "搜索并发数",
+      "group": "advanced",
+      "type": "number",
+      "env": "WEB_SEARCH_CONCURRENT_REQUESTS",
+      "default": "10",
+      "desc": "同时抓取多少个网页正文。"
+    },
+    {
+      "key": "webSearchDomainFilter",
+      "label": "搜索域名白名单",
+      "group": "advanced",
+      "type": "text",
+      "env": "WEB_SEARCH_DOMAIN_FILTER_LIST",
+      "desc": "只在这些域名内搜索，逗号分隔；留空不限。"
+    },
+    {
+      "key": "tavilyApiKey",
+      "label": "Tavily API Key",
+      "group": "advanced",
+      "type": "password",
+      "env": "TAVILY_API_KEY",
+      "desc": "内置 Tavily 搜索通道的密钥。",
+      "default": null
+    },
+    {
+      "key": "searxngQueryUrl",
+      "label": "SearXNG 地址",
+      "group": "advanced",
+      "type": "text",
+      "env": "SEARXNG_QUERY_URL",
+      "desc": "自建 SearXNG 的查询地址，如 http://127.0.0.1:8088/search?q=<query>&format=json。"
+    },
+    {
+      "key": "enableImageGen",
+      "label": "图像生成",
+      "group": "advanced",
+      "type": "bool",
+      "env": "ENABLE_IMAGE_GENERATION",
+      "default": "false",
+      "desc": "允许在对话里生成图片。"
+    },
+    {
+      "key": "imageGenEngine",
+      "label": "图像引擎",
+      "group": "advanced",
+      "type": "select",
+      "env": "IMAGE_GENERATION_ENGINE",
+      "default": "openai",
+      "options": [
+        {
+          "value": "openai",
+          "label": "openai"
+        },
+        {
+          "value": "automatic1111",
+          "label": "automatic1111"
+        },
+        {
+          "value": "comfyui",
+          "label": "comfyui"
+        },
+        {
+          "value": "gemini",
+          "label": "gemini"
+        }
+      ],
+      "desc": "选 openai 可接任意 OpenAI 兼容出图接口（含 NewAPI）。"
+    },
+    {
+      "key": "imageGenModel",
+      "label": "图像模型",
+      "group": "advanced",
+      "type": "text",
+      "env": "IMAGE_GENERATION_MODEL",
+      "desc": "默认出图模型名。"
+    },
+    {
+      "key": "imageSize",
+      "label": "图像尺寸",
+      "group": "advanced",
+      "type": "text",
+      "env": "IMAGE_SIZE",
+      "default": "512x512",
+      "desc": "默认出图尺寸，如 512x512 / 1024x1024。"
+    },
+    {
+      "key": "imageSteps",
+      "label": "采样步数",
+      "group": "advanced",
+      "type": "number",
+      "env": "IMAGE_STEPS",
+      "default": "50",
+      "desc": "Stable Diffusion 类引擎的默认步数。"
+    },
+    {
+      "key": "imagesOpenaiBaseUrl",
+      "label": "出图接口地址",
+      "group": "advanced",
+      "type": "text",
+      "env": "IMAGES_OPENAI_API_BASE_URL",
+      "desc": "OpenAI 兼容出图接口的基础地址。"
+    },
+    {
+      "key": "imagesOpenaiKey",
+      "label": "出图接口密钥",
+      "group": "advanced",
+      "type": "password",
+      "env": "IMAGES_OPENAI_API_KEY",
+      "desc": "出图接口的 API Key。",
+      "default": null
+    },
+    {
+      "key": "a1111BaseUrl",
+      "label": "A1111 地址",
+      "group": "advanced",
+      "type": "text",
+      "env": "AUTOMATIC1111_BASE_URL",
+      "desc": "Automatic1111 WebUI 地址。"
+    },
+    {
+      "key": "comfyuiBaseUrl",
+      "label": "ComfyUI 地址",
+      "group": "advanced",
+      "type": "text",
+      "env": "COMFYUI_BASE_URL",
+      "desc": "ComfyUI 地址。"
+    },
+    {
+      "key": "enableImageEdit",
+      "label": "图像编辑",
+      "group": "advanced",
+      "type": "bool",
+      "env": "ENABLE_IMAGE_EDIT",
+      "default": "false",
+      "desc": "允许在对话里上传图片做编辑/重绘。"
+    },
+    {
+      "key": "embeddingEngine",
+      "label": "向量引擎",
+      "group": "advanced",
+      "type": "select",
+      "env": "EMBEDDING_ENGINE",
+      "default": null,
+      "options": [
+        {
+          "value": "",
+          "label": "默认 · 本地 sentence-transformers"
+        },
+        {
+          "value": "openai",
+          "label": "openai · OpenAI 兼容接口"
+        },
+        {
+          "value": "ollama",
+          "label": "ollama"
+        }
+      ],
+      "desc": "知识库（RAG）计算向量用的引擎。"
+    },
+    {
+      "key": "embeddingModel",
+      "label": "向量模型",
+      "group": "advanced",
+      "type": "text",
+      "env": "EMBEDDING_MODEL",
+      "default": "sentence-transformers/all-MiniLM-L6-v2",
+      "desc": "嵌入模型名；换模型后旧知识库需要重建索引。"
+    },
+    {
+      "key": "audioSttEngine",
+      "label": "语音转写引擎",
+      "group": "advanced",
+      "type": "text",
+      "env": "AUDIO_STT_ENGINE",
+      "desc": "openai / local（Whisper）/ deepgram 等；留空不启用语音输入。"
+    },
+    {
+      "key": "audioSttModel",
+      "label": "语音转写模型",
+      "group": "advanced",
+      "type": "text",
+      "env": "AUDIO_STT_MODEL",
+      "default": "whisper-1",
+      "desc": "语音转写模型名。"
+    },
+    {
+      "key": "audioSttBaseUrl",
+      "label": "转写接口地址",
+      "group": "advanced",
+      "type": "text",
+      "env": "AUDIO_STT_OPENAI_API_BASE_URL",
+      "desc": "OpenAI 兼容语音转写接口地址。"
+    },
+    {
+      "key": "audioSttKey",
+      "label": "转写接口密钥",
+      "group": "advanced",
+      "type": "password",
+      "env": "AUDIO_STT_OPENAI_API_KEY",
+      "desc": "语音转写接口 API Key。",
+      "default": null
+    },
+    {
+      "key": "audioTtsEngine",
+      "label": "语音合成引擎",
+      "group": "advanced",
+      "type": "text",
+      "env": "AUDIO_TTS_ENGINE",
+      "desc": "openai / elevenlabs / azure；留空不启用朗读。"
+    },
+    {
+      "key": "audioTtsModel",
+      "label": "语音合成模型",
+      "group": "advanced",
+      "type": "text",
+      "env": "AUDIO_TTS_MODEL",
+      "default": "tts-1",
+      "desc": "TTS 模型名。"
+    },
+    {
+      "key": "audioTtsVoice",
+      "label": "语音合成音色",
+      "group": "advanced",
+      "type": "text",
+      "env": "AUDIO_TTS_VOICE",
+      "default": "alloy",
+      "desc": "TTS 音色名。"
+    },
+    {
+      "key": "audioTtsBaseUrl",
+      "label": "朗读接口地址",
+      "group": "advanced",
+      "type": "text",
+      "env": "AUDIO_TTS_OPENAI_API_BASE_URL",
+      "desc": "OpenAI 兼容 TTS 接口地址。"
+    },
+    {
+      "key": "audioTtsKey",
+      "label": "朗读接口密钥",
+      "group": "advanced",
+      "type": "password",
+      "env": "AUDIO_TTS_OPENAI_API_KEY",
+      "desc": "TTS 接口 API Key。",
+      "default": null
+    },
+    {
+      "key": "enableWebsocket",
+      "label": "WebSocket 支持",
+      "group": "advanced",
+      "type": "bool",
+      "env": "ENABLE_WEBSOCKET_SUPPORT",
+      "default": "true",
+      "desc": "用 WebSocket 推送流式内容（需 Redis 时配合下方配置）。"
+    },
+    {
+      "key": "websocketManager",
+      "label": "WebSocket 管理器",
+      "group": "advanced",
+      "type": "select",
+      "env": "WEBSOCKET_MANAGER",
+      "default": null,
+      "options": [
+        {
+          "value": "",
+          "label": "默认 · 进程内"
+        },
+        {
+          "value": "redis",
+          "label": "redis · 多实例共享"
+        }
+      ],
+      "desc": "多 worker / 多实例部署时选 redis。"
+    },
+    {
+      "key": "websocketRedisUrl",
+      "label": "WebSocket Redis 地址",
+      "group": "advanced",
+      "type": "text",
+      "env": "WEBSOCKET_REDIS_URL",
+      "desc": "WebSocket 管理器使用的 Redis 连接串。"
+    },
+    {
+      "key": "enableForwardUser",
+      "label": "转发用户信息头",
+      "group": "advanced",
+      "type": "bool",
+      "env": "ENABLE_FORWARD_USER_INFO_HEADERS",
+      "default": "false",
+      "desc": "把当前登录用户的信息通过 X-OpenWebUI-User-* 请求头转发给上游（审计 / 区分用户时有用）。"
+    },
+    {
+      "key": "adminExport",
+      "label": "允许管理员导出",
+      "group": "advanced",
+      "type": "bool",
+      "env": "ENABLE_ADMIN_EXPORT",
+      "default": "true",
+      "desc": "管理员可导出全部对话数据。"
+    },
+    {
+      "key": "adminChatAccess",
+      "label": "管理员查看对话",
+      "group": "advanced",
+      "type": "bool",
+      "env": "ENABLE_ADMIN_CHAT_ACCESS",
+      "default": "true",
+      "desc": "管理员可查看所有用户的对话记录。"
+    },
+    {
+      "key": "communitySharing",
+      "label": "社区分享",
+      "group": "advanced",
+      "type": "bool",
+      "env": "ENABLE_COMMUNITY_SHARING",
+      "default": "true",
+      "desc": "界面里显示把提示词/模型分享到社区的入口。"
+    },
+    {
+      "key": "messageRating",
+      "label": "回答评价",
+      "group": "advanced",
+      "type": "bool",
+      "env": "ENABLE_MESSAGE_RATING",
+      "default": "true",
+      "desc": "每条回答下方显示 👍👎 评价按钮。"
+    },
+    {
+      "key": "enableApiKeys",
+      "label": "API 密钥管理",
+      "group": "advanced",
+      "type": "bool",
+      "env": "ENABLE_API_KEYS",
+      "default": "true",
+      "desc": "允许用户在设置里生成 API Key 供外部程序调用。"
+    },
+    {
+      "key": "bypassModelAccess",
+      "label": "跳过模型权限",
+      "group": "advanced",
+      "type": "bool",
+      "env": "BYPASS_MODEL_ACCESS_CONTROL",
+      "default": "false",
+      "desc": "忽略「群组可见模型」的访问控制（单机自用可开）。"
+    },
+    {
+      "key": "enableFolders",
+      "label": "文件夹",
+      "group": "advanced",
+      "type": "bool",
+      "env": "ENABLE_FOLDERS",
+      "default": "true",
+      "desc": "启用对话文件夹功能。"
+    },
+    {
+      "key": "enableNotes",
+      "label": "笔记",
+      "group": "advanced",
+      "type": "bool",
+      "env": "ENABLE_NOTES",
+      "default": "true",
+      "desc": "启用笔记功能。"
+    },
+    {
+      "key": "enableCanvas",
+      "label": "画布",
+      "group": "advanced",
+      "type": "bool",
+      "env": "ENABLE_CANVAS",
+      "default": "true",
+      "desc": "启用 Canvas 编辑器。"
+    },
+    {
+      "key": "enableArtifacts",
+      "label": "Artifacts",
+      "group": "advanced",
+      "type": "bool",
+      "env": "ENABLE_ARTIFACTS",
+      "default": "true",
+      "desc": "在对话里直接预览/运行 HTML、代码等产物。"
+    },
+    {
+      "key": "enableChannels",
+      "label": "频道",
+      "group": "advanced",
+      "type": "bool",
+      "env": "ENABLE_CHANNELS",
+      "default": "false",
+      "desc": "启用 Channels 多人对话频道。"
+    },
+    {
+      "key": "enableMemories",
+      "label": "记忆",
+      "group": "advanced",
+      "type": "bool",
+      "env": "ENABLE_MEMORIES",
+      "default": "false",
+      "desc": "启用长期记忆功能（实验性）。"
+    },
+    {
+      "key": "enableTools",
+      "label": "工具调用",
+      "group": "advanced",
+      "type": "bool",
+      "env": "ENABLE_TOOLS",
+      "default": "true",
+      "desc": "允许模型调用工作区里的工具 / 函数。"
+    },
+    {
+      "key": "enablePlugins",
+      "label": "插件",
+      "group": "advanced",
+      "type": "bool",
+      "env": "ENABLE_PLUGINS",
+      "default": "true",
+      "desc": "启用旧版插件（过滤 / 管道）机制。"
+    },
+    {
+      "key": "pipFrontmatter",
+      "label": "自动安装工具依赖",
+      "group": "advanced",
+      "type": "bool",
+      "env": "ENABLE_PIP_INSTALL_FRONTMATTER_REQUIREMENTS",
+      "default": "false",
+      "desc": "工具 frontmatter 里声明的 pip 依赖在加载时自动安装。"
+    },
+    {
+      "key": "enableToolsFunc",
+      "label": "函数调用",
+      "group": "advanced",
+      "type": "bool",
+      "env": "ENABLE_FUNCTIONS",
+      "default": "true",
+      "desc": "启用工作区 Functions 功能。"
+    },
+    {
+      "key": "enableToolServers",
+      "label": "MCP / 工具服务器",
+      "group": "advanced",
+      "type": "bool",
+      "env": "ENABLE_TOOL_SERVERS",
+      "default": "true",
+      "desc": "启用外部工具服务器（MCP）接入。"
+    },
+    {
+      "key": "corsOrigin",
+      "label": "CORS 允许来源",
+      "group": "advanced",
+      "type": "text",
+      "env": "CORS_ALLOW_ORIGIN",
+      "desc": "允许跨域访问的来源，逗号分隔；留空只允许同源。"
+    },
+    {
+      "key": "databaseUrl",
+      "label": "数据库连接串",
+      "group": "advanced",
+      "type": "text",
+      "env": "DATABASE_URL",
+      "desc": "改用 PostgreSQL 时的连接串；留空使用数据目录下的 SQLite（webui.db）。"
+    },
+    {
+      "key": "redisUrl",
+      "label": "Redis 连接串",
+      "group": "advanced",
+      "type": "text",
+      "env": "REDIS_URL",
+      "desc": "多 worker / 多实例共享会话、WebSocket、限流时使用。"
+    },
+    {
+      "key": "initialAdminSignup",
+      "label": "首次启动创建管理员",
+      "group": "advanced",
+      "type": "bool",
+      "env": "ENABLE_INITIAL_ADMIN_SIGNUP",
+      "default": "false",
+      "desc": "首次启动时用下面的邮箱密码自动建管理员（配合 WEBUI_ADMIN_EMAIL/WEBUI_ADMIN_PASSWORD）。"
+    },
+    {
+      "key": "adminEmail",
+      "label": "初始管理员邮箱",
+      "group": "advanced",
+      "type": "text",
+      "env": "WEBUI_ADMIN_EMAIL",
+      "desc": "与初始管理员创建配合使用。",
+      "default": null
+    },
+    {
+      "key": "adminPassword",
+      "label": "初始管理员密码",
+      "group": "advanced",
+      "type": "password",
+      "env": "WEBUI_ADMIN_PASSWORD",
+      "desc": "与初始管理员创建配合使用。",
+      "default": null
+    }
+  ],
+  "notes": "Open WebUI 由 uvx 拉起，首次启动解析依赖较慢。命令行参数较少，绝大多数设置通过环境变量传入；数据目录、端口与初始管理员可在参数里配置。",
+  "order": 3.0,
+  "logoUrl": "https://raw.githubusercontent.com/open-webui/open-webui/main/static/static/favicon.png",
+  "accentMode": "auto",
+  "update": {
+    "kind": "pypi",
+    "package": "open-webui",
+    "currentType": "uvcache",
+    "currentName": "open-webui",
+    "installType": "command"
+  },
+  "webAccess": {
+    "hostField": "host",
+    "portField": "port",
+    "scheme": "http"
+  }
+}

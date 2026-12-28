@@ -1,0 +1,1736 @@
+//! 版本检测 + 远程最新版本查询 + 下载安装 / 换版本（完整对齐 C# `UpdateManager`）。
+//! 所有检查与安装都在后台线程执行；检查支持中止，安装进度与阶段实时写入共享状态供 UI 轮询。
+
+#![allow(dead_code)]
+
+use std::collections::HashMap;
+use std::io::Read;
+use std::path::{Path, PathBuf};
+use std::process::{Command, Stdio};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+
+use serde::{Deserialize, Serialize};
+use serde_json::Value;
+
+use crate::http::HttpClient;
+use crate::models::{AppSettings, ProcSpec, ServiceDef, UpdateSpec};
+use crate::paths::AppPaths;
+use crate::runner::{ServiceRunner, SvcState};
+use crate::sys::CREATE_NO_WINDOW;
+use crate::winutil::{abs_path, expand_env, file_version_info};
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct UpdateReleaseDto {
+    pub tag: String,
+    pub version: String,
+    pub name: Option<String>,
+    pub date: Option<String>,
+    pub prerelease: bool,
+    pub installable: bool,
+    pub asset_name: Option<String>,
+    pub asset_url: Option<String>,
+    pub asset_size: i64,
+    pub notes: Option<String>,
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct UpdateStateDto {
+    pub id: String,
+    pub current: Option<String>,
+    pub latest: Option<String>,
+    pub latest_tag: Option<String>,
+    pub available: bool,
+    pub checked: bool,
+    pub checking: bool,
+    pub installing: bool,
+    pub can_install: bool,
+    pub error: Option<String>,
+    pub note: Option<String>,
+    pub kind: Option<String>,
+    pub source: Option<String>,
+    pub releases: Vec<UpdateReleaseDto>,
+}
+
+#[derive(Debug, Clone, Default)]
+pub struct UpdateProgress {
+    pub phase: String,
+    pub percent: i32,
+    pub message: String,
+    pub updated_at: f64,
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CheckItemDto {
+    pub id: String,
+    pub status: String, // pending | checking | ok | error | cancelled
+    pub current: Option<String>,
+    pub latest: Option<String>,
+    pub latest_tag: Option<String>,
+    pub available: bool,
+    pub source: Option<String>,
+    pub error: Option<String>,
+    pub note: Option<String>,
+    pub elapsed_ms: i64,
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CheckRunDto {
+    pub running: bool,
+    pub cancelled: bool,
+    pub total: usize,
+    pub done: usize,
+    pub started_at: i64,
+    pub finished_at: i64,
+    pub items: Vec<CheckItemDto>,
+}
+
+struct Inner {
+    states: HashMap<String, UpdateStateDto>,
+    defs: Vec<ServiceDef>,
+    checking: bool,
+    run_id: u64,
+    check_run: CheckRunDto,
+    progress: HashMap<String, UpdateProgress>,
+    install_result: HashMap<String, (bool, String)>,
+}
+
+pub struct UpdateManager {
+    paths: AppPaths,
+    runner: Arc<ServiceRunner>,
+    settings_fn: Arc<dyn Fn() -> AppSettings + Send + Sync>,
+    inner: Arc<Mutex<Inner>>,
+    check_cancel: Mutex<Arc<AtomicBool>>,
+    install_cancel: Mutex<Arc<AtomicBool>>,
+    bad_token: Arc<Mutex<String>>,
+    last_check: Arc<Mutex<Instant>>,
+    run_seq: AtomicU64,
+}
+
+fn now_unix_ms() -> i64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .unwrap_or_default()
+        .as_millis() as i64
+}
+
+fn now_unix_sec() -> f64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .unwrap_or_default()
+        .as_secs_f64()
+}
+
+impl UpdateManager {
+    pub fn new(
+        paths: AppPaths,
+        runner: Arc<ServiceRunner>,
+        settings_fn: Arc<dyn Fn() -> AppSettings + Send + Sync>,
+    ) -> Self {
+        let mut states: HashMap<String, UpdateStateDto> = HashMap::new();
+        let cache_file = paths.data_dir().join("updates-cache.json");
+        if let Ok(text) = std::fs::read_to_string(&cache_file) {
+            if let Ok(dict) = serde_json::from_str::<HashMap<String, UpdateStateDto>>(&text) {
+                for (k, mut v) in dict {
+                    v.checking = false;
+                    v.installing = false;
+                    states.insert(k, v);
+                }
+            }
+        }
+        Self {
+            paths,
+            runner,
+            settings_fn,
+            inner: Arc::new(Mutex::new(Inner {
+                states,
+                defs: Vec::new(),
+                checking: false,
+                run_id: 0,
+                check_run: CheckRunDto::default(),
+                progress: HashMap::new(),
+                install_result: HashMap::new(),
+            })),
+            check_cancel: Mutex::new(Arc::new(AtomicBool::new(false))),
+            install_cancel: Mutex::new(Arc::new(AtomicBool::new(false))),
+            bad_token: Arc::new(Mutex::new(String::new())),
+            last_check: Arc::new(Mutex::new(Instant::now() - Duration::from_secs(3600))),
+            run_seq: AtomicU64::new(0),
+        }
+    }
+
+    pub fn sync_defs(&self, defs: Vec<ServiceDef>) {
+        // 先用实时本地文件/命令探测出最新 current（避免陈旧缓存里残留历史 bug 产生的错误版本号如 0.0.0.63），
+        // 再拿锁更新状态，避免持锁期间读磁盘。若已有离线缓存的 latest，则同步重算 available。
+        let mut detected: Vec<(String, String)> = Vec::new();
+        for d in &defs {
+            // 启动同步自愈只探测瞬时本地类型（exe 文件版本 / json 字段 / 手动版本），
+            // 避免 cmd（秒级超时）或 uvcache（大量目录遍历）在 UI 线程阻塞启动；
+            // 慢速类型的 current 由后台检查更新时刷新。
+            let fast = d.update.as_ref().map(|u| {
+                if u.current_version.as_deref().map(|s| !s.trim().is_empty()).unwrap_or(false) {
+                    return true;
+                }
+                matches!(u.current_type.to_lowercase().as_str(), "exe" | "json" | "")
+            }).unwrap_or(false);
+            if fast {
+                if let Some(cur) = self.detect_current(d) {
+                    detected.push((d.id.clone(), cur));
+                }
+            }
+        }
+        let mut changed = false;
+        {
+            let mut g = self.inner.lock().unwrap();
+            let keep: Vec<String> = defs.iter().map(|d| d.id.clone()).collect();
+            g.states.retain(|k, _| keep.iter().any(|id| id.eq_ignore_ascii_case(k)));
+            for (id, cur) in &detected {
+                if let Some(st) = g.states.get_mut(id) {
+                    if st.current.as_deref() != Some(cur.as_str()) {
+                        st.current = Some(cur.clone());
+                        changed = true;
+                    }
+                    if st.checked {
+                        if let Some(latest) = st.latest.as_deref().filter(|s| !s.trim().is_empty()) {
+                            let kind = st.kind.clone().or_else(|| {
+                                defs.iter()
+                                    .find(|d| d.id.eq_ignore_ascii_case(id))
+                                    .and_then(|d| d.update.as_ref())
+                                    .map(|u| u.kind.clone())
+                            });
+                            let avail = has_update(kind.as_deref(), latest, cur);
+                            if st.available != avail {
+                                st.available = avail;
+                                changed = true;
+                            }
+                        }
+                    }
+                }
+            }
+            g.defs = defs;
+        }
+        if changed {
+            self.save_cache();
+        }
+    }
+
+    pub fn get(&self, id: &str) -> UpdateStateDto {
+        let g = self.inner.lock().unwrap();
+        let mut s = g.states.get(id).cloned().unwrap_or_else(|| {
+            let def = g.defs.iter().find(|d| d.id.eq_ignore_ascii_case(id));
+            let kind = def.and_then(|d| d.update.as_ref()).map(|u| u.kind.clone()).unwrap_or_else(|| "none".into());
+            let note = def.and_then(|d| d.update.as_ref()).and_then(|u| u.note.clone());
+            UpdateStateDto { id: id.to_string(), kind: Some(kind), note, ..Default::default() }
+        });
+        s.checking = g.checking && s.kind.as_deref().unwrap_or("none") != "none";
+        s
+    }
+
+    pub fn list(&self) -> Vec<UpdateStateDto> {
+        let g = self.inner.lock().unwrap();
+        let checking = g.checking;
+        g.defs
+            .iter()
+            .filter(|d| d.update.as_ref().map(|u| u.kind.to_lowercase() != "none").unwrap_or(false))
+            .map(|d| {
+                let mut s = g.states.get(&d.id).cloned().unwrap_or_else(|| UpdateStateDto {
+                    id: d.id.clone(),
+                    kind: d.update.as_ref().map(|u| u.kind.clone()),
+                    note: d.update.as_ref().and_then(|u| u.note.clone()),
+                    ..Default::default()
+                });
+                s.checking = checking;
+                s
+            })
+            .collect()
+    }
+
+    pub fn updates(&self) -> HashMap<String, UpdateStateDto> {
+        self.list().into_iter().map(|s| (s.id.clone(), s)).collect()
+    }
+
+    pub fn check_state(&self) -> CheckRunDto {
+        self.inner.lock().unwrap().check_run.clone()
+    }
+
+    pub fn progress(&self, id: &str) -> Option<UpdateProgress> {
+        self.inner.lock().unwrap().progress.get(id).cloned()
+    }
+
+    pub fn take_install_result(&self, id: &str) -> Option<(bool, String)> {
+        self.inner.lock().unwrap().install_result.remove(id)
+    }
+
+    pub fn cancel_check(&self) {
+        self.check_cancel.lock().unwrap().store(true, Ordering::SeqCst);
+        // 立即把本轮标记为已中止并释放「检查中」状态：后台仍在等待响应的 HTTP 线程
+        // 会自然收尾，但结果因 run_id 已过期而被丢弃，界面无需等最后一项超时。
+        let mut g = self.inner.lock().unwrap();
+        if g.check_run.running && !g.check_run.cancelled {
+            g.check_run.cancelled = true;
+            g.check_run.running = false;
+            g.check_run.finished_at = now_unix_ms();
+            for it in &mut g.check_run.items {
+                if it.status == "pending" || it.status == "checking" {
+                    it.status = "cancelled".into();
+                    it.error = None;
+                }
+            }
+            g.check_run.done = g
+                .check_run
+                .items
+                .iter()
+                .filter(|x| matches!(x.status.as_str(), "ok" | "error" | "cancelled"))
+                .count();
+            g.checking = false;
+            for s in g.states.values_mut() {
+                s.checking = false;
+            }
+        }
+    }
+
+    pub fn cancel_install(&self) {
+        self.install_cancel.lock().unwrap().store(true, Ordering::SeqCst);
+    }
+
+    fn save_cache(&self) {
+        let map: HashMap<String, UpdateStateDto> = {
+            let g = self.inner.lock().unwrap();
+            g.states.iter().filter(|(_, v)| v.checked).map(|(k, v)| (k.clone(), v.clone())).collect()
+        };
+        if map.is_empty() {
+            return;
+        }
+        let cache_file = self.paths.data_dir().join("updates-cache.json");
+        if let Ok(json) = serde_json::to_string_pretty(&map) {
+            let tmp = cache_file.with_extension("json.tmp");
+            if std::fs::write(&tmp, json).is_ok() {
+                let _ = std::fs::rename(&tmp, &cache_file).or_else(|_| {
+                    let _ = std::fs::remove_file(&cache_file);
+                    std::fs::rename(&tmp, &cache_file)
+                });
+            }
+        }
+    }
+
+    pub fn start_auto_timer(self: &Arc<Self>) {
+        let me = Arc::clone(self);
+        std::thread::spawn(move || {
+            std::thread::sleep(Duration::from_secs(3));
+            me.start_check(false, false);
+            loop {
+                std::thread::sleep(Duration::from_secs(6 * 3600));
+                me.start_check(false, false);
+            }
+        });
+    }
+
+    pub fn start_check(self: &Arc<Self>, force: bool, manual: bool) {
+        if !force {
+            let mut last = self.last_check.lock().unwrap();
+            if last.elapsed() < Duration::from_secs(300) {
+                return;
+            }
+            *last = Instant::now();
+        } else {
+            *self.last_check.lock().unwrap() = Instant::now();
+        }
+        {
+            let g = self.inner.lock().unwrap();
+            if g.checking {
+                if !manual {
+                    return;
+                }
+            }
+        }
+        // 用户主动发起：先取消上一轮，再在新线程里启动（上一轮循环会快速自行退出）
+        self.cancel_check();
+        let cancel = Arc::new(AtomicBool::new(false));
+        *self.check_cancel.lock().unwrap() = Arc::clone(&cancel);
+        let run_id = self.run_seq.fetch_add(1, Ordering::SeqCst) + 1;
+        let me = Arc::clone(self);
+        std::thread::spawn(move || me.run_check(force, manual, cancel, run_id));
+    }
+
+    fn run_check(&self, _force: bool, _manual: bool, cancel: Arc<AtomicBool>, run_id: u64) {
+        let defs: Vec<ServiceDef> = {
+            let mut g = self.inner.lock().unwrap();
+            g.run_id = run_id;
+            let mut list: Vec<ServiceDef> = g
+                .defs
+                .iter()
+                .filter(|d| d.update.as_ref().map(|u| !u.kind.eq_ignore_ascii_case("none")).unwrap_or(false))
+                .cloned()
+                .collect();
+            list.sort_by(|a, b| a.order.partial_cmp(&b.order).unwrap_or(std::cmp::Ordering::Equal));
+            let items = list
+                .iter()
+                .map(|d| CheckItemDto {
+                    id: d.id.clone(),
+                    status: "pending".into(),
+                    current: g.states.get(&d.id).and_then(|s| s.current.clone()),
+                    note: d.update.as_ref().and_then(|u| u.note.clone()),
+                    ..Default::default()
+                })
+                .collect();
+            g.check_run = CheckRunDto {
+                running: true,
+                cancelled: false,
+                total: list.len(),
+                done: 0,
+                started_at: now_unix_ms(),
+                finished_at: 0,
+                items,
+            };
+            g.checking = true;
+            for s in g.states.values_mut() {
+                s.checking = true;
+            }
+            list
+        };
+
+        let http = HttpClient::new(&(self.settings_fn)());
+        // 多线程并行检查：每个服务一个任务，最多 8 个同时请求（服务数 <=8 时全部并行）。
+        // 取消时界面由 cancel_check 立即收尾；这里结果带 run_id 校验，过期结果不会再写回。
+        let next_idx = std::sync::atomic::AtomicUsize::new(0);
+        let workers = defs.len().min(8);
+        std::thread::scope(|scope| {
+            for _ in 0..workers {
+                let cancel = cancel.clone();
+                let http = &http;
+                let next_idx = &next_idx;
+                let defs = &defs;
+                scope.spawn(move || loop {
+                    if cancel.load(Ordering::SeqCst) {
+                        break;
+                    }
+                    let idx = next_idx.fetch_add(1, Ordering::SeqCst);
+                    let Some(def) = defs.get(idx) else { break };
+                    {
+                        let mut g = self.inner.lock().unwrap();
+                        if g.run_id != run_id || cancel.load(Ordering::SeqCst) {
+                            break;
+                        }
+                        if let Some(it) = g.check_run.items.iter_mut().find(|x| x.id.eq_ignore_ascii_case(&def.id)) {
+                            it.status = "checking".into();
+                            it.error = None;
+                        }
+                    }
+                    let t0 = Instant::now();
+                    let res = self.check_one(def, http, &cancel);
+                    if cancel.load(Ordering::SeqCst) {
+                        break;
+                    }
+                    self.apply_check_result(def, res, t0.elapsed().as_millis() as i64, run_id, &cancel);
+                });
+            }
+        });
+        let mut g = self.inner.lock().unwrap();
+        if g.run_id != run_id {
+            return;
+        }
+        if cancel.load(Ordering::SeqCst) {
+            g.check_run.cancelled = true;
+            for it in &mut g.check_run.items {
+                if it.status == "pending" || it.status == "checking" {
+                    it.status = "cancelled".into();
+                    it.error = None;
+                }
+            }
+        }
+        g.check_run.running = false;
+        g.check_run.finished_at = now_unix_ms();
+        g.check_run.done = g
+            .check_run
+            .items
+            .iter()
+            .filter(|x| matches!(x.status.as_str(), "ok" | "error" | "cancelled"))
+            .count();
+        g.checking = false;
+        for s in g.states.values_mut() {
+            s.checking = false;
+        }
+        drop(g);
+        self.save_cache();
+    }
+
+    fn apply_check_result(&self, def: &ServiceDef, res: CheckOneResult, elapsed: i64, run_id: u64, cancel: &AtomicBool) {
+        if cancel.load(Ordering::SeqCst) {
+            return;
+        }
+        let mut g = self.inner.lock().unwrap();
+        if g.run_id != run_id || cancel.load(Ordering::SeqCst) {
+            return;
+        }
+        let st = g.states.entry(def.id.clone()).or_insert_with(|| UpdateStateDto {
+            id: def.id.clone(),
+            ..Default::default()
+        });
+        let spec = def.update.as_ref().unwrap();
+        st.kind = Some(spec.kind.clone());
+        st.note = spec.note.clone();
+        if let Some(c) = res.current.as_ref() {
+            st.current = Some(c.clone());
+        }
+        st.source = res.source.clone();
+        if res.cancelled {
+            st.checking = false;
+        } else if let Some(err) = &res.error {
+            st.error = Some(err.clone());
+            st.checking = false;
+        } else {
+            st.current = res.current.clone();
+            st.latest = res.latest.clone();
+            st.latest_tag = res.latest_tag.clone();
+            st.available = res.available;
+            st.releases = res.releases.clone();
+            st.error = None;
+            st.checked = true;
+            st.can_install = spec.install_type.as_deref().map(|s| !s.is_empty()).unwrap_or(false);
+            st.checking = false;
+        }
+        if let Some(it) = g.check_run.items.iter_mut().find(|x| x.id.eq_ignore_ascii_case(&def.id)) {
+            it.elapsed_ms = elapsed;
+            it.current = res.current.clone();
+            it.source = res.source.clone();
+            if res.cancelled {
+                it.status = "cancelled".into();
+                it.error = None;
+            } else if let Some(err) = res.error {
+                it.status = "error".into();
+                it.error = Some(err);
+            } else {
+                it.status = "ok".into();
+                it.latest = res.latest;
+                it.latest_tag = res.latest_tag;
+                it.available = res.available;
+                it.error = None;
+            }
+        }
+        g.check_run.done = g
+            .check_run
+            .items
+            .iter()
+            .filter(|x| matches!(x.status.as_str(), "ok" | "error" | "cancelled"))
+            .count();
+    }
+
+    pub fn check_one(
+        &self,
+        def: &ServiceDef,
+        http: &HttpClient,
+        cancel: &AtomicBool,
+    ) -> CheckOneResult {
+        let Some(spec) = &def.update else {
+            return CheckOneResult::err("该服务没有 update 配置");
+        };
+        let mut current = self.detect_current(def);
+        let mut source = None;
+        let fetched: Result<Vec<UpdateReleaseDto>, String> = match spec.kind.to_lowercase().as_str() {
+            "github-release" => {
+                source = Some(format!("https://github.com/{}", spec.repo.as_deref().unwrap_or("")));
+                fetch_github_releases(http, &self.bad_token, spec, cancel)
+            }
+            "github-commits" => {
+                source = Some(format!("https://github.com/{}", spec.repo.as_deref().unwrap_or("")));
+                fetch_github_commits(http, &self.bad_token, spec)
+            }
+            "github-tags" => {
+                source = Some(format!("https://github.com/{}/tags", spec.repo.as_deref().unwrap_or("")));
+                fetch_github_tags(http, &self.bad_token, spec)
+            }
+            "pypi" => {
+                source = Some(format!("https://pypi.org/project/{}/", spec.package.as_deref().unwrap_or("")));
+                fetch_pypi(http, spec)
+            }
+            _ => Err("未知的 update.kind".into()),
+        };
+        match fetched {
+            Ok(releases) => {
+                if cancel.load(Ordering::Relaxed) {
+                    return CheckOneResult {
+                        cancelled: true,
+                        current,
+                        source,
+                        ..Default::default()
+                    };
+                }
+                let latest = releases.first().cloned();
+                let mut avail = false;
+                if let Some(l) = &latest {
+                    if let Some(cur) = current.as_deref().filter(|s| !s.is_empty()) {
+                        avail = has_update(Some(&spec.kind), &l.version, cur);
+                    }
+                }
+                CheckOneResult {
+                    current: current.take(),
+                    latest: latest.as_ref().map(|l| l.version.clone()),
+                    latest_tag: latest.as_ref().map(|l| l.tag.clone()),
+                    available: avail,
+                    source,
+                    releases,
+                    ..Default::default()
+                }
+            }
+            Err(e) => CheckOneResult {
+                error: Some(friendly_error(&e)),
+                current,
+                source,
+                ..Default::default()
+            },
+        }
+    }
+
+    pub fn install(self: &Arc<Self>, id: &str, tag: Option<String>) {
+        let mut g = self.inner.lock().unwrap();
+        if g.states.get(id).map(|s| s.installing).unwrap_or(false) {
+            return;
+        }
+        let entry = g.states.entry(id.to_string()).or_insert_with(|| UpdateStateDto {
+            id: id.to_string(),
+            ..Default::default()
+        });
+        entry.installing = true;
+        drop(g);
+        let cancel = Arc::new(AtomicBool::new(false));
+        *self.install_cancel.lock().unwrap() = Arc::clone(&cancel);
+        let me = Arc::clone(self);
+        let id = id.to_string();
+        std::thread::spawn(move || {
+            let (ok, msg) = me.do_install(&id, tag, &cancel);
+            let mut g = me.inner.lock().unwrap();
+            if let Some(s) = g.states.get_mut(&id) {
+                s.installing = false;
+            }
+            g.progress.insert(id.clone(), UpdateProgress {
+                phase: if ok { "done".into() } else { "error".into() },
+                percent: if ok { 100 } else { -1 },
+                message: msg.clone(),
+                updated_at: now_unix_sec(),
+            });
+            g.install_result.insert(id.clone(), (ok, msg));
+        });
+    }
+
+    fn set_prog(&self, id: &str, phase: &str, pct: i32, msg: &str) {
+        self.inner.lock().unwrap().progress.insert(id.to_string(), UpdateProgress {
+            phase: phase.to_string(),
+            percent: pct,
+            message: msg.to_string(),
+            updated_at: now_unix_sec(),
+        });
+    }
+
+    fn do_install(&self, id: &str, tag: Option<String>, cancel: &AtomicBool) -> (bool, String) {
+        let def = self.runner.def(id).or_else(|| self.inner.lock().unwrap().defs.iter().find(|d| d.id.eq_ignore_ascii_case(id)).cloned());
+        let Some(def) = def else { return (false, "未找到服务".into()) };
+        let Some(spec) = &def.update else { return (false, "该服务没有配置更新信息".into()) };
+        let Some(inst_type) = spec.install_type.as_deref().filter(|s| !s.is_empty()) else {
+            return (false, "该服务只支持检查版本，没有配置自动安装方式".into());
+        };
+        let st = self.get(id);
+        let rel = match tag.as_deref().map(|t| t.trim()).filter(|t| !t.is_empty()) {
+            Some(t) => st
+                .releases
+                .iter()
+                .find(|r| r.tag.eq_ignore_ascii_case(t) || r.version.eq_ignore_ascii_case(t))
+                .cloned(),
+            None => st.releases.first().cloned(),
+        };
+        let Some(rel) = rel else { return (false, "没有找到可安装的版本，请先检查更新".into()) };
+        if !rel.installable {
+            return (false, "该版本没有可用的安装资产".into());
+        }
+
+        let mut settings = (self.settings_fn)();
+        // 下载安装包不带失效 token
+        let bad = self.bad_token.lock().unwrap().clone();
+        if !bad.is_empty() && settings.github_token.as_deref() == Some(bad.as_str()) {
+            settings.github_token = None;
+        }
+        let http = HttpClient::new(&settings);
+        let tmp_dir = std::env::temp_dir().join(format!(
+            "ailancher-upd-{id}-{}",
+            (now_unix_ms() as u64 & 0xFFFF_FFFF)
+        ));
+        let _ = std::fs::create_dir_all(&tmp_dir);
+
+        self.set_prog(id, "prepare", 0, &format!("准备安装 {}", rel.version));
+        if spec.stop_before {
+            let running = matches!(self.runner.state(id), SvcState::Running | SvcState::Starting);
+            if running {
+                let _ = self.runner.stop(id);
+                std::thread::sleep(Duration::from_millis(900));
+            }
+        }
+
+        let mut asset_path: Option<PathBuf> = None;
+        match inst_type.to_lowercase().as_str() {
+            "file" | "zip" | "targz" => {
+                let Some(url) = rel.asset_url.as_deref().filter(|u| !u.is_empty()) else {
+                    let _ = std::fs::remove_dir_all(&tmp_dir);
+                    return (false, "该版本没有匹配的下载资产".into());
+                };
+                let fname = rel.asset_name.clone().filter(|s| !s.is_empty()).unwrap_or_else(|| {
+                    url.split('?').next().unwrap_or(url).rsplit('/').next().unwrap_or("asset.bin").to_string()
+                });
+                let dest = tmp_dir.join(&fname);
+                self.set_prog(id, "download", 0, &format!("下载 {fname}"));
+                let id_c = id.to_string();
+                let fname_c = fname.clone();
+                let r = http.download(url, &dest, 30 * 60 * 1000, cancel, &move |done, total| {
+                    let pct = total.filter(|t| *t > 0).map(|t| (done * 100 / t) as i32).unwrap_or(0);
+                    let _ = pct; // 回调里无法再借用 self；阶段消息在结束时更新
+                });
+                if cancel.load(Ordering::Relaxed) {
+                    let _ = std::fs::remove_dir_all(&tmp_dir);
+                    return (false, "已中止安装".into());
+                }
+                if let Err(e) = r {
+                    let _ = std::fs::remove_dir_all(&tmp_dir);
+                    return (false, format!("下载失败：{e}"));
+                }
+                asset_path = Some(dest);
+            }
+            _ => {}
+        }
+        self.set_prog(id, "install", -1, &format!("正在应用 {}", rel.version));
+        let apply_res: Result<(), String> = (|| match inst_type.to_lowercase().as_str() {
+            "file" => {
+                let to = abs_path(spec.to_path.as_deref().unwrap_or(""));
+                if to.is_empty() {
+                    return Err("未配置 install.toPath".into());
+                }
+                if let Some(parent) = Path::new(&to).parent() {
+                    let _ = std::fs::create_dir_all(parent);
+                }
+                replace_file_with_backup(asset_path.as_ref().unwrap(), Path::new(&to))
+            }
+            "zip" => {
+                let dir = abs_path(spec.to_dir.as_deref().unwrap_or(""));
+                if dir.is_empty() {
+                    return Err("未配置 install.toDir".into());
+                }
+                std::fs::create_dir_all(&dir).ok();
+                let archive = asset_path.as_ref().unwrap();
+                if spec.zip_strip_root {
+                    let stage = tmp_dir.join("unzipped");
+                    std::fs::create_dir_all(&stage).ok();
+                    extract_archive(archive, &stage, false)?;
+                    // 若解压结果只有单一顶层目录，提升一级；否则保持原结构
+                    let entries: Vec<_> = std::fs::read_dir(&stage)
+                        .map(|rd| rd.filter_map(|e| e.ok()).collect())
+                        .unwrap_or_default();
+                    let src_root = if entries.len() == 1 && entries[0].path().is_dir() {
+                        entries[0].path()
+                    } else {
+                        stage.clone()
+                    };
+                    copy_dir_contents(&src_root, Path::new(&dir))?;
+                } else {
+                    extract_archive(archive, Path::new(&dir), false)?;
+                }
+                Ok(())
+            }
+            "targz" => {
+                let dir = abs_path(spec.to_dir.as_deref().unwrap_or(""));
+                if dir.is_empty() {
+                    return Err("未配置 install.toDir".into());
+                }
+                std::fs::create_dir_all(&dir).ok();
+                extract_archive(asset_path.as_ref().unwrap(), Path::new(&dir), true)
+            }
+            "command" => {
+                let exe = abs_path(spec.command_exe.as_deref().unwrap_or(""));
+                if exe.is_empty() {
+                    return Err("未配置 install.commandExe".into());
+                }
+                let args: Vec<String> = spec
+                    .command_args
+                    .clone()
+                    .unwrap_or_default()
+                    .into_iter()
+                    .map(|a| {
+                        a.replace("{asset}", asset_path.as_deref().map(|p| p.to_str().unwrap_or("")).unwrap_or(""))
+                            .replace("{version}", &rel.version)
+                            .replace("{tag}", &rel.tag)
+                            .replace("{tmp}", tmp_dir.to_str().unwrap_or(""))
+                    })
+                    .collect();
+                let (code, out) = run_command(&exe, &args, 1_200_000, None);
+                if code != 0 {
+                    return Err(format!("更新命令失败（退出码 {code}）：{}", tail_chars(&out, 400)));
+                }
+                Ok(())
+            }
+            other => Err(format!("未知的安装方式：{other}")),
+        })();
+
+        if let Err(e) = apply_res {
+            let _ = std::fs::remove_dir_all(&tmp_dir);
+            return (false, e);
+        }
+
+        let mut cur: Option<String> = None;
+        if let Some(pinned) = spec.current_version.as_deref().filter(|s| !s.trim().is_empty()) {
+            if !pinned.trim().is_empty() && !rel.version.is_empty() {
+                if crate::svcgen::try_set_pinned_version(&self.paths, id, &rel.version) {
+                    cur = Some(rel.version.clone());
+                }
+            }
+        }
+        if cur.is_none() {
+            // 重新加载服务定义：安装后实例/配置可能发生变化，旧 def 里的路径/固定版本不能再用。
+            let fresh = crate::config::ConfigStore::new(self.paths.clone())
+                .load_services()
+                .into_iter()
+                .find(|d| d.id.eq_ignore_ascii_case(id));
+            cur = self.detect_current(fresh.as_ref().unwrap_or(&def));
+            if cur.is_none() && !rel.version.is_empty() {
+                cur = Some(rel.version.clone());
+            }
+        }
+        {
+            let mut g = self.inner.lock().unwrap();
+            if let Some(s) = g.states.get_mut(id) {
+                s.current = cur.or_else(|| Some(rel.version.clone()));
+                s.installing = false;
+                let kind = s.kind.clone();
+                s.available = has_update(
+                    kind.as_deref(),
+                    s.latest.as_deref().unwrap_or(""),
+                    s.current.as_deref().unwrap_or(""),
+                );
+            }
+        }
+        self.set_prog(id, "done", 100, &format!("已安装 {}", rel.version));
+        let _ = std::fs::remove_dir_all(&tmp_dir);
+        self.save_cache();
+        (true, format!("已安装 {}", rel.version))
+    }
+
+    fn id_prog(&self, id: &str) -> UpdateProgress {
+        self.progress(id).unwrap_or_default()
+    }
+
+    pub fn detect_current(&self, def: &ServiceDef) -> Option<String> {
+        let spec = def.update.as_ref()?;
+        if let Some(manual) = spec.current_version.as_deref().map(|s| s.trim()).filter(|s| !s.is_empty()) {
+            return Some(manual.to_string());
+        }
+        let kind = spec.current_type.to_lowercase();
+        let mut exe = abs_path(spec.current_path.as_deref().unwrap_or(""));
+        if exe.is_empty() && (kind == "exe" || kind == "cmd") {
+            exe = def.processes.first().map(|p| abs_path(&p.exe)).unwrap_or_default();
+        }
+        let mut raw = match kind.as_str() {
+            "cmd" => run_capture(&exe, spec.current_args.as_deref().unwrap_or(&[]), 8000).unwrap_or_default(),
+            "json" => read_json_prop(&abs_path(spec.current_path.as_deref().unwrap_or("")), spec.current_property.as_deref().unwrap_or("")).unwrap_or_default(),
+            "uvcache" => detect_uv_cache(spec.current_name.as_deref().or(spec.package.as_deref()).unwrap_or("")),
+            _ => file_version_info(&exe)
+                .map(|vi| {
+                    vi.product_version
+                        .or(vi.version)
+                        .or(vi.product_name)
+                        .unwrap_or_default()
+                        .replace('+', "")
+                        .trim()
+                        .to_string()
+                })
+                .unwrap_or_default(),
+        };
+        if raw.trim().is_empty() {
+            return None;
+        }
+        if let Some(re) = spec.current_regex.as_deref().filter(|s| !s.trim().is_empty()) {
+            if let Ok(regex) = regex::Regex::new(re) {
+                if let Some(cap) = regex.captures(&raw) {
+                    if let Some(g1) = cap.get(1) {
+                        raw = g1.as_str().to_string();
+                    } else if let Some(g0) = cap.get(0) {
+                        raw = g0.as_str().to_string();
+                    }
+                }
+            }
+        }
+        let trimmed = raw.trim().to_string();
+        (!trimmed.is_empty()).then_some(trimmed)
+    }
+}
+
+#[derive(Default)]
+struct CheckOneResult {
+    current: Option<String>,
+    latest: Option<String>,
+    latest_tag: Option<String>,
+    available: bool,
+    source: Option<String>,
+    error: Option<String>,
+    cancelled: bool,
+    releases: Vec<UpdateReleaseDto>,
+}
+
+impl CheckOneResult {
+    fn err(e: &str) -> Self {
+        Self { error: Some(e.to_string()), ..Default::default() }
+    }
+}
+
+fn friendly_error(msg: &str) -> String {
+    let lower = msg.to_lowercase();
+    if (lower.contains("403") && lower.contains("rate limit")) || lower.contains("403") && lower.contains("限流") {
+        return "GitHub API 限流（匿名每小时 60 次），稍后再试；在「设置 → 网络与启动」填写 GitHub Token 可提升到 5000 次/小时".into();
+    }
+    if lower.contains("401") {
+        return "GitHub Token 无效或已过期（401），请到设置里检查".into();
+    }
+    msg.chars().take(300).collect()
+}
+
+type HttpRespAlias = crate::http::HttpResp;
+
+fn gh_fetch(http: &HttpClient, bad_token: &Mutex<String>, url: &str, accept: &str) -> Result<HttpRespAlias, String> {
+    // 批量检查不允许某一项用 25s×多阶段把整轮拖住；10s 足够正常 GitHub API 响应。
+    const CHECK_TIMEOUT_MS: u32 = 10_000;
+    let bad = bad_token.lock().unwrap().clone();
+    let has_bad_override = bad == "__anon__";
+    let mut client = http.clone();
+    if has_bad_override {
+        let mut s = http.settings().clone();
+        s.github_token = None;
+        client = HttpClient::new(&s);
+    }
+    let r = client.github(url, accept, CHECK_TIMEOUT_MS);
+    if !has_bad_override {
+        if let Ok(resp) = &r {
+            if resp.status == 401 {
+                *bad_token.lock().unwrap() = "__anon__".into();
+                let mut s = http.settings().clone();
+                s.github_token = None;
+                return HttpClient::new(&s).github(url, accept, CHECK_TIMEOUT_MS);
+            }
+        }
+    }
+    r
+}
+
+fn tag_accepted(spec: &UpdateSpec, tag: &str) -> bool {
+    if let Some(re) = spec.tag_regex.as_deref().filter(|s| !s.is_empty()) {
+        if let Ok(r) = regex::Regex::new(re) {
+            return r.is_match(tag);
+        }
+    }
+    regex::Regex::new(r"^[vV]?\d").unwrap().is_match(tag)
+}
+
+fn clean_version(tag: &str) -> String {
+    let v = tag.trim();
+    if v.len() > 1 && (v.starts_with('v') || v.starts_with('V')) && v.as_bytes()[1].is_ascii_digit() {
+        v[1..].to_string()
+    } else {
+        v.to_string()
+    }
+}
+
+fn short_body(text: &str, n: usize) -> String {
+    text.chars().take(n).collect()
+}
+
+fn fetch_github_releases(
+    http: &HttpClient,
+    bad_token: &Mutex<String>,
+    spec: &UpdateSpec,
+    _cancel: &AtomicBool,
+) -> Result<Vec<UpdateReleaseDto>, String> {
+    let repo = spec.repo.as_deref().unwrap_or("");
+    let url = format!("https://api.github.com/repos/{repo}/releases?per_page=30");
+    let resp = gh_fetch(http, bad_token, &url, "application/vnd.github+json")?;
+    if !resp.ok() {
+        return Err(format!("GitHub API {}: {}", resp.status, short_body(&resp.text(), 120)));
+    }
+    let v: Value = serde_json::from_slice(&resp.body).map_err(|e| format!("JSON 解析失败：{e}"))?;
+    let Some(arr) = v.as_array() else { return Err("GitHub API 返回格式异常".into()) };
+    let asset_re = spec.asset_regex.as_deref().and_then(|s| regex::RegexBuilder::new(s).case_insensitive(true).build().ok());
+    let mut list = Vec::new();
+    for r in arr {
+        if r.get("draft").and_then(|x| x.as_bool()) == Some(true) {
+            continue;
+        }
+        let Some(tag) = r.get("tag_name").and_then(|x| x.as_str()).filter(|s| !s.is_empty()) else { continue };
+        if !tag_accepted(spec, tag) {
+            continue;
+        }
+        let pre = r.get("prerelease").and_then(|x| x.as_bool()).unwrap_or(false);
+        if pre && !spec.prerelease {
+            continue;
+        }
+        let mut asset_name = None;
+        let mut asset_url = None;
+        let mut asset_size = 0i64;
+        if let Some(re) = &asset_re {
+            if let Some(assets) = r.get("assets").and_then(|a| a.as_array()) {
+                for a in assets {
+                    let name = a.get("name").and_then(|x| x.as_str()).unwrap_or("");
+                    if re.is_match(name) {
+                        asset_name = Some(name.to_string());
+                        asset_url = a.get("browser_download_url").and_then(|x| x.as_str()).map(|s| s.to_string());
+                        asset_size = a.get("size").and_then(|x| x.as_i64()).unwrap_or(0);
+                        break;
+                    }
+                }
+            }
+        }
+        let has_inst = spec.install_type.as_deref().map(|s| !s.is_empty()).unwrap_or(false);
+        let installable = has_inst && (spec.install_type.as_deref().unwrap_or("").eq_ignore_ascii_case("command") || asset_url.is_some());
+        list.push(UpdateReleaseDto {
+            tag: tag.to_string(),
+            version: clean_version(tag),
+            name: r.get("name").and_then(|x| x.as_str()).map(|s| s.to_string()),
+            date: r.get("published_at").and_then(|x| x.as_str()).unwrap_or("").split('T').next().filter(|s| !s.is_empty()).map(|s| s.to_string()),
+            prerelease: pre,
+            installable,
+            asset_name,
+            asset_url,
+            asset_size,
+            notes: r.get("body").and_then(|x| x.as_str()).map(|s| s.to_string()),
+        });
+        if list.len() >= 15 {
+            break;
+        }
+    }
+    Ok(list)
+}
+
+fn fetch_github_commits(http: &HttpClient, bad_token: &Mutex<String>, spec: &UpdateSpec) -> Result<Vec<UpdateReleaseDto>, String> {
+    let repo = spec.repo.as_deref().unwrap_or("");
+    // 取最近 30 个提交，版本列表才能像 Release 列表一样选择历史版本；
+    // 更新脚本通过 `-Commit {tag}` 切换到指定提交重新编译。
+    let url = format!("https://api.github.com/repos/{repo}/commits?per_page=30");
+    let resp = gh_fetch(http, bad_token, &url, "application/vnd.github+json")?;
+    if !resp.ok() {
+        return Err(format!("GitHub API {}: {}", resp.status, short_body(&resp.text(), 120)));
+    }
+    let v: Value = serde_json::from_slice(&resp.body).map_err(|e| format!("JSON 解析失败：{e}"))?;
+    let Some(arr) = v.as_array() else { return Err("GitHub API 返回格式异常".into()) };
+    let installable = spec.install_type.as_deref().map(|s| !s.is_empty()).unwrap_or(false);
+    let mut list = Vec::new();
+    for c in arr {
+        let sha = c.get("sha").and_then(|x| x.as_str()).unwrap_or("").to_string();
+        if sha.is_empty() {
+            continue;
+        }
+        let msg = c.get("commit").and_then(|m| m.get("message")).and_then(|x| x.as_str()).map(|s| s.to_string());
+        let date = c.get("commit").and_then(|m| m.get("author")).and_then(|a| a.get("date")).and_then(|x| x.as_str())
+            .and_then(|s| s.split('T').next()).filter(|s| !s.is_empty()).map(|s| s.to_string());
+        let title = msg.as_deref().unwrap_or("").lines().next().unwrap_or("").to_string();
+        list.push(UpdateReleaseDto {
+            tag: sha.clone(),
+            version: sha.chars().take(12).collect(),
+            name: if title.is_empty() { None } else { Some(title) },
+            date,
+            prerelease: false,
+            installable,
+            asset_name: None,
+            asset_url: None,
+            asset_size: 0,
+            notes: msg,
+        });
+        if list.len() >= 30 {
+            break;
+        }
+    }
+    if list.is_empty() {
+        return Err("GitHub API 返回的提交列表为空".into());
+    }
+    Ok(list)
+}
+
+fn fetch_github_tags(http: &HttpClient, bad_token: &Mutex<String>, spec: &UpdateSpec) -> Result<Vec<UpdateReleaseDto>, String> {
+    let repo = spec.repo.as_deref().unwrap_or("");
+    let url = format!("https://api.github.com/repos/{repo}/tags?per_page=100");
+    let resp = gh_fetch(http, bad_token, &url, "application/vnd.github+json")?;
+    if !resp.ok() {
+        return Err(format!("GitHub API {}: {}", resp.status, short_body(&resp.text(), 120)));
+    }
+    let v: Value = serde_json::from_slice(&resp.body).map_err(|e| format!("JSON 解析失败：{e}"))?;
+    let Some(arr) = v.as_array() else { return Err("GitHub API 返回格式异常".into()) };
+    let mut list = Vec::new();
+    let mut seen = std::collections::HashSet::new();
+    for t in arr {
+        let Some(name) = t.get("name").and_then(|x| x.as_str()).filter(|s| !s.is_empty()) else { continue };
+        if !tag_accepted(spec, name) {
+            continue;
+        }
+        let ver = clean_version(name);
+        if !seen.insert(ver.to_lowercase()) {
+            continue;
+        }
+        let date = t.get("commit").and_then(|c| c.get("date")).and_then(|x| x.as_str())
+            .and_then(|s| s.split('T').next()).filter(|s| !s.is_empty()).map(|s| s.to_string());
+        list.push(UpdateReleaseDto {
+            tag: name.to_string(),
+            version: ver,
+            name: None,
+            date,
+            prerelease: false,
+            installable: false,
+            asset_name: None,
+            asset_url: None,
+            asset_size: 0,
+            notes: None,
+        });
+    }
+    list.sort_by(|a, b| compare_versions(&b.version, &a.version).cmp(&0));
+    list.truncate(15);
+    Ok(list)
+}
+
+fn fetch_pypi(http: &HttpClient, spec: &UpdateSpec) -> Result<Vec<UpdateReleaseDto>, String> {
+    let pkg = spec.package.as_deref().unwrap_or("");
+    let url = format!("https://pypi.org/pypi/{pkg}/json");
+    let resp = http.get(&url, 10_000)?;
+    if !resp.ok() {
+        return Err(format!("PyPI {}", resp.status));
+    }
+    let v: Value = serde_json::from_slice(&resp.body).map_err(|e| format!("JSON 解析失败：{e}"))?;
+    let latest = v.get("info").and_then(|i| i.get("version")).and_then(|x| x.as_str()).unwrap_or("").to_string();
+    let summary = v.get("info").and_then(|i| i.get("summary")).and_then(|x| x.as_str()).map(|s| s.to_string());
+    let mut versions: Vec<String> = Vec::new();
+    if let Some(obj) = v.get("releases").and_then(|r| r.as_object()) {
+        for (k, val) in obj {
+            if val.as_array().map(|a| !a.is_empty()).unwrap_or(false) {
+                versions.push(k.clone());
+            }
+        }
+    }
+    if versions.is_empty() && !latest.is_empty() {
+        versions.push(latest.clone());
+    }
+    versions.sort_by(|a, b| compare_versions(b, a).cmp(&0));
+    versions.dedup();
+    versions.truncate(15);
+    if !latest.is_empty() && !versions.contains(&latest) {
+        versions.insert(0, latest.clone());
+    }
+    let mut dates = HashMap::new();
+    if let Some(obj) = v.get("releases").and_then(|r| r.as_object()) {
+        for (k, val) in obj {
+            if let Some(first) = val.as_array().and_then(|a| a.first()) {
+                let dt = first.get("upload_time_iso_8601").or_else(|| first.get("upload_time"))
+                    .and_then(|x| x.as_str()).unwrap_or("").split('T').next().unwrap_or("").to_string();
+                if !dt.is_empty() {
+                    dates.insert(k.clone(), dt);
+                }
+            }
+        }
+    }
+    let installable = spec.install_type.as_deref().map(|s| !s.is_empty()).unwrap_or(false);
+    Ok(versions
+        .into_iter()
+        .map(|ver| UpdateReleaseDto {
+            tag: ver.clone(),
+            version: ver.clone(),
+            name: summary.clone(),
+            date: dates.get(&ver).cloned(),
+            prerelease: false,
+            installable,
+            asset_name: None,
+            asset_url: None,
+            asset_size: 0,
+            notes: None,
+        })
+        .collect())
+}
+
+fn detect_uv_cache(pkg: &str) -> String {
+    if pkg.trim().is_empty() {
+        return String::new();
+    }
+    let Some(local) = std::env::var_os("LOCALAPPDATA") else { return String::new() };
+    let base = PathBuf::from(local).join("uv").join("cache").join("archive-v0");
+    if !base.is_dir() {
+        return String::new();
+    }
+    let pat = format!("{}-", pkg.replace('-', "_"));
+    let mut best = String::new();
+    let mut dir_budget = 6000usize;
+    let mut best_done = false;
+    if let Ok(top) = std::fs::read_dir(&base) {
+        for entry in top.filter_map(|e| e.ok()).take(600) {
+            if best_done { break; }
+            if !entry.path().is_dir() {
+                continue;
+            }
+            // dist-info 可能在 archive-v0/<hash>/ 下或深一层目录
+            let mut stack = vec![(entry.path(), 0u8)];
+            while let Some((dir, depth)) = stack.pop() {
+                if depth > 2 || dir_budget == 0 {
+                    if dir_budget == 0 { best_done = true; break; }
+                    continue;
+                }
+                dir_budget -= 1;
+                let Ok(rd) = std::fs::read_dir(&dir) else { continue };
+                for child in rd.filter_map(|e| e.ok()) {
+                    let p = child.path();
+                    if !p.is_dir() {
+                        continue;
+                    }
+                    let name = p.file_name().map(|s| s.to_string_lossy().to_string()).unwrap_or_default();
+                    if name.to_lowercase().starts_with(&pat.to_lowercase()) && name.to_lowercase().ends_with(".dist-info") {
+                        let Some(rest) = name.get(pat.len()..) else { continue };
+                        let ver = rest.strip_suffix(".dist-info").or_else(|| {
+                            let idx = rest.to_lowercase().find(".dist-info")?;
+                            Some(&rest[..idx])
+                        }).unwrap_or(rest).to_string();
+                        if best.is_empty() || compare_versions(&ver, &best) > 0 {
+                            best = ver;
+                        }
+                    } else if name.ends_with(".dist-info") {
+                        continue;
+                    } else {
+                        stack.push((p, depth + 1));
+                    }
+                }
+            }
+        }
+    }
+    best
+}
+
+fn read_json_prop(path: &str, prop: &str) -> Option<String> {
+    if path.is_empty() || !Path::new(path).is_file() {
+        return None;
+    }
+    let text = std::fs::read_to_string(path).ok()?;
+    let mut cur: Value = serde_json::from_str(&text).ok()?;
+    for seg in prop.split('.').filter(|s| !s.is_empty()) {
+        cur = if cur.is_object() {
+            cur.get(seg)?.clone()
+        } else if cur.is_array() {
+            cur.get(seg.parse::<usize>().ok()?)?.clone()
+        } else {
+            return None;
+        };
+    }
+    match cur {
+        Value::String(s) => Some(s),
+        Value::Number(n) => Some(n.to_string()),
+        _ => None,
+    }
+}
+
+fn run_capture(exe: &str, args: &[String], timeout_ms: u64) -> Option<String> {
+    if exe.is_empty() || !Path::new(exe).is_file() {
+        return None;
+    }
+    let mut cmd = Command::new(exe);
+    cmd.args(args)
+        .current_dir(Path::new(exe).parent().unwrap_or(Path::new(".")))
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped());
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        cmd.creation_flags(CREATE_NO_WINDOW);
+    }
+    let mut child = cmd.spawn().ok()?;
+    let mut so = child.stdout.take().map(std::io::BufReader::new);
+    let mut se = child.stderr.take().map(std::io::BufReader::new);
+    let t_so = std::thread::spawn(move || {
+        let mut s = String::new();
+        if let Some(ref mut r) = so {
+            let _ = r.read_to_string(&mut s);
+        }
+        s
+    });
+    let t_se = std::thread::spawn(move || {
+        let mut s = String::new();
+        if let Some(ref mut r) = se {
+            let _ = r.read_to_string(&mut s);
+        }
+        s
+    });
+    let t0 = Instant::now();
+    loop {
+        match child.try_wait() {
+            Ok(Some(_)) => break,
+            Ok(None) => {
+                if t0.elapsed().as_millis() as u64 > timeout_ms {
+                    let _ = child.kill();
+                    let _ = child.wait();
+                    return None;
+                }
+                std::thread::sleep(Duration::from_millis(40));
+            }
+            Err(_) => return None,
+        }
+    }
+    let out = t_so.join().unwrap_or_default();
+    let err = t_se.join().unwrap_or_default();
+    Some(format!("{out}\n{err}"))
+}
+
+fn run_command(exe: &str, args: &[String], timeout_ms: u64, _prog_cb: Option<&dyn Fn(&str)>) -> (i32, String) {
+    let mut cmd = Command::new(exe);
+    cmd.args(args)
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped());
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        cmd.creation_flags(CREATE_NO_WINDOW);
+    }
+    let mut child = match cmd.spawn() {
+        Ok(c) => c,
+        Err(e) => return (-1, format!("启动失败：{e}")),
+    };
+    let mut so = child.stdout.take().map(std::io::BufReader::new);
+    let mut se = child.stderr.take().map(std::io::BufReader::new);
+    let t_so = std::thread::spawn(move || {
+        let mut s = String::new();
+        if let Some(ref mut r) = so {
+            let _ = r.read_to_string(&mut s);
+        }
+        s
+    });
+    let t_se = std::thread::spawn(move || {
+        let mut s = String::new();
+        if let Some(ref mut r) = se {
+            let _ = r.read_to_string(&mut s);
+        }
+        s
+    });
+    let t0 = Instant::now();
+    loop {
+        match child.try_wait() {
+            Ok(Some(status)) => {
+                let out = format!("{}\n{}", t_so.join().unwrap_or_default(), t_se.join().unwrap_or_default());
+                return (status.code().unwrap_or(-1), out);
+            }
+            Ok(None) => {
+                if t0.elapsed().as_millis() as u64 > timeout_ms {
+                    let _ = child.kill();
+                    let _ = child.wait();
+                    return (-1, "命令超时".into());
+                }
+                std::thread::sleep(Duration::from_millis(100));
+            }
+            Err(e) => return (-1, e.to_string()),
+        }
+    }
+}
+
+/// 解压 zip / tar.gz 到目标目录（优先调用系统自带 bsdtar，支持 zip）。
+pub fn extract_archive(archive: &Path, dest: &Path, targz: bool) -> Result<(), String> {
+    std::fs::create_dir_all(dest).ok();
+    let tar_exe = format!("{}\\System32\\tar.exe", std::env::var("WINDIR").unwrap_or_else(|_| "C:\\Windows".into()));
+    // 先列目录做 zip-slip 检查
+    let mut list_cmd = Command::new(&tar_exe);
+    list_cmd
+        .arg("-tf")
+        .arg(archive)
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped());
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        list_cmd.creation_flags(CREATE_NO_WINDOW);
+    }
+    let listing = list_cmd.output();
+    if let Ok(out) = listing {
+        if out.status.success() {
+            let text = String::from_utf8_lossy(&out.stdout);
+            for entry in text.lines() {
+                let e = entry.trim();
+                if e.starts_with('/') || e.starts_with('\\') || e.contains("..") || e.contains(':') {
+                    return Err(format!("压缩包含不安全路径：{e}"));
+                }
+            }
+        }
+    }
+    let mut cmd = Command::new(&tar_exe);
+    if targz {
+        cmd.args(["-xzf"]);
+    } else {
+        cmd.arg("-xf");
+    }
+    cmd.arg(archive).arg("-C").arg(dest);
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        cmd.creation_flags(CREATE_NO_WINDOW);
+    }
+    let out = cmd.output().map_err(|e| format!("调用 tar.exe 失败：{e}"))?;
+    if !out.status.success() {
+        return Err(format!("解压失败：{}", String::from_utf8_lossy(&out.stderr).trim()));
+    }
+    Ok(())
+}
+
+fn copy_dir_contents(src: &Path, dst: &Path) -> Result<(), String> {
+    std::fs::create_dir_all(dst).ok();
+    for entry in std::fs::read_dir(src).map_err(|e| e.to_string())? {
+        let entry = entry.map_err(|e| e.to_string())?;
+        let from = entry.path();
+        let to = dst.join(entry.file_name());
+        if from.is_dir() {
+            copy_dir_contents(&from, &to)?;
+        } else {
+            std::fs::copy(&from, &to).map_err(|e| format!("写入 {} 失败：{e}", to.display()))?;
+        }
+    }
+    Ok(())
+}
+
+/// 用下载好的新文件替换目标文件；Windows 上 `rename` 不能覆盖已存在目标，
+/// 因此先把旧文件改名为 `.bak`，替换失败时回滚旧文件，成功则保留 `.bak`。
+fn replace_file_with_backup(asset: &Path, to: &Path) -> Result<(), String> {
+    if matches!(std::fs::symlink_metadata(to), Ok(m) if m.is_dir()) {
+        return Err(format!("目标路径是目录，无法作为文件替换：{}", to.display()));
+    }
+    let bak = PathBuf::from(format!("{}.bak", to.to_string_lossy()));
+    let existed = to.is_file();
+    if existed {
+        if bak.exists() {
+            std::fs::remove_file(&bak).map_err(|e| format!("清理旧备份失败：{e}"))?;
+        }
+        std::fs::rename(to, &bak).map_err(|e| format!("备份旧文件失败（可能正被占用）：{e}"))?;
+    }
+    match std::fs::rename(asset, to) {
+        Ok(()) => Ok(()),
+        Err(e) => {
+            if existed {
+                let _ = std::fs::rename(&bak, to);
+            }
+            Err(format!("替换文件失败：{e}"))
+        }
+    }
+}
+
+fn tail_chars(s: &str, n: usize) -> String {
+    let t = s.trim();
+    let chars: Vec<char> = t.chars().collect();
+    if chars.len() <= n {
+        t.to_string()
+    } else {
+        chars[chars.len() - n..].iter().collect()
+    }
+}
+
+/// 两个版本标识是否指向同一个发布。`github-commits` 的 current 可能按 regex 截成 7/12 位，
+/// 而 latest/本地完整 SHA 是 40 位，二者只要互为前缀就算同一提交；普通版本仍走数值比较。
+pub fn releases_equal(kind: Option<&str>, a: &str, b: &str) -> bool {
+    let a = a.trim();
+    let b = b.trim();
+    if a.is_empty() || b.is_empty() {
+        return a == b;
+    }
+    if kind.map(|k| k.eq_ignore_ascii_case("github-commits")).unwrap_or(false) {
+        let al = a.trim_start_matches(['v', 'V']).to_ascii_lowercase();
+        let bl = b.trim_start_matches(['v', 'V']).to_ascii_lowercase();
+        return al.starts_with(&bl) || bl.starts_with(&al);
+    }
+    compare_versions(a, b) == 0
+}
+
+/// 远端 latest 是否确实比本机 current 新。提交哈希没有大小顺序，只能判断是否相等。
+pub fn has_update(kind: Option<&str>, latest: &str, current: &str) -> bool {
+    let latest = latest.trim();
+    let current = current.trim();
+    if latest.is_empty() || current.is_empty() {
+        return false;
+    }
+    if kind.map(|k| k.eq_ignore_ascii_case("github-commits")).unwrap_or(false) {
+        !releases_equal(Some("github-commits"), latest, current)
+    } else {
+        compare_versions(latest, current) > 0
+    }
+}
+
+pub fn compare_versions(a: &str, b: &str) -> i32 {
+    let split = |raw: &str| -> (String, Option<String>) {
+        let s = raw.trim().trim_start_matches(['v', 'V']);
+        // 只有形如 `1.2.3-rc1` 的语义化版本才把 '-' 后视为预发布段；日期/提交号等标签保留完整数字序列。
+        // 这里纯字符判断，避免每次比较都编译正则（批量检查/排序会调用很多次）。
+        let core: String = s.chars().take_while(|c| c.is_ascii_digit() || *c == '.').collect();
+        let is_semver_core = s.chars().next().map(|c| c.is_ascii_digit()).unwrap_or(false)
+            && core.split('.').count() >= 2
+            && core.split('.').all(|p| !p.is_empty() && p.chars().all(|c| c.is_ascii_digit()));
+        if !is_semver_core {
+            return (s.to_string(), None);
+        }
+        let main = s.split(['-', '+']).next().unwrap_or(s).to_string();
+        let pre = s
+            .split_once('-')
+            .map(|(_, rest)| rest.split('+').next().unwrap_or(rest).trim().to_lowercase())
+            .filter(|p| !p.is_empty());
+        (main, pre)
+    };
+    let nums = |s: &str| -> Vec<i64> {
+        let mut out = Vec::new();
+        let mut cur: Option<i64> = None;
+        for ch in s.chars() {
+            if let Some(d) = ch.to_digit(10) {
+                let v = cur.unwrap_or(0).saturating_mul(10).saturating_add(d as i64);
+                cur = Some(v);
+            } else if let Some(v) = cur.take() {
+                out.push(v);
+            }
+        }
+        if let Some(v) = cur {
+            out.push(v);
+        }
+        out
+    };
+    let (ma, pa) = split(a);
+    let (mb, pb) = split(b);
+    let na = nums(&ma);
+    let nb = nums(&mb);
+    if !na.is_empty() || !nb.is_empty() {
+        for i in 0..na.len().max(nb.len()) {
+            let x = na.get(i).copied().unwrap_or(0);
+            let y = nb.get(i).copied().unwrap_or(0);
+            if x != y {
+                return if x > y { 1 } else { -1 };
+            }
+        }
+        // 主版本号相同：正式版 > 预发布版；两个预发布版按段比较（数字段按数值，其余字典序）。
+        match (pa, pb) {
+            (None, None) => return 0,
+            (None, Some(_)) => return 1,
+            (Some(_), None) => return -1,
+            (Some(x), Some(y)) => {
+                let xs: Vec<&str> = x.split('.').collect();
+                let ys: Vec<&str> = y.split('.').collect();
+                for i in 0..xs.len().max(ys.len()) {
+                    let (u, v) = (xs.get(i).copied(), ys.get(i).copied());
+                    match (u, v) {
+                        (None, None) => break,
+                        (None, Some(_)) => return -1,
+                        (Some(_), None) => return 1,
+                        (Some(u), Some(v)) => {
+                            if u == v {
+                                continue;
+                            }
+                            return match (u.parse::<i64>(), v.parse::<i64>()) {
+                                (Ok(x), Ok(y)) => if x > y { 1 } else { -1 },
+                                (Ok(_), Err(_)) => -1,
+                                (Err(_), Ok(_)) => 1,
+                                (Err(_), Err(_)) => if u > v { 1 } else { -1 },
+                            };
+                        }
+                    }
+                }
+                return 0;
+            }
+        }
+    }
+    let ta = a.trim().trim_start_matches(['v', 'V']);
+    let tb = b.trim().trim_start_matches(['v', 'V']);
+    if ta == tb {
+        0
+    } else if ta > tb {
+        1
+    } else {
+        -1
+    }
+}
+
+#[allow(dead_code)]
+fn unused_proc(_: &ProcSpec, _: &Path) {}
+
+/// 启动器自身的 GitHub 仓库（关于页「检查更新」查询这里的最新 Release）。
+pub const SELF_REPO: &str = "zkfpk6/AILancher";
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SelfUpdateInfo {
+    pub current: String,
+    pub latest: String,
+    pub tag: String,
+    pub name: String,
+    pub html_url: String,
+    pub published_at: String,
+    pub notes: String,
+    pub has_update: bool,
+    pub asset_name: Option<String>,
+    pub asset_url: Option<String>,
+    pub asset_size: i64,
+}
+
+/// 查询 GitHub 上 AILancher 的最新正式 Release，并与当前版本比较。
+pub fn check_self_update(settings: &AppSettings, current: &str) -> Result<SelfUpdateInfo, String> {
+    let client = HttpClient::new(settings);
+    let url = format!("https://api.github.com/repos/{SELF_REPO}/releases/latest");
+    let resp = client.github(&url, "application/vnd.github+json", 15_000)?;
+    if resp.status == 404 {
+        return Err(format!("GitHub 仓库 {SELF_REPO} 还没有发布 Release"));
+    }
+    if !resp.ok() {
+        return Err(format!("GitHub API 返回 HTTP {}", resp.status));
+    }
+    parse_self_update_json(&resp.text(), current)
+}
+
+/// 解析 GitHub `/releases/latest` 响应；独立成纯函数方便离线测试。
+pub fn parse_self_update_json(raw: &str, current: &str) -> Result<SelfUpdateInfo, String> {
+    let v: Value = serde_json::from_str(raw).map_err(|e| format!("解析 GitHub 响应失败：{e}"))?;
+    let tag = v.get("tag_name").and_then(|x| x.as_str()).unwrap_or("").trim().to_string();
+    if tag.is_empty() {
+        return Err("GitHub Release 缺少版本号".into());
+    }
+    let latest = tag.trim_start_matches(['v', 'V']).to_string();
+    let cur = current.trim().trim_start_matches(['v', 'V']).to_string();
+    let name = v.get("name").and_then(|x| x.as_str()).unwrap_or("").trim().to_string();
+    let name = if name.is_empty() { format!("AILancher {tag}") } else { name };
+    let html_url = v.get("html_url").and_then(|x| x.as_str()).unwrap_or("").to_string();
+    let published_at = v.get("published_at").and_then(|x| x.as_str()).unwrap_or("").to_string();
+    let notes = v.get("body").and_then(|x| x.as_str()).unwrap_or("").to_string();
+    // 优先选择 zip 包，其次独立 exe，供「前往下载」直接打开对应附件。
+    let assets = v.get("assets").and_then(|x| x.as_array());
+    let pick = assets.and_then(|arr| {
+        let find = |ext: &str| {
+            arr.iter().find(|a| {
+                a.get("name")
+                    .and_then(|n| n.as_str())
+                    .map(|n| n.to_ascii_lowercase().ends_with(ext))
+                    .unwrap_or(false)
+            })
+        };
+        find(".zip").or_else(|| find(".exe")).or_else(|| arr.first())
+    });
+    let asset_name = pick.and_then(|a| a.get("name").and_then(|x| x.as_str()).map(|s| s.to_string()));
+    let asset_url = pick.and_then(|a| a.get("browser_download_url").and_then(|x| x.as_str()).map(|s| s.to_string()));
+    let asset_size = pick.and_then(|a| a.get("size").and_then(|x| x.as_i64())).unwrap_or(0);
+    let has_update = compare_versions(&latest, &cur) > 0;
+    Ok(SelfUpdateInfo {
+        current: cur,
+        latest,
+        tag,
+        name,
+        html_url,
+        published_at,
+        notes,
+        has_update,
+        asset_name,
+        asset_url,
+        asset_size,
+    })
+}
+
+#[cfg(test)]
+mod self_update_tests {
+    use super::*;
+
+    #[test]
+    fn parses_latest_release_and_prefers_zip_asset() {
+        let raw = r#"{
+            "tag_name": "v1.6.10",
+            "name": "AILancher v1.6.10",
+            "html_url": "https://github.com/zkfpk6/AILancher/releases/tag/v1.6.10",
+            "published_at": "2026-12-28T05:00:00Z",
+            "body": "release notes",
+            "assets": [
+                {"name": "AILancher-v1.6.10-win64.exe", "browser_download_url": "https://x/a.exe", "size": 100},
+                {"name": "AILancher-v1.6.10-win64.zip", "browser_download_url": "https://x/a.zip", "size": 200}
+            ]
+        }"#;
+        let info = parse_self_update_json(raw, "1.6.9").unwrap();
+        assert!(info.has_update);
+        assert_eq!(info.latest, "1.6.10");
+        assert_eq!(info.current, "1.6.9");
+        assert_eq!(info.asset_name.as_deref(), Some("AILancher-v1.6.10-win64.zip"));
+        assert_eq!(info.asset_url.as_deref(), Some("https://x/a.zip"));
+        assert_eq!(info.asset_size, 200);
+        let same = parse_self_update_json(raw, "1.6.10").unwrap();
+        assert!(!same.has_update);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn replace_file_with_backup_overwrites_existing_and_keeps_bak() {
+        let dir = std::env::temp_dir().join(format!("ail-replace-test-{}", now_unix_ms()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let target = dir.join("tool.exe");
+        let asset = dir.join("new.bin");
+        std::fs::write(&target, b"old-version").unwrap();
+        std::fs::write(&asset, b"new-version").unwrap();
+        replace_file_with_backup(&asset, &target).unwrap();
+        assert_eq!(std::fs::read(&target).unwrap(), b"new-version");
+        assert_eq!(std::fs::read(dir.join("tool.exe.bak")).unwrap(), b"old-version");
+        // 第二次替换：旧 .bak 被新备份覆盖
+        std::fs::write(&asset, b"v3").unwrap();
+        replace_file_with_backup(&asset, &target).unwrap();
+        assert_eq!(std::fs::read(&target).unwrap(), b"v3");
+        assert_eq!(std::fs::read(dir.join("tool.exe.bak")).unwrap(), b"new-version");
+        // 目标为目录时拒绝替换
+        let as_dir = dir.join("adir");
+        std::fs::create_dir_all(&as_dir).unwrap();
+        assert!(replace_file_with_backup(&asset, &as_dir).is_err());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn cancel_check_updates_ui_state_immediately() {
+        let paths = AppPaths::from_exe();
+        let runner = ServiceRunner::new(paths.clone(), None);
+        let mgr = UpdateManager::new(
+            paths,
+            runner,
+            Arc::new(|| AppSettings::default()),
+        );
+        {
+            let mut g = mgr.inner.lock().unwrap();
+            g.checking = true;
+            g.check_run = CheckRunDto {
+                running: true,
+                total: 3,
+                done: 1,
+                items: vec![
+                    CheckItemDto { id: "a".into(), status: "ok".into(), ..Default::default() },
+                    CheckItemDto { id: "b".into(), status: "checking".into(), ..Default::default() },
+                    CheckItemDto { id: "c".into(), status: "pending".into(), ..Default::default() },
+                ],
+                ..Default::default()
+            };
+        }
+        mgr.cancel_check();
+        let cs = mgr.check_state();
+        assert!(!cs.running);
+        assert!(cs.cancelled);
+        assert_eq!(cs.done, 3);
+        assert_eq!(cs.items[1].status, "cancelled");
+        assert_eq!(cs.items[2].status, "cancelled");
+        assert_eq!(cs.items[0].status, "ok");
+    }
+
+    #[test]
+    fn github_commit_prefixes_are_not_a_newer_version() {
+        let full = "221665fb2c9279f22af4684ea2d8c0c331eac1cc";
+        let short12 = "221665fb2c92";
+        let short7 = "221665f";
+        for cur in [full, short12, short7] {
+            assert!(releases_equal(Some("github-commits"), cur, short12));
+            assert!(!has_update(Some("github-commits"), short12, cur));
+        }
+        // 不同的提交才提示更新，且其中即使碰巧含数字也不能被版本号比较误判。
+        let next12 = "321665fb2c93";
+        assert!(!releases_equal(Some("github-commits"), next12, short7));
+        assert!(has_update(Some("github-commits"), next12, short7));
+        // 普通语义版本仍然按数值比较。
+        assert!(has_update(Some("github-release"), "v1.6.6", "1.6.5"));
+        assert!(!has_update(Some("github-release"), "v1.6.5", "1.6.5"));
+    }
+}
+

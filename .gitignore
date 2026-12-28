@@ -1,0 +1,17 @@
+# Build output
+/target/
+
+# Runtime deployment (contains personal config, data logs and secrets — never commit)
+/app/
+
+# Internal development / test / acceptance documents (local only)
+/local-docs/
+
+# Development artifacts / scratch
+/results/
+/archive/
+/probe-arc/
+*.log
+*.pdb
+# Local release staging
+/release-dist/

@@ -1,0 +1,462 @@
+//! HTTP 客户端（基于系统 WinHTTP，无额外运行时代理依赖）。
+//! 支持代理模式（system / direct / custom）、GitHub Token、超时与可中止的流式下载。
+
+#![allow(dead_code)]
+
+use std::fs::File;
+use std::io::Write;
+use std::path::Path;
+use std::sync::atomic::{AtomicBool, Ordering};
+
+use windows::Win32::Networking::WinHttp::*;
+use windows::core::PCWSTR;
+
+use crate::models::AppSettings;
+use crate::winutil::{hkcu_read_dword, hkcu_read_string, wide_null};
+
+#[derive(Clone, Debug, Default)]
+pub struct HttpResp {
+    pub status: u32,
+    pub body: Vec<u8>,
+    pub content_type: String,
+}
+
+impl HttpResp {
+    pub fn text(&self) -> String {
+        String::from_utf8_lossy(&self.body).into_owned()
+    }
+    pub fn ok(&self) -> bool {
+        (200..300).contains(&self.status)
+    }
+}
+
+struct WinHandle(*mut std::ffi::c_void);
+impl Drop for WinHandle {
+    fn drop(&mut self) {
+        if !self.0.is_null() {
+            unsafe { let _ = WinHttpCloseHandle(self.0); }
+        }
+    }
+}
+
+#[derive(Clone)]
+pub struct HttpClient {
+    settings: AppSettings,
+}
+
+/// 解析 WinHTTP 用的命名代理（host:port，或 https=host:port;http=host:port 格式）。
+fn pick_named_proxy(raw: &str) -> String {
+    let s = raw.trim().trim_end_matches('/').to_string();
+    if s.contains('=') {
+        let mut https_entry = None;
+        let mut http_entry = None;
+        for part in s.split(';') {
+            if let Some((k, v)) = part.split_once('=') {
+                let k = k.trim().to_lowercase();
+                let v = v.trim().to_string();
+                if k == "https" {
+                    https_entry = Some(v);
+                } else if k == "http" {
+                    http_entry = Some(v);
+                }
+            }
+        }
+        if let Some(v) = https_entry.or(http_entry) {
+            return strip_scheme(&v);
+        }
+    }
+    strip_scheme(&s)
+}
+
+fn strip_scheme(s: &str) -> String {
+    let t = s.trim();
+    for p in ["http://", "https://", "socks5://", "socks5h://"] {
+        if let Some(rest) = t.strip_prefix(p) {
+            return rest.trim_end_matches('/').to_string();
+        }
+    }
+    t.trim_end_matches('/').to_string()
+}
+
+/// 解析代理设置 → `(access_type, proxy_name, proxy_bypass)`。
+fn resolve_proxy(settings: &AppSettings, url: &str) -> (WINHTTP_ACCESS_TYPE, Option<String>, String) {
+    // 回环地址永远直连（与 C# BypassProxyOnLocal 一致）
+    let lower = url.to_lowercase();
+    let loopback = lower.contains("://127.") || lower.contains("://localhost") || lower.contains("://[::1]");
+    if loopback {
+        return (WINHTTP_ACCESS_TYPE_NO_PROXY, None, String::new());
+    }
+    let mode = settings.proxy_mode.trim().to_lowercase();
+    match mode.as_str() {
+        "off" | "direct" | "none" => (WINHTTP_ACCESS_TYPE_NO_PROXY, None, String::new()),
+        "custom" => {
+            let raw = settings.proxy_url.as_deref().unwrap_or("").trim();
+            if raw.is_empty() {
+                (WINHTTP_ACCESS_TYPE_NO_PROXY, None, String::new())
+            } else {
+                (WINHTTP_ACCESS_TYPE_NAMED_PROXY, Some(pick_named_proxy(raw)), "localhost,127.0.0.1".into())
+            }
+        }
+        _ => {
+            // system：读取 IE / 系统代理注册表（WinHTTP 默认代理与之一致或更准）
+            let ie = "Software\\Microsoft\\Windows\\CurrentVersion\\Internet Settings";
+            if hkcu_read_dword(ie, "ProxyEnable") == Some(1) {
+                if let Some(server) = hkcu_read_string(ie, "ProxyServer") {
+                    if !server.trim().is_empty() {
+                        let bypass = hkcu_read_string(ie, "ProxyOverride")
+                            .unwrap_or_default()
+                            .replace(';', ",");
+                        return (
+                            WINHTTP_ACCESS_TYPE_NAMED_PROXY,
+                            Some(pick_named_proxy(&server)),
+                            format!("{bypass},localhost,127.0.0.1"),
+                        );
+                    }
+                }
+            }
+            // 环境变量兜底（HTTPS_PROXY / HTTP_PROXY）
+            let envp = std::env::var("HTTPS_PROXY")
+                .or_else(|_| std::env::var("https_proxy"))
+                .or_else(|_| std::env::var("HTTP_PROXY"))
+                .unwrap_or_default();
+            if !envp.trim().is_empty() {
+                return (
+                    WINHTTP_ACCESS_TYPE_NAMED_PROXY,
+                    Some(pick_named_proxy(&envp)),
+                    "localhost,127.0.0.1".into(),
+                );
+            }
+            (WINHTTP_ACCESS_TYPE_DEFAULT_PROXY, None, "localhost,127.0.0.1".into())
+        }
+    }
+}
+
+fn parse_url(url: &str) -> Result<(bool, String, u16, String), String> {
+    let rest = if let Some(r) = url.strip_prefix("https://") {
+        (true, r)
+    } else if let Some(r) = url.strip_prefix("http://") {
+        (false, r)
+    } else {
+        return Err(format!("只支持 http/https 链接：{url}"));
+    };
+    let (hostport, path) = match rest.1.find('/') {
+        Some(i) => (&rest.1[..i], &rest.1[i..]),
+        None => (rest.1, "/"),
+    };
+    let hostport = hostport.rsplit('@').next().unwrap_or(hostport);
+    if hostport.is_empty() {
+        return Err(format!("链接缺少主机名：{url}"));
+    }
+    let secure = rest.0;
+    let default_port = if secure { 443 } else { 80 };
+    let (host, port) = if hostport.starts_with('[') {
+        match hostport.find(']') {
+            Some(end) => {
+                let h = hostport[1..end].to_string();
+                let p = hostport[end + 1..]
+                    .strip_prefix(':')
+                    .and_then(|x| x.parse::<u16>().ok())
+                    .unwrap_or(default_port);
+                (h, p)
+            }
+            None => return Err(format!("IPv6 地址格式错误：{hostport}")),
+        }
+    } else if let Some((h, p)) = hostport.rsplit_once(':') {
+        if p.chars().all(|c| c.is_ascii_digit()) && !p.is_empty() {
+            (h.to_string(), p.parse::<u16>().map_err(|_| "端口无效".to_string())?)
+        } else {
+            (hostport.to_string(), default_port)
+        }
+    } else {
+        (hostport.to_string(), default_port)
+    };
+    Ok((secure, host, port, path.to_string()))
+}
+
+fn header_str(buf: Vec<u8>) -> String {
+    String::from_utf16_lossy(&buf.chunks_exact(2).map(|c| u16::from_le_bytes([c[0], c[1]])).collect::<Vec<u16>>())
+        .trim_end_matches('\0')
+        .trim()
+        .to_string()
+}
+
+impl HttpClient {
+    pub fn new(settings: &AppSettings) -> Self {
+        Self { settings: settings.clone() }
+    }
+
+    pub fn settings(&self) -> &AppSettings {
+        &self.settings
+    }
+
+    pub fn github(&self, url: &str, accept: &str, timeout_ms: u32) -> Result<HttpResp, String> {
+        let mut headers = vec![
+            ("Accept".to_string(), accept.to_string()),
+            ("User-Agent".to_string(), "AILancher-Rust".to_string()),
+            ("X-GitHub-Api-Version".to_string(), "2022-11-28".to_string()),
+        ];
+        let token = self.settings.github_token.as_deref().unwrap_or("").trim();
+        if !token.is_empty() && url.to_lowercase().starts_with("https://api.github.com/") && !url.to_lowercase().starts_with("https://api.github.com/rate_limit") {
+            headers.push(("Authorization".to_string(), format!("Bearer {token}")));
+        }
+        self.request("GET", url, timeout_ms, &headers, None)
+    }
+
+    pub fn get(&self, url: &str, timeout_ms: u32) -> Result<HttpResp, String> {
+        let headers = vec![("User-Agent".to_string(), "AILancher-Rust".to_string())];
+        self.request("GET", url, timeout_ms, &headers, None)
+    }
+
+    pub fn post_json(&self, url: &str, body: &[u8], timeout_ms: u32, extra: &[(String, String)]) -> Result<HttpResp, String> {
+        let mut headers = vec![
+            ("Content-Type".to_string(), "application/json".to_string()),
+            ("User-Agent".to_string(), "AILancher-Rust".to_string()),
+        ];
+        headers.extend(extra.iter().cloned());
+        self.request("POST", url, timeout_ms, &headers, Some(body))
+    }
+
+    pub fn request(
+        &self,
+        method: &str,
+        url: &str,
+        timeout_ms: u32,
+        headers: &[(String, String)],
+        body: Option<&[u8]>,
+    ) -> Result<HttpResp, String> {
+        let (secure, host, port, path) = parse_url(url)?;
+        let (access, proxy_name, proxy_bypass) = resolve_proxy(&self.settings, url);
+        let agent = wide_null("AILancher-Rust/1.0");
+        let pn = proxy_name.as_deref().map(wide_null);
+        let pb = wide_null(&proxy_bypass);
+        unsafe {
+            let hsession = WinHttpOpen(
+                PCWSTR(agent.as_ptr()),
+                access,
+                pn.as_ref().map(|v| PCWSTR(v.as_ptr())).unwrap_or(PCWSTR::null()),
+                if proxy_bypass.is_empty() { PCWSTR::null() } else { PCWSTR(pb.as_ptr()) },
+                0,
+            );
+            if hsession.is_null() {
+                return Err(format!("WinHttpOpen 失败：{}", std::io::Error::last_os_error()));
+            }
+            let session = WinHandle(hsession);
+            let t = timeout_ms.min(i32::MAX as u32) as i32;
+            let _ = WinHttpSetTimeouts(hsession, t.min(15_000), t, t, t);
+            let whost = wide_null(&host);
+            let hconnect = WinHttpConnect(hsession, PCWSTR(whost.as_ptr()), port, 0);
+            if hconnect.is_null() {
+                return Err(format!("WinHttpConnect({host}) 失败：{}", std::io::Error::last_os_error()));
+            }
+            let conn = WinHandle(hconnect);
+            let verb = wide_null(method);
+            let wpath = wide_null(&path);
+            let flags = if secure { WINHTTP_FLAG_SECURE } else { WINHTTP_OPEN_REQUEST_FLAGS(0) };
+            let hreq = WinHttpOpenRequest(
+                hconnect,
+                PCWSTR(verb.as_ptr()),
+                PCWSTR(wpath.as_ptr()),
+                PCWSTR::null(),
+                PCWSTR::null(),
+                std::ptr::null(),
+                flags,
+            );
+            if hreq.is_null() {
+                return Err(format!("WinHttpOpenRequest 失败：{}", std::io::Error::last_os_error()));
+            }
+            let req = WinHandle(hreq);
+            let mut hdr_lines = String::new();
+            let has_ua = headers.iter().any(|(k, _)| k.eq_ignore_ascii_case("user-agent"));
+            let _ = has_ua;
+            for (k, v) in headers {
+                hdr_lines.push_str(k);
+                hdr_lines.push_str(": ");
+                hdr_lines.push_str(v);
+                hdr_lines.push_str("\r\n");
+            }
+            let whdr = wide_null(&hdr_lines);
+            if !headers.is_empty() {
+                let _ = WinHttpAddRequestHeaders(hreq, &whdr, WINHTTP_ADDREQ_FLAG_ADD | WINHTTP_ADDREQ_FLAG_REPLACE);
+            }
+            let body_len = body.map(|b| b.len()).unwrap_or(0);
+            let body_ptr = body.map(|b| b.as_ptr() as *const std::ffi::c_void);
+            if WinHttpSendRequest(hreq, None, body_ptr, body_len as u32, body_len as u32, 0).is_err() {
+                return Err(format!("网络请求发送失败（{host}）：{}", std::io::Error::last_os_error()));
+            }
+            if let Err(e) = WinHttpReceiveResponse(hreq, std::ptr::null_mut()) {
+                return Err(format!("等待响应失败：{e}"));
+            }
+            let mut status = 0u32;
+            let mut status_len = 4u32;
+            WinHttpQueryHeaders(
+                hreq,
+                WINHTTP_QUERY_STATUS_CODE | WINHTTP_QUERY_FLAG_NUMBER,
+                PCWSTR::null(),
+                Some(&mut status as *mut u32 as *mut _),
+                &mut status_len,
+                std::ptr::null_mut(),
+            )
+            .ok();
+            let content_type = query_string_header(hreq, WINHTTP_QUERY_CONTENT_TYPE);
+            let mut out = Vec::with_capacity(64 * 1024);
+            loop {
+                let mut avail = 0u32;
+                WinHttpQueryDataAvailable(hreq, &mut avail)
+                    .map_err(|e| format!("读取响应长度失败：{e}"))?;
+                if avail == 0 {
+                    break;
+                }
+                let want = (avail as usize).min(256 * 1024);
+                let old_len = out.len();
+                out.resize(old_len + want, 0);
+                let mut read_n = 0u32;
+                WinHttpReadData(hreq, out.as_mut_ptr().add(old_len) as *mut _, want as u32, &mut read_n)
+                    .map_err(|e| format!("读取响应失败：{e}"))?;
+                out.truncate(old_len + read_n as usize);
+                if read_n == 0 {
+                    break;
+                }
+                if out.len() > 64 * 1024 * 1024 {
+                    return Err("响应过大（>64MB），已中断".into());
+                }
+            }
+            drop(session);
+            drop(conn);
+            Ok(HttpResp { status, body: out, content_type })
+        }
+    }
+
+    /// 流式下载到指定文件，支持 `cancel` 中止与进度回调。
+    pub fn download(
+        &self,
+        url: &str,
+        dest: &Path,
+        timeout_ms: u32,
+        cancel: &AtomicBool,
+        progress: &dyn Fn(u64, Option<u64>),
+    ) -> Result<(), String> {
+        let (secure, host, port, path) = parse_url(url)?;
+        let (access, proxy_name, proxy_bypass) = resolve_proxy(&self.settings, url);
+        let agent = wide_null("AILancher-Rust/1.0");
+        let pn = proxy_name.as_deref().map(wide_null);
+        let pb = wide_null(&proxy_bypass);
+        unsafe {
+            let hsession = WinHttpOpen(
+                PCWSTR(agent.as_ptr()),
+                access,
+                pn.as_ref().map(|v| PCWSTR(v.as_ptr())).unwrap_or(PCWSTR::null()),
+                if proxy_bypass.is_empty() { PCWSTR::null() } else { PCWSTR(pb.as_ptr()) },
+                0,
+            );
+            if hsession.is_null() {
+                return Err(format!("WinHttpOpen 失败：{}", std::io::Error::last_os_error()));
+            }
+            let session = WinHandle(hsession);
+            let t = timeout_ms.min(i32::MAX as u32) as i32;
+            let _ = WinHttpSetTimeouts(hsession, 15_000, t, t, 60_000);
+            let whost = wide_null(&host);
+            let hconnect = WinHttpConnect(hsession, PCWSTR(whost.as_ptr()), port, 0);
+            if hconnect.is_null() {
+                return Err(format!("WinHttpConnect({host}) 失败：{}", std::io::Error::last_os_error()));
+            }
+            let conn = WinHandle(hconnect);
+            let verb = wide_null("GET");
+            let wpath = wide_null(&path);
+            let flags = if secure { WINHTTP_FLAG_SECURE } else { WINHTTP_OPEN_REQUEST_FLAGS(0) };
+            let hreq = WinHttpOpenRequest(
+                hconnect,
+                PCWSTR(verb.as_ptr()),
+                PCWSTR(wpath.as_ptr()),
+                PCWSTR::null(),
+                PCWSTR::null(),
+                std::ptr::null(),
+                flags,
+            );
+            if hreq.is_null() {
+                return Err(format!("WinHttpOpenRequest 失败：{}", std::io::Error::last_os_error()));
+            }
+            let req = WinHandle(hreq);
+            let ua = wide_null("User-Agent: AILancher-Rust\r\nAccept: */*\r\n");
+            let _ = WinHttpAddRequestHeaders(hreq, &ua, WINHTTP_ADDREQ_FLAG_ADD);
+            if WinHttpSendRequest(hreq, None, None, 0, 0, 0).is_err() {
+                return Err(format!("下载请求发送失败：{}", std::io::Error::last_os_error()));
+            }
+            WinHttpReceiveResponse(hreq, std::ptr::null_mut())
+                .map_err(|e| format!("下载响应失败：{e}"))?;
+            let mut status = 0u32;
+            let mut status_len = 4u32;
+            WinHttpQueryHeaders(
+                hreq,
+                WINHTTP_QUERY_STATUS_CODE | WINHTTP_QUERY_FLAG_NUMBER,
+                PCWSTR::null(),
+                Some(&mut status as *mut u32 as *mut _),
+                &mut status_len,
+                std::ptr::null_mut(),
+            )
+            .ok();
+            if !(200..300).contains(&status) {
+                return Err(format!("下载返回 HTTP {status}"));
+            }
+            // Content-Length（可选）
+            let clen_str = query_string_header(hreq, WINHTTP_QUERY_CONTENT_LENGTH);
+            let total: Option<u64> = clen_str.parse::<u64>().ok();
+
+            if let Some(parent) = dest.parent() {
+                let _ = std::fs::create_dir_all(parent);
+            }
+            let tmp = dest.with_extension("part");
+            let mut file = File::create(&tmp).map_err(|e| format!("创建临时文件失败：{e}"))?;
+            let mut buf = vec![0u8; 64 * 1024];
+            let mut received = 0u64;
+            loop {
+                if cancel.load(Ordering::Relaxed) {
+                    drop(file);
+                    let _ = std::fs::remove_file(&tmp);
+                    return Err("已取消下载".into());
+                }
+                let mut avail = 0u32;
+                WinHttpQueryDataAvailable(hreq, &mut avail)
+                    .map_err(|e| format!("查询下载数据失败：{e}"))?;
+                if avail == 0 {
+                    break;
+                }
+                let want = (avail as usize).min(buf.len());
+                let mut read_n = 0u32;
+                WinHttpReadData(hreq, buf.as_mut_ptr() as *mut _, want as u32, &mut read_n)
+                    .map_err(|e| format!("读取下载数据失败：{e}"))?;
+                if read_n == 0 {
+                    break;
+                }
+                file.write_all(&buf[..read_n as usize])
+                    .map_err(|e| format!("写入文件失败：{e}"))?;
+                received += read_n as u64;
+                progress(received, total);
+            }
+            drop(file);
+            drop(session);
+            drop(conn);
+            std::fs::rename(&tmp, dest).or_else(|_| {
+                let _ = std::fs::remove_file(dest);
+                std::fs::rename(&tmp, dest)
+            }).map_err(|e| format!("替换目标文件失败：{e}"))?;
+            Ok(())
+        }
+    }
+}
+
+unsafe fn query_string_header(hreq: *mut std::ffi::c_void, info: u32) -> String {
+    let mut len = 0u32;
+    let r = unsafe { WinHttpQueryHeaders(hreq, info, PCWSTR::null(), None, &mut len, std::ptr::null_mut()) };
+    let _ = r;
+    if len < 2 || len > 8192 {
+        return String::new();
+    }
+    let mut buf = vec![0u8; len as usize];
+    let ok = unsafe {
+        WinHttpQueryHeaders(hreq, info, PCWSTR::null(), Some(buf.as_mut_ptr() as *mut _), &mut len, std::ptr::null_mut())
+    };
+    if ok.is_err() {
+        return String::new();
+    }
+    header_str(buf)
+}

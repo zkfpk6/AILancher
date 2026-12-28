@@ -1,0 +1,464 @@
+{
+  "id": "pansou",
+  "name": "PanSou",
+  "subtitle": "网盘搜索 · 后端 + 网关",
+  "icon": "search",
+  "accent": null,
+  "cwd": null,
+  "processes": [
+    {
+      "exe": "",
+      "args": [],
+      "env": {},
+      "elevated": false,
+      "shell": false,
+      "cwd": null
+    },
+    {
+      "exe": "",
+      "args": [],
+      "env": {
+        "PORT": "8080",
+        "GATEWAY_LISTEN": ":8080",
+        "PANSOU_BACKEND": "http://127.0.0.1:8888"
+      },
+      "elevated": false,
+      "shell": false,
+      "cwd": null
+    }
+  ],
+  "status": {
+    "type": "port",
+    "port": 8888,
+    "cmdMatch": "pansou"
+  },
+  "web": "http://127.0.0.1:8080",
+  "fields": [
+    {
+      "key": "host",
+      "label": "访问地址",
+      "group": "basic",
+      "type": "select",
+      "env": "PANSOU_HOST",
+      "default": "127.0.0.1",
+      "options": [
+        {
+          "value": "127.0.0.1",
+          "label": "127.0.0.1 · 仅本机，由网关对外"
+        },
+        {
+          "value": "0.0.0.0",
+          "label": "0.0.0.0 · 局域网直连"
+        }
+      ],
+      "desc": "网页访问使用的地址（也会作为后端监听地址 PANSOU_HOST）；0.0.0.0 时本机自动用 127.0.0.1 打开。"
+    },
+    {
+      "key": "port",
+      "label": "端口",
+      "arg": null,
+      "env": null,
+      "group": "basic",
+      "type": "number",
+      "default": "8080",
+      "desc": "网关监听端口，也是浏览器打开网页的端口（默认 8080）。",
+      "flagOnly": false,
+      "invert": false,
+      "multi": false
+    },
+    {
+      "key": "backendPort",
+      "label": "后端端口",
+      "group": "advanced",
+      "type": "number",
+      "env": "PORT;PANSOU_PORT",
+      "default": "8888",
+      "desc": "PanSou 后端服务端口（默认 8888）；网关会把网页请求转发到这里，状态检测也用它。"
+    },
+    {
+      "key": "cacheEnabled",
+      "label": "启用缓存",
+      "group": "basic",
+      "type": "bool",
+      "env": "CACHE_ENABLED",
+      "default": "true",
+      "desc": "相同关键词在缓存有效期内直接返回上次结果，明显减少外网请求。"
+    },
+    {
+      "key": "cacheTtl",
+      "label": "缓存有效期",
+      "group": "basic",
+      "type": "number",
+      "env": "CACHE_TTL",
+      "default": "60",
+      "unit": "分钟",
+      "desc": "结果缓存多久。调大能省流量，代价是搜到的新资源会晚一点出现。"
+    },
+    {
+      "key": "proxy",
+      "label": "HTTP 代理",
+      "group": "basic",
+      "type": "text",
+      "env": "HTTP_PROXY;HTTPS_PROXY",
+      "default": "http://127.0.0.1:7890",
+      "desc": "Telegram 频道类源必须走代理才能访问，所以这里指向本机 Clash。留空则直连。"
+    },
+    {
+      "key": "noProxy",
+      "label": "代理排除",
+      "group": "advanced",
+      "type": "text",
+      "env": "NO_PROXY",
+      "default": "localhost,127.0.0.1,::1",
+      "desc": "这些地址不走代理，避免本地回环请求被绕出去。"
+    },
+    {
+      "key": "allProxy",
+      "label": "ALL_PROXY",
+      "group": "advanced",
+      "type": "text",
+      "env": "ALL_PROXY",
+      "desc": "兜底代理（含 SOCKS5 等），通常不用填。"
+    },
+    {
+      "key": "enabledPlugins",
+      "label": "启用的插件源",
+      "group": "advanced",
+      "type": "text",
+      "env": "ENABLED_PLUGINS",
+      "default": "dyyjpro,duoduo,feikuai,gaoqing888,gying,hdmoli,haitunsou,hunhepan,ikantv,jutoushe,kkv,libvio,lingjisp,lou1,melost,meitizy,miosou,nyaa,ouge,panlian,pansearch,qqpd,quark4k,quarksoo,quarktv,sousou,thepiratebay,ting77,wanou,weibo,xb6v,xiaokupan,xiaozhang,xiaoyu,yunso,yunsou,zlxapp,zxzj,rrbt,quarkres,diduan,huban,labi,muou,shandian,zhizhen,clxiong,cyg,jsnoteclub,duanjuw,dyyj,nsgame,cldi,clmao,susu,u3c3,5266ys,dygang,leso,btbtlb,kpkuang,aipan,sopanya,hjzhencai,pan365,buerchen,erxiaopan,woniu",
+      "desc": "逗号分隔的插件名清单。删掉某个名字就不再查询该源，减少请求量；留空等于全部关闭。"
+    },
+    {
+      "key": "channels",
+      "label": "Telegram 频道源",
+      "group": "advanced",
+      "type": "text",
+      "env": "CHANNELS",
+      "default": "tgsearchers7,Aliyun_4K_Movies,yunpanx,yp123pan,yunpanxunlei,tianyifc,peccxinpd,gotopan,PanjClub,baicaoZY,MCPH02,MCPH03,bdwpzhpd,Q66Share,ucwpzy,shareAliyun,Quark_Movies,XiangxiuNBB,ucquark,xx123pan,yingshifenxiang123,zyfb123,Lsp115,taoxgzy,Channel_Shares_115,vip115hot,wp123zy,yunpan139,yunpan189,yunpanuc,yydf_hzl,leoziyuan,yoyokuakeduanju,TG654TG,QukanMovie,yeqingjie_GJG666,movielover8888_film3,Baidu_netdisk,D_wusun,FLMdongtianfudi,KaiPanshare,rjyxfx,PikPak_Share_Channel,newproductsourcing,QuarkFree,yunpanNB,kkdj001,xxzlzn,pxyunpanxunlei,jxwpzy,kuakedongman,xiangnikanj,solidsexydoll,guoman4K,zdqxm,kduanju,cilidianying,CBduanju,SharePanFilms,dzsgx,BooksRealm,douerpan,Netdisk_Movies,yunpanquark,ciliziyuanku,jzmm_123pan,wpan8,mqte5,regengguangya,regeng115,regeng123,yy80986098,pan_guangya,guangyapan_episode,guangya_hdhive,guangyapindao,quark_res,domgmingapk,dianying4k,tgbokee,ucshare,gokuapan,WFYSFX03,gimy100,gimy115iso,fcij5,xvth5,xuexiziliaobaibaoku,phzvip,jdbigdiscount,youxigs,zhoulanziyuan,seedhub_pro,jnjy_5,xxziliao,wpzyk,ruanjianfenxiang77,jpnd5,XunLeiPinDao,a123fxme,WPpindao,kuyupan,djya5,zh_vip,gdsharing,guangyaya2026,alyp_17362,baidyunpan,yunpans,rbzhwpzy,Panzi88com",
+      "desc": "要抓取的 Telegram 频道列表，是最费流量的部分；删减频道能明显省代理流量。"
+    },
+    {
+      "key": "concurrency",
+      "label": "并发数",
+      "group": "advanced",
+      "type": "number",
+      "env": "CONCURRENCY",
+      "desc": "单次搜索同时查询的源数量（与下面的 MAX_CONCURRENCY 配合，留空用程序默认）。"
+    },
+    {
+      "key": "maxConcurrency",
+      "label": "最大并发",
+      "group": "advanced",
+      "type": "number",
+      "env": "MAX_CONCURRENCY",
+      "default": "200",
+      "desc": "并发上限。调太大容易被目标站限流，甚至把代理连接数打满。"
+    },
+    {
+      "key": "maxPages",
+      "label": "最大翻页",
+      "group": "advanced",
+      "type": "number",
+      "env": "MAX_PAGES",
+      "default": "30",
+      "desc": "每个源最多抓取多少页结果，决定搜索深度与耗时。"
+    },
+    {
+      "key": "cachePath",
+      "label": "缓存目录",
+      "group": "advanced",
+      "type": "path",
+      "env": "CACHE_PATH",
+      "default": null,
+      "desc": "缓存文件落盘位置。"
+    },
+    {
+      "key": "logPath",
+      "label": "日志目录",
+      "group": "advanced",
+      "type": "path",
+      "env": "LOG_PATH",
+      "default": null,
+      "desc": "程序自身日志落盘位置。"
+    },
+    {
+      "key": "cacheMaxSize",
+      "label": "缓存容量上限",
+      "group": "advanced",
+      "type": "number",
+      "env": "CACHE_MAX_SIZE",
+      "default": "100",
+      "unit": "MB",
+      "desc": "内存+磁盘缓存的总容量上限，超出后淘汰旧条目。"
+    },
+    {
+      "key": "cachePartialTtl",
+      "label": "不完整结果缓存时长",
+      "group": "advanced",
+      "type": "number",
+      "env": "CACHE_PARTIAL_TTL_MINUTES",
+      "unit": "分钟",
+      "desc": "只拿到部分源结果时缓存多久；留空用程序默认。"
+    },
+    {
+      "key": "cacheWriteStrategy",
+      "label": "缓存写入策略",
+      "group": "advanced",
+      "type": "select",
+      "env": "CACHE_WRITE_STRATEGY",
+      "options": [
+        {
+          "value": "",
+          "label": "默认"
+        },
+        {
+          "value": "immediate",
+          "label": "immediate · 拿到就写"
+        },
+        {
+          "value": "hybrid",
+          "label": "hybrid · 分批写"
+        }
+      ],
+      "desc": "结果何时写入缓存。"
+    },
+    {
+      "key": "shardCount",
+      "label": "缓存分片数",
+      "group": "advanced",
+      "type": "number",
+      "env": "SHARD_COUNT",
+      "desc": "缓存分片数量（4~64），减少锁竞争；留空用默认值。"
+    },
+    {
+      "key": "pluginTimeout",
+      "label": "插件超时",
+      "group": "advanced",
+      "type": "number",
+      "env": "PLUGIN_TIMEOUT",
+      "default": "30",
+      "unit": "秒",
+      "desc": "单个插件查询的超时时间。"
+    },
+    {
+      "key": "asyncResponseTimeout",
+      "label": "异步等待超时",
+      "group": "advanced",
+      "type": "number",
+      "env": "ASYNC_RESPONSE_TIMEOUT",
+      "default": "4",
+      "unit": "秒",
+      "desc": "先返回已到结果、后台继续补的等待时间。"
+    },
+    {
+      "key": "asyncLogEnabled",
+      "label": "异步日志",
+      "group": "advanced",
+      "type": "bool",
+      "env": "ASYNC_LOG_ENABLED",
+      "default": "true",
+      "desc": "输出异步插件的补充结果日志。"
+    },
+    {
+      "key": "asyncPluginEnabled",
+      "label": "异步插件",
+      "group": "advanced",
+      "type": "bool",
+      "env": "ASYNC_PLUGIN_ENABLED",
+      "default": "true",
+      "desc": "慢插件走异步补回（先出快结果，再补慢源）。"
+    },
+    {
+      "key": "asyncMaxWorkers",
+      "label": "异步后台线程数",
+      "group": "advanced",
+      "type": "number",
+      "env": "ASYNC_MAX_BACKGROUND_WORKERS",
+      "desc": "后台异步查询的工作协程数。"
+    },
+    {
+      "key": "asyncMaxTasks",
+      "label": "异步后台任务数",
+      "group": "advanced",
+      "type": "number",
+      "env": "ASYNC_MAX_BACKGROUND_TASKS",
+      "desc": "同时排队的后台异步任务上限。"
+    },
+    {
+      "key": "asyncCacheTtlHours",
+      "label": "异步缓存时长",
+      "group": "advanced",
+      "type": "number",
+      "env": "ASYNC_CACHE_TTL_HOURS",
+      "unit": "小时",
+      "desc": "异步结果缓存的保留时长。"
+    },
+    {
+      "key": "pluginBatchTimeout",
+      "label": "插件分批超时",
+      "group": "advanced",
+      "type": "number",
+      "env": "PLUGIN_BATCH_TIMEOUT_SECONDS",
+      "unit": "秒",
+      "desc": "分批查询插件时单批的超时时间。"
+    },
+    {
+      "key": "httpMaxConns",
+      "label": "HTTP 最大连接数",
+      "group": "advanced",
+      "type": "number",
+      "env": "HTTP_MAX_CONNS",
+      "desc": "到上游站点的最大 HTTP 连接数。"
+    },
+    {
+      "key": "outboundMaxConcurrency",
+      "label": "出站最大并发",
+      "group": "advanced",
+      "type": "number",
+      "env": "OUTBOUND_MAX_CONCURRENCY",
+      "desc": "所有出站请求的总并发上限。"
+    },
+    {
+      "key": "upstreamMaxIdlePerHost",
+      "label": "每主机空闲连接",
+      "group": "advanced",
+      "type": "number",
+      "env": "UPSTREAM_MAX_IDLE_CONNS_PER_HOST",
+      "desc": "每个上游站点保留的空闲连接数。"
+    },
+    {
+      "key": "tgChannelTimeout",
+      "label": "TG 频道超时",
+      "group": "advanced",
+      "type": "number",
+      "env": "TG_CHANNEL_TIMEOUT_SECONDS",
+      "unit": "秒",
+      "desc": "抓取单个 Telegram 频道的超时时间。"
+    },
+    {
+      "key": "tgResponseMaxBytes",
+      "label": "TG 响应大小上限",
+      "group": "advanced",
+      "type": "number",
+      "env": "TG_RESPONSE_MAX_BYTES",
+      "unit": "字节",
+      "desc": "单个 TG 频道响应的最大字节数（防超长页面拖慢）。"
+    },
+    {
+      "key": "insureSkipTls",
+      "label": "跳过 TLS 校验",
+      "group": "advanced",
+      "type": "bool",
+      "env": "INSECURE_SKIP_TLS_VERIFY",
+      "default": "false",
+      "desc": "请求上游时忽略证书错误（仅排障用）。"
+    },
+    {
+      "key": "optimizeMemory",
+      "label": "内存优化",
+      "group": "advanced",
+      "type": "bool",
+      "env": "OPTIMIZE_MEMORY",
+      "desc": "开启内存优化模式，减少常驻内存（会牺牲一点速度）。"
+    },
+    {
+      "key": "enableCompression",
+      "label": "启用压缩",
+      "group": "advanced",
+      "type": "bool",
+      "env": "ENABLE_COMPRESSION",
+      "desc": "对响应启用 gzip 压缩。"
+    },
+    {
+      "key": "authEnabled",
+      "label": "启用认证",
+      "group": "advanced",
+      "type": "bool",
+      "env": "AUTH_ENABLED",
+      "default": "false",
+      "desc": "要求调用方登录；开启后需配置 AUTH_USERS。"
+    },
+    {
+      "key": "authUsers",
+      "label": "认证用户",
+      "group": "advanced",
+      "type": "text",
+      "env": "AUTH_USERS",
+      "desc": "用户名:密码，多组用逗号分隔，如 admin:pass123。",
+      "default": null
+    },
+    {
+      "key": "authTokenExpiry",
+      "label": "登录有效期",
+      "group": "advanced",
+      "type": "number",
+      "env": "AUTH_TOKEN_EXPIRY",
+      "default": "24",
+      "unit": "小时",
+      "desc": "登录后签发的令牌多久过期。"
+    },
+    {
+      "key": "authJwtSecret",
+      "label": "JWT 密钥",
+      "group": "advanced",
+      "type": "password",
+      "env": "AUTH_JWT_SECRET",
+      "desc": "签发登录令牌用的密钥；留空程序自动生成。",
+      "default": null
+    },
+    {
+      "key": "tz",
+      "label": "时区",
+      "group": "advanced",
+      "type": "text",
+      "env": "TZ",
+      "default": "Asia/Shanghai",
+      "desc": "影响日志与缓存时间显示。"
+    }
+  ],
+  "notes": "PanSou 搜索后端 + gateway 网关：pansou 负责搜索、gateway 提供网页入口，状态按搜索后端端口判断。所有配置通过环境变量传入，代理、缓存目录等可在参数里修改。",
+  "order": 5.0,
+  "logoUrl": "https://avatars.githubusercontent.com/fish2018?size=160",
+  "accentMode": "auto",
+  "update": {
+    "kind": "github-commits",
+    "repo": "fish2018/pansou",
+    "currentType": "json",
+    "currentRegex": "^([0-9a-f]{12})",
+    "currentProperty": "sha",
+    "installType": "command"
+  },
+  "webAccess": {
+    "hostField": "host",
+    "portField": "port",
+    "portProcess": 1,
+    "portEnv": "PORT",
+    "portIsStatus": false,
+    "scheme": "http"
+  },
+  "deploy": {
+    "repo": "fish2018/pansou",
+    "dir": "pansou",
+    "cwd": "app",
+    "exe": "app\\pansou.exe",
+    "secondaryExes": [
+      "app\\gateway.exe"
+    ],
+    "steps": [
+      "ps:New-Item -ItemType Directory -Force -Path app,data\\cache,data\\logs | Out-Null",
+      "ps:$go = (Get-Command go -ErrorAction SilentlyContinue | Select-Object -ExpandProperty Source); if (-not $go -and (Test-Path \"$env:ProgramFiles\\Go\\bin\\go.exe\")) { $go = \"$env:ProgramFiles\\Go\\bin\\go.exe\" }; if (-not $go -and (Test-Path \"$env:USERPROFILE\\go\\bin\\go.exe\")) { $go = \"$env:USERPROFILE\\go\\bin\\go.exe\" }; foreach ($cand in @(\"C:\\Go\\bin\\go.exe\", \"D:\\Go\\bin\\go.exe\", \"E:\\pansou\\build\\go125\\go\\bin\\go.exe\")) { if (-not $go -and (Test-Path $cand)) { $go = $cand } }; if (-not $go) { Write-Error '未找到 Go 工具链，请先安装 Go 1.25+' ; exit 1 }; $env:CGO_ENABLED='0'; if (-not $env:GOPROXY) { $env:GOPROXY='https://goproxy.cn,direct' }; & $go build -trimpath -ldflags '-s -w' -o 'app\\pansou.exe' .; exit $LASTEXITCODE"
+    ],
+    "bundled": [
+      {
+        "asset": "pansou-gateway.exe",
+        "path": "app\\gateway.exe"
+      }
+    ],
+    "fields": {
+      "cachePath": "{DIR}\\data\\cache",
+      "logPath": "{DIR}\\data\\logs"
+    },
+    "note": "克隆 fish2018/pansou，使用本机 Go 编译 app\\pansou.exe，并释放内置网关 exe 到 app\\gateway.exe；缓存与日志目录自动写入 data\\cache、data\\logs。"
+  }
+}

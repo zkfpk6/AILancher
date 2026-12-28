@@ -1,0 +1,43 @@
+{
+  "_comment": "硬件信息页的可选补充资料库。WMI / nvidia-smi 读不到的静态参数（CPU 工艺与架构、GPU 核心代号/流处理器/显存类型/位宽、厂商名称）可在这里补；键名不区分大小写。",
+  "cpus": {
+    "9800X3D": { "process": "4 nm", "architecture": "Zen 5", "codename": "Granite Ridge" },
+    "7800X3D": { "process": "5 nm", "architecture": "Zen 4", "codename": "Raphael" }
+  },
+  "gpus": {
+    "2C02": { "chip": "GB203-400", "cores": 10752, "memoryType": "GDDR7", "busWidth": 256, "memoryGb": 16 }
+  },
+  "pciVendors": {
+    "10DE": "NVIDIA",
+    "10B0": "Gainward",
+    "1002": "AMD",
+    "8086": "Intel",
+    "1458": "Gigabyte",
+    "1462": "MSI",
+    "1043": "ASUS",
+    "1849": "ASRock",
+    "1B4C": "KFA2",
+    "1569": "Palit",
+    "196E": "PNY",
+    "19DA": "Zotac",
+    "3842": "EVGA"
+  },
+  "memoryVendors": {
+    "KM": "Kimtigo Semiconductor (HK)",
+    "AX": "A-DATA Technology"
+  },
+  "monitorVendors": {
+    "XMI": "Xiaomi",
+    "DEL": "Dell",
+    "GSM": "LG",
+    "SAM": "Samsung",
+    "AUS": "ASUS",
+    "ACR": "Acer",
+    "BNQ": "BenQ",
+    "HWP": "HP",
+    "LEN": "Lenovo",
+    "PHL": "Philips",
+    "MSI": "MSI",
+    "GIG": "Gigabyte"
+  }
+}

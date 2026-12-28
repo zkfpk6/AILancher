@@ -1,0 +1,874 @@
+{
+  "model": [
+    "模型文件",
+    "要加载的 .basalt 模型包路径（.basalt 文件），相对路径相对于本配置文件所在目录。"
+  ],
+  "alias": [
+    "模型别名",
+    "对外暴露的模型名（/v1/models 中看到的名字）；留空则用文件名。"
+  ],
+  "api-key": [
+    "API 密钥",
+    "仅命令行参数可用，不要写进 config 文件。"
+  ],
+  "mock-engine": [
+    "模拟引擎",
+    "用脚本化的假引擎代替真实模型，供客户端联调和测试使用；此时不需要 model。"
+  ],
+  "pool-spread": [
+    "请求池按负载分散",
+    "在请求池中，没有会话 ID 的请求优先按负载分配（有空位且不在读提示词的副本优先），提示词前缀匹配作为次级条件。"
+  ],
+  "image-url-host": [
+    "允许远程图片地址主机",
+    "允许其他机器通过该主机名提供 http(s) 图片 URL（见图片源文档）。"
+  ],
+  "image-dir": [
+    "允许远程读取的图片目录",
+    "允许其他机器读取该目录下的图片文件（见图片源文档）。"
+  ],
+  "image-remote-only": [
+    "本机请求也按远程处理",
+    "把本机发来的请求也当作远程请求，套用同样的图片访问限制。"
+  ],
+  "host": [
+    "监听地址",
+    "对外监听地址。0.0.0.0 允许局域网与其他机器访问，未配置 api-key 时切勿这样开放。"
+  ],
+  "script": [
+    "模拟引擎回答脚本",
+    "模拟引擎依次输出的回答文本，最后一个会一直重复。"
+  ],
+  "port": [
+    "服务端口",
+    "OpenAI 兼容 API 的监听端口，默认 5000。"
+  ],
+  "listen-fd": [
+    "监听套接字描述符",
+    "使用该描述符上已打开的 TCP 监听套接字（systemd socket 激活会传入 3），而不是自行绑定 host/port；其他值会拒绝启动。web-port 仍独立监听。仅限 Linux。"
+  ],
+  "web-host": [
+    "管理页监听地址",
+    "内置管理页面的监听地址，需要同时设置 web-port。"
+  ],
+  "web-port": [
+    "管理页端口",
+    "管理页面、其数据、/status 与模型控制接口监听在 web-host/web-port；客户端 API（/v1/*、Anthropic、Kobold、/metrics）监听在 host/port；两者对对方路由返回 404，/health 两者都响应，api-key 同时保护两者。留空则所有内容共用 host/port 一个端口。"
+  ],
+  "tokenizer": [
+    "模拟引擎分词器",
+    "模拟引擎使用的分词器，留空则使用字节分词器。"
+  ],
+  "open": [
+    "就绪后打开网页",
+    "服务就绪后自动在浏览器打开内置管理页面。"
+  ],
+  "more-samplers": [
+    "允许扩展采样器",
+    "on：请求可使用 tfs、typical、top_a、xtc_*、dynatemp_*、smoothing_*（需 top_k 在 1~64）；off：带这些参数的请求返回 400。"
+  ],
+  "gbnf-grammar": [
+    "允许语法约束",
+    "on：任意生成接口的请求可用自己的 grammar（GBNF）或 grammar_schema（JSON Schema）约束输出；off：此类请求返回 400。工具与响应格式的语法不受此开关影响。"
+  ],
+  "allowed-host": [
+    "额外允许的 Host",
+    "额外允许的 Host 请求头名称；设为 \"*\" 关闭 Host 校验。"
+  ],
+  "cors-origin": [
+    "允许的跨域来源",
+    "允许该来源的网页跨域调用 /v1/*。"
+  ],
+  "session-headers": [
+    "会话标识请求头",
+    "优先用于读取请求会话 ID 的 HTTP 头（在内置列表 x-opencode-session-id、x-session-id、x-claude-code-session-id 等之前）；请求体里的 session_id 最后兜底。会话 ID 决定保留对话的槽位。"
+  ],
+  "max-payload-mib": [
+    "请求体上限（MiB）",
+    "服务端可读取的最大请求体，超过返回 413。"
+  ],
+  "debug": [
+    "调试模式",
+    "每个请求打印一行日志，并输出模型原始文本。"
+  ],
+  "request-lines": [
+    "输出请求摘要",
+    "在 stdout 打印每个请求的摘要行。"
+  ],
+  "lazy": [
+    "懒加载",
+    "启动时不加载模型，收到第一个请求再加载；同时省掉旁路编码器，启动更快。"
+  ],
+  "model-cache-mib": [
+    "模型驻留内存缓存（MiB）",
+    "路由切换到别的模型时，把旧模型留在内存中，所有被停放模型合计上限（MiB），超出按最久未用淘汰，切回时只需内存拷贝而不是读 SSD。多模型且仅限 Linux。"
+  ],
+  "max-loaded-models": [
+    "最多同时加载模型数",
+    "同时驻留显存的模型上限。请求已加载模型立即执行；请求其他模型时会加载它，先结束其所在卡上的模型，若数量已满则结束最久未用的空闲模型。两个已加载模型不共享同一张卡。"
+  ],
+  "max-queue": [
+    "最大排队请求数",
+    "等待模型轮次的请求上限，再多一个返回 429 并带 Retry-After。"
+  ],
+  "queue-timeout": [
+    "排队超时（秒）",
+    "请求等待模型轮次的最长时间，超时返回 503 并带 Retry-After。"
+  ],
+  "tfs": [
+    "TFS 默认值",
+    "请求未指定时的默认 TFS 采样值；启用该采样器需 more-samplers 为 on，取值范围见采样文档。"
+  ],
+  "typical": [
+    "Typical 采样默认值",
+    "请求未指定时的默认 typical 采样值；启用该采样器需 more-samplers 为 on。"
+  ],
+  "top-a": [
+    "Top-A 默认值",
+    "请求未指定时的默认 top_a 采样值；启用该采样器需 more-samplers 为 on。"
+  ],
+  "xtc-threshold": [
+    "XTC 阈值",
+    "请求未指定时的默认 XTC 阈值；启用该采样器需 more-samplers 为 on。"
+  ],
+  "xtc-probability": [
+    "XTC 触发概率",
+    "请求未指定时的默认 XTC 触发概率；启用该采样器需 more-samplers 为 on。"
+  ],
+  "dynatemp-min": [
+    "动态温度下限",
+    "请求未指定时的默认动态温度最低值；启用需 more-samplers 为 on。"
+  ],
+  "dynatemp-max": [
+    "动态温度上限",
+    "请求未指定时的默认动态温度最高值；启用需 more-samplers 为 on。"
+  ],
+  "dynatemp-exponent": [
+    "动态温度指数",
+    "请求未指定时的默认动态温度指数；启用需 more-samplers 为 on。"
+  ],
+  "smoothing-factor": [
+    "平滑采样因子",
+    "请求未指定时的默认平滑采样因子；启用需 more-samplers 为 on。"
+  ],
+  "smoothing-curve": [
+    "平滑采样曲线",
+    "请求未指定时的默认平滑采样曲线；启用需 more-samplers 为 on。"
+  ],
+  "thinking-temperature": [
+    "思考温度",
+    "请求未指定时，思考块（<think> 内）使用的默认温度；</think> 之后的正式回答仍使用 temperature。"
+  ],
+  "force-call-on-reopen": [
+    "重开思考时强制工具调用",
+    "针对分块思考的模型：开启工具且模型在回答或调用工具前又开启第二个思考块时，自动结束思考块并强制发起工具调用（等同 tool_choice=required）；off 由模型自行决定。"
+  ],
+  "totals-file": [
+    "统计持久化文件",
+    "跨重启保存请求数和 token 用量的文件；填 none 或 off 不保存；既没有 config 文件也没有 totals-file 时也不保存统计。"
+  ],
+  "health-loading": [
+    "加载中 /health 返回码",
+    "模型加载期间（启动加载、切换、唤醒）GET /health 的返回：200 表示仍返回 200 且 loaded=false 并带加载百分比；503 表示返回 503 并附带 progress(0..1) 与 message，适合把任何 200 当就绪的反向代理。"
+  ],
+  "totals-reset": [
+    "重置统计",
+    "重新开始统计：把当前统计文件改名为 .prev.json。"
+  ],
+  "cost-in": [
+    "输入价格（美元/百万 token）",
+    "每百万输入 token 的价格，用于统计里的费用估算。"
+  ],
+  "cost-out": [
+    "输出价格（美元/百万 token）",
+    "每百万输出 token 的价格，用于统计里的费用估算。"
+  ],
+  "cost-cache-write": [
+    "缓存写入价格（美元/百万 token）",
+    "每百万新写入（cache write）输入 token 的价格；命令行给出的价格优先于统计文件中保存的，运行中可用 POST /api/pricing 修改。"
+  ],
+  "cost-cache-hit": [
+    "缓存命中价格（美元/百万 token）",
+    "每百万命中缓存（cache hit）输入 token 的价格；命令行给出的价格优先于统计文件中保存的，运行中可用 POST /api/pricing 修改。"
+  ],
+  "max-running": [
+    "并发请求数",
+    "同时运行的请求上限（类似 vLLM 的 max_num_seqs）；填 1 等同于不限制。启动时按它预分配批处理窗口与各槽位共享缓冲，槽位越多占显存越多。槽位来自模型的 KV 池，不与单条 max-context 对话抢占；GLM 与 ERNIE 只支持单槽位，填更大值会被拒绝。"
+  ],
+  "kv-pool": [
+    "KV 共享池",
+    "true：KV 池随对话增减动态伸缩，每个槽位都能用到完整 max-context；填数量（如 300000、\"300k\"、\"1M\"）：启动即预留该 token 数的 KV 作为下限，超出再伸缩；\"full\"：每个槽位都占满整个 max-context，启动时全部分配且不回收。下限放不下时会拒绝并提示最大可用值。"
+  ],
+  "vision": [
+    "视觉 / 图片输入",
+    "图片输入：填显卡编号则在该卡上运行视觉旁路编码器（占用其专家缓存一部分）；cpu 很慢；需要模型自带视觉投影器。每张图上限 32 MiB、6400 万像素。"
+  ],
+  "vision-exe": [
+    "视觉编码器程序",
+    "vision 为显卡编号或 cpu 时使用的旁路编码器可执行文件；默认是引擎程序同目录下的 basalt-vision（Windows 下为 .exe）。"
+  ],
+  "vision-cache-mib": [
+    "视觉特征缓存（MiB）",
+    "每个编码器缓存已编码图片/视频特征的服务端内存上限；要复用长视频需调到大于总 embedding 体积。0 表示用完即丢弃。"
+  ],
+  "media-cache": [
+    "图片特征复用",
+    "配合 vision=dynamic：之前见过的图片若引擎仍保存其 embedding，则直接复用而不重复编码（需引擎支持）。"
+  ],
+  "gpu": [
+    "GPU 编号",
+    "使用的显卡，编号同 nvidia-smi。第一块为主卡；填 all 表示所有可见卡按顺序使用。不填且有多块可见卡时启动会给出一次警告。"
+  ],
+  "gpu-mode": [
+    "多卡协作模式",
+    "多块显卡如何协作（如 split、tensor）。gpu 指定两块及以上时为必填；只有一块卡时填写会报错。"
+  ],
+  "gpu-share": [
+    "多卡分配比例",
+    "按 gpu 的顺序为每块卡指定一个正数相对比例，决定层如何分到各卡。"
+  ],
+  "fit-max-tokens": [
+    "自动收缩 max_tokens",
+    "把超出剩余上下文的 max_tokens 自动截断到可用长度，而不是返回 400。"
+  ],
+  "grammar": [
+    "引擎内语法约束",
+    "在引擎内部把工具调用和 JSON 格式（json_object、json_schema）约束到其 schema；不开启时其他 JSON 格式会被 400 拒绝。"
+  ],
+  "idle-unload": [
+    "空闲卸载（秒）",
+    "空闲超过该秒数后卸载模型释放显存；0 表示不卸载。"
+  ],
+  "idle-sleep": [
+    "空闲休眠（秒）",
+    "空闲超过该秒数后进入休眠：释放显存、保留内存，唤醒只需几秒。仅限 Linux。"
+  ],
+  "temperature": [
+    "温度",
+    "请求未指定时的默认采样温度；越高越发散，思考模型常用 0.6~1.0。"
+  ],
+  "top-p": [
+    "Top-P 核采样阈值",
+    "请求未指定时的默认核采样阈值。"
+  ],
+  "top-k": [
+    "Top-K 候选数",
+    "请求未指定时的默认 Top-K，只从概率最高的 K 个 token 中采样。"
+  ],
+  "min-p": [
+    "Min-P 概率下限",
+    "请求未指定时的默认 Min-P，低于最大概率该比例的 token 被丢弃。"
+  ],
+  "presence-penalty": [
+    "存在惩罚",
+    "请求未指定时的默认存在惩罚，按主题词是否出现过惩罚。"
+  ],
+  "frequency-penalty": [
+    "频率惩罚",
+    "请求未指定时的默认频率惩罚，按出现频次惩罚重复 token。"
+  ],
+  "repetition-penalty": [
+    "重复惩罚",
+    "请求未指定时的默认整体抗重复系数。"
+  ],
+  "penalty-last-n": [
+    "惩罚窗口长度",
+    "惩罚只统计最近 N 个 token。"
+  ],
+  "seed": [
+    "随机种子",
+    "请求未指定时的默认随机种子；固定后可复现输出。"
+  ],
+  "min-free-vram-mib": [
+    "最低空闲显存（MiB）",
+    "空闲显存低于该值时不加载未加载的模型，直接返回 503。"
+  ],
+  "reasoning-effort": [
+    "思考强度",
+    "请求未显式指定 effort、thinking 开关或思考预算时使用的默认强度：none / low / medium / high / xhigh / max。"
+  ],
+  "reasoning-budget-tokens": [
+    "思考预算（token）",
+    "请求未指定思考预算时的默认上限，请求自带的值优先。"
+  ],
+  "reasoning-wrap-up": [
+    "思考收尾方式",
+    "到达思考预算时：bare 只写结束标记；model 在放得下时追加模型自己的收尾句。"
+  ],
+  "thinking-loop-tokens": [
+    "思考循环检测",
+    "同一个 token 连续重复该次数就提前结束思考；0 关闭。"
+  ],
+  "thinking-max-codeblocks": [
+    "思考代码块上限",
+    "思考中写完这么多个围栏代码块（三个反引号）就结束思考；0 关闭，常用 6~8。"
+  ],
+  "video-max-tokens": [
+    "视频 token 上限",
+    "单个视频所有帧合计允许占用的最大图像 token 数。需要 vision，且本机安装 FFmpeg 6、7、8 或 9。"
+  ],
+  "answer-room": [
+    "回答预留长度",
+    "为收尾思考和正式回答保留的输出 token：auto，或固定数值（0 表示不预留）。"
+  ],
+  "expert-profile": [
+    "专家初始放置方案",
+    "指定哪些专家在启动时直接放入显存。"
+  ],
+  "tokens": [
+    "Token ID 提示词",
+    "直接把提示词以 token ID 列表的形式传入（调试用）。"
+  ],
+  "tokens-file": [
+    "Token ID 提示词文件",
+    "从文件读取 token ID 列表作为提示词（调试用）。"
+  ],
+  "ple-io": [
+    "N-gram 表读取方式",
+    "适用 Qwen4-35B-A3B / DeepSeek / Hy4-flash：direct 直接从 SSD 按 4 KiB 读取行、不额外占内存；ram 启动时把整表锁定进内存，读取更快但占内存；机械硬盘必须用 ram。"
+  ],
+  "ple-row-cache": [
+    "N-gram 行缓存条数",
+    "Qwen4-35B-A3B：已读取 n-gram 行的有界缓存条数，每行约 90 字节。"
+  ],
+  "ple-inflight": [
+    "并发 SSD 读取数",
+    "Qwen4-35B-A3B：ple-io=direct 时同时进行中的 n-gram 表 SSD 读取数量。"
+  ],
+  "ple-delay-us": [
+    "读取延迟注入（微秒）",
+    "故障注入调试：每次 n-gram 行读取的耗时不少于 U 微秒。"
+  ],
+  "kv": [
+    "KV 缓存精度",
+    "KV 缓存存储格式，取值随模型而定（常见 fp16 / int8 / nvfp4 / k8v4 / k8v5 / fp8）。int8 通常显存减半，nvfp4 再省一半但精度略低；模型会拒绝不属于它的取值并在 /v1/models 的 kv 字段列出可用值。"
+  ],
+  "kv-resident": [
+    "常驻显存 KV 单元数",
+    "把 N 个 KV cell 留在显存、其余放到页锁定内存（仅 Flash-Next / Qwen4-35B-A3B / Qwen3.8-27B 支持），在有限显存下换取更长上下文。"
+  ],
+  "kv-disk": [
+    "KV 磁盘换页目录",
+    "Flash-Next / Qwen4：把流式 INT8 KV 块换到该目录的磁盘上，只保留显存常驻槽位与小缓存。需要 kv=int8、显式正数 kv-resident（至少 20480）且仅单个活跃对话。"
+  ],
+  "serve": [
+    "常驻服务模式",
+    "保持常驻并从 stdin 接收请求（服务端内部使用的模式，一般无需手动设置）。"
+  ],
+  "exp": [
+    "实验性诊断开关",
+    "诊断用开关，例如 concur9_logit_hash=1 在 stderr 打印每行 logits 哈希；beside_loan=1 让旁路提示词借用解码槽位的缓存。"
+  ],
+  "gpu-plan": [
+    "仅打印显卡规划",
+    "以 JSON 打印 --gpu / --gpu-mode / --gpu-share 的规划（每块卡放什么、内存放什么）后直接退出，不加载模型。"
+  ],
+  "plan-reclaim-mib": [
+    "规划时视为已回收显存（MiB）",
+    "配合 gpu-plan：按 --gpu 编号给出每块卡额外视为空闲的显存，用于重启替换正在运行的旧进程时的规划。"
+  ],
+  "mtp-window": [
+    "MTP 草稿窗口",
+    "Flash-Next / Qwen4：MTP 草稿器只关注最后 N 个 cell。"
+  ],
+  "stop-eos": [
+    "遇结束符停止",
+    "遇到回合结束 token 时停止生成（默认开启）。"
+  ],
+  "eos-ids": [
+    "结束符 ID 列表",
+    "自定义哪些 token ID 视为回合结束符。"
+  ],
+  "prompt-cache-root": [
+    "提示词缓存根目录",
+    "指定提示词检查点的存放根目录（一般保持默认）。"
+  ],
+  "stall-seconds": [
+    "心跳超时（秒）",
+    "已服务请求的心跳（token、提示词块、验证窗口）停止超过该秒数就结束引擎，让服务端重启它，避免卡死的内核一直占着 GPU。从 SSD 读专家的模型可适当调大。"
+  ],
+  "max-new": [
+    "最大生成 token 数",
+    "单次生成允许输出的最大 token 数。"
+  ],
+  "max-context": [
+    "最大上下文",
+    "支持的最长上下文长度，每个槽位都能用到；KV 缓存随它增长。"
+  ],
+  "rope-scaling": [
+    "长上下文外推方式",
+    "Flash-Next / Qwen3.8-27B：超出训练长度时的位置编码外推方式（如 linear / yarn），运行期间固定，且会改变所有位置的旋转。"
+  ],
+  "rope-scale": [
+    "RoPE 外推倍率",
+    "linear 与 yarn 模式的倍率系数。"
+  ],
+  "rope-freq-base": [
+    "RoPE 频率基数",
+    "原始 RoPE 参数；不了解请保持 0（使用模型默认值）。"
+  ],
+  "rope-freq-scale": [
+    "RoPE 频率缩放",
+    "原始 RoPE 参数；不了解请保持 0（使用模型默认值）。"
+  ],
+  "yarn-orig-ctx": [
+    "YaRN 原始上下文长度",
+    "YaRN 位置编码参数，含义同 llama.cpp。"
+  ],
+  "yarn-ext-factor": [
+    "YaRN 扩展系数",
+    "YaRN 位置编码参数，含义同 llama.cpp。"
+  ],
+  "yarn-attn-factor": [
+    "YaRN 注意力系数",
+    "YaRN 位置编码参数，含义同 llama.cpp。"
+  ],
+  "yarn-beta-fast": [
+    "YaRN 快速衰减系数（beta-fast）",
+    "YaRN 位置编码参数，含义同 llama.cpp。"
+  ],
+  "yarn-beta-slow": [
+    "YaRN 慢速衰减系数（beta-slow）",
+    "YaRN 位置编码参数，含义同 llama.cpp。"
+  ],
+  "greedy": [
+    "贪心解码",
+    "每一步都取概率最大的 token（等价于温度 0）。"
+  ],
+  "dump-residual": [
+    "导出残差输入",
+    "把残差或输出头输入按 f32 写出到文件，用于逐位排查问题（诊断用）。"
+  ],
+  "dump-routing": [
+    "导出路由决策",
+    "导出每层每个位置被选中的专家 ID 与权重（诊断用）。"
+  ],
+  "no-capture": [
+    "不使用图捕获",
+    "直接逐层执行而不是捕获成计算图；需要同时使用 no-pool。"
+  ],
+  "vision-external": [
+    "外部视觉编码",
+    "接受由 basalt-vision --model FILE 预先算好的图片 embedding（服务端 vision 填显卡编号时会自动启动它）。"
+  ],
+  "no-prompt-skip": [
+    "禁用提示词跳过",
+    "仅 DeepSeek：所有行都跑完整层，速度更慢但数学结果一致。"
+  ],
+  "prompt-cache": [
+    "对话检查点数",
+    "每个对话保留的检查点数量（Flash-Next 每个约 118 MB 内存）；填 0 表示每次都从头读取提示词。"
+  ],
+  "checkpoint-pool-mib": [
+    "检查点内存池（MiB）",
+    "所有槽位共享的页锁定内存上限，启动时预留；超出按最久未用淘汰。请求值不足两个检查点时拒绝启动；被可用内存压低到两个以下时关闭该池并警告继续。"
+  ],
+  "conversation-cache-mib": [
+    "停放对话内存预算（MiB）",
+    "用于停放（暂存）对话的 RAM 上限，包含来自空闲槽位的对话。"
+  ],
+  "conversation-cache-page-lock": [
+    "停放对话页锁定",
+    "是否对停放的对话内存做页锁定；off 时功能仍可用，只是系统可能把这些页换出到磁盘。"
+  ],
+  "conversation-cache-prefault-mib": [
+    "停放缓冲预分配（MiB）",
+    "Qwen4 对话停放时可选的后台主机缓冲预分配量；启用后预分配与在途缓冲共用 RAM 缓存预算。"
+  ],
+  "conversation-cache-slots": [
+    "最多停放对话数",
+    "普通停放对话的数量上限；空闲槽位的对话在同一预算内有单独上限。"
+  ],
+  "conversation-cache-min-free-mib": [
+    "停放时保留空闲内存（MiB）",
+    "停放对话时至少要为系统保留的物理内存。"
+  ],
+  "ram-reserve-mib": [
+    "系统内存保留（MiB）",
+    "留给系统其余部分使用的内存。专家分层只使用超过该值的部分，并作为服务内存守卫下限；填 0 表示不保留并关闭守卫。"
+  ],
+  "conversation-cache-min-tokens": [
+    "停放最小 token 数",
+    "只停放长度不少于该 token 数的对话。"
+  ],
+  "conversation-idle-seconds": [
+    "对话空闲移出（秒）",
+    "对话空闲超过该秒数后移出显存：能进 RAM 或磁盘层则停放，否则丢弃；其占用的 cell 归还 KV 池与专家缓存。"
+  ],
+  "conversation-cache-disk-min-tokens": [
+    "磁盘停放最小 token 数",
+    "只有长度不少于该 token 数的对话才写入磁盘层；RAM 停放规则不受影响。"
+  ],
+  "conversation-cache-disk-mib": [
+    "磁盘停放预算（MiB）",
+    "停放对话的磁盘缓存上限；设为 0 关闭磁盘缓存。"
+  ],
+  "conversation-cache-disk-queue-mib": [
+    "磁盘写入队列内存（MiB）",
+    "排队等待写入磁盘的快照（含正在写的那份）可占用的内存上限。"
+  ],
+  "conversation-cache-eviction": [
+    "停放淘汰策略",
+    "内存紧张时先淘汰哪个停放对话：oldest（最旧的）或 value（复用收益最低的）。"
+  ],
+  "conversation-cache-park-mode": [
+    "停放写入模式",
+    "对话如何写入磁盘层：auto 在 RAM 放不下时直接从会话写入，否则整块镜像写入；stream 优先流式写盘；image 总是先整块放入 RAM 再写。"
+  ],
+  "conversation-cache-dir": [
+    "停放缓存目录",
+    "磁盘层使用的另一个目录（默认在程序数据目录下）。"
+  ],
+  "vram-elastic": [
+    "弹性显存",
+    "仅 Flash-Next：专家缓存按分段持有，请求之间可通过 POST /v1/vram 出借/回收显存。"
+  ],
+  "vram-segment-mib": [
+    "显存分段大小（MiB）",
+    "vram-elastic 的分段粒度。"
+  ],
+  "prompt-cache-every": [
+    "定期检查点间隔（token）",
+    "Flash-Next / Qwen4：长消息每 N 个 token 额外做一个检查点（仅内存），便于同一消息换结尾时复用；需要启用 prompt-cache 且专家缓存能装下全部专家。"
+  ],
+  "turn-token": [
+    "回合起始 token",
+    "标记对话回合开始的 token，检查点放在最后一个它之后。"
+  ],
+  "tail-role-token": [
+    "尾随回合 token",
+    "以该 token 开头的短尾随回合会保留其前面的检查点。"
+  ],
+  "short-read": [
+    "短提示分块读取（token）",
+    "仅 Flash-Next：新提示不超过 N 个 token 时通过解码窗口读取。"
+  ],
+  "suffix-draft": [
+    "后缀草稿长度",
+    "提示词查找：从之前重复出现的至少 N 个 token 填充一个窗口生成草稿；索引按 max-context 占主机内存（262144 上下文时每槽位约 64 MiB）。"
+  ],
+  "spec": [
+    "投机解码窗口",
+    "验证窗口的最大 token 数（Qwen3.8-27B 最大 16）；填 0 或 1 关闭投机解码。"
+  ],
+  "drafter": [
+    "草稿器选择",
+    "同时带 MTP 与 DFlash 2 的模型：dmtp 表示先由 MTP 起草首个 token、再由 DFlash 2 起草其余；dmtp 不支持层切分。"
+  ],
+  "dmtp-weights": [
+    "dmtp 草稿器精度",
+    "dmtp 草稿器投影层的精度：nvfp4（默认）或 bf16（对照实验）。"
+  ],
+  "draft-vocab": [
+    "草稿词表",
+    "草稿头打分使用的词表：Inkling 2 Mini / Mistral 5 Nano 为文本 ID 列表或 none（全词表）；Qwen4-35B-A3B 为 int32 ID 列表，用来覆盖模型包里的 mtp/draft_vocab。"
+  ],
+  "draft-experts": [
+    "草稿专家数",
+    "DeepSeek：草稿各阶段保留的专家数（0 表示全部 128）；ERNIE-5.5-Flash：主卡缓存的草稿热门专家数（0 不缓存）。"
+  ],
+  "relaxed-drafting": [
+    "宽松投机解码",
+    "仅 Flash-Next，会改变输出：采样模式下保留模型给出概率不低于阈值 P 的草稿；贪心、logit_bias、JSON 与工具调用仍保持精确。"
+  ],
+  "route-tail-skip": [
+    "尾部路由跳过",
+    "Flash-Next / Qwen4 / DeepSeek / Hy4 / ERNIE，会改变输出：跳过每个窗口都排在 R 名之后的、GPU 未驻留的专家；单独填写时 R 为 k-1。"
+  ],
+  "route-prior": [
+    "路由先验偏置",
+    "同上模型，会改变输出：给已驻留专家的路由分数加上 LAMBDA 偏置；单独填写时 LAMBDA 为 0.5（DeepSeek 0.1、Hy4 0.01、ERNIE 0.05）。"
+  ],
+  "script-filter": [
+    "跨语言乱码过滤",
+    "抑制串语言字符泄漏（CJK、韩文、假名、西里尔、泰文、阿拉伯文、希伯来文、天城文）：auto 对提示中未出现的文字施加 -10 惩罚并自适应解锁；ban-cjk 硬禁 CJK/韩文；ban-latin 仅在代码块外禁用拉丁字母。请求可用 script_filter 覆盖。"
+  ],
+  "mtp-max-t": [
+    "MTP 窗口上限",
+    "仅 Flash-Next：限制 MTP 自身窗口数量。"
+  ],
+  "control-vector-scaled": [
+    "控制向量（带缩放）",
+    "仅 Flash-Next：带缩放系数的控制向量。"
+  ],
+  "control-vector": [
+    "控制向量",
+    "仅 Flash-Next：缩放系数为 1 的控制向量。"
+  ],
+  "control-vector-layer-range": [
+    "控制向量生效层范围",
+    "仅 Flash-Next：控制向量作用的层范围，包含两端。"
+  ],
+  "cvec-mode": [
+    "控制向量模式",
+    "仅 Flash-Next：add 表示 h += s·v；project 表示 h -= s·(h·v)·v。"
+  ],
+  "cvec-dir": [
+    "控制向量方向",
+    "仅 Flash-Next：每层使用各自方向，或所有层统一使用第 L 层的方向。"
+  ],
+  "prefill": [
+    "预填充分块大小",
+    "仅 Flash-Next：提示词分块预填充时每块的大小。"
+  ],
+  "no-pool": [
+    "禁用 CPU 专家池",
+    "跳过 CPU 专家内存池，只保留 GPU 内的部分（显存允许但内存不足时的降级模式）。"
+  ],
+  "dump-mixed": [
+    "导出混合输入",
+    "把残差或输出头输入按 f32 写出到文件，用于逐位排查（诊断用）。"
+  ],
+  "dump-final-r": [
+    "导出最终残差",
+    "把最终残差或输出头输入按 f32 写出到文件，用于逐位排查（诊断用）。"
+  ],
+  "stage-timing": [
+    "各阶段耗时统计",
+    "按内核调用次数统计各阶段耗时占比；需要同时使用 no-capture。"
+  ],
+  "graph-only": [
+    "仅测图执行",
+    "只对每层的 pre 图计时（诊断用）。"
+  ],
+  "gpu-only-full": [
+    "仅 GPU 下限测速",
+    "重放所有图与输出头、不用 CPU 池，测纯 GPU 每 token 的耗时下限；不能与 gpu-mode=split 同用。"
+  ],
+  "stats": [
+    "每 token 统计",
+    "输出每 token 的实际耗时、主机各阶段与内存池细分（诊断用）。"
+  ],
+  "profile": [
+    "按请求的阶段耗时",
+    "输出每个请求的 GPU 阶段耗时；不适合做 A/B 性能对比。"
+  ],
+  "wait-stats": [
+    "主机等待统计",
+    "输出解码循环中各主机等待的耗时（诊断用）。"
+  ],
+  "gap-warnings": [
+    "解码停顿告警（毫秒）",
+    "解码停顿超过 N 毫秒（默认 50）时打印一行告警并说明原因；填 all 取消单槽位限制；每小时最多 1000 行。"
+  ],
+  "trace-ring": [
+    "飞行记录器时长（秒）",
+    "在内存中保留最近 S 秒的追踪事件（默认 10，最大 60），POST /v1/trace 可导出 JSON，可在 ui.perfetto.dev 打开。"
+  ],
+  "trace-dir": [
+    "追踪导出目录",
+    "追踪导出文件保存目录（默认 basalt-traces）。"
+  ],
+  "trace-gap-ms": [
+    "停顿自动导出（毫秒）",
+    "解码停顿达到该毫秒数时自动导出飞行记录，每分钟最多一次。"
+  ],
+  "decode-timing": [
+    "解码计时",
+    "Qwen4：输出解码窗口、主机阶段、自适应交换字节数以及首 token 各阶段耗时。"
+  ],
+  "draft-log": [
+    "草稿日志",
+    "每个验证窗口输出一行（宽度、接受数、耗时），提示词查找跳过草稿时输出 K 行。"
+  ],
+  "reproducible": [
+    "可复现模式",
+    "用固定开销代替实测时间来决策（草稿策略、批处理轮次、自适应分层、切分规划等），使同一初始状态的贪心请求重放得到相同文本与专家放置。用于基准测试，会略微牺牲性能。"
+  ],
+  "force-zero-doorbell": [
+    "强制零门铃",
+    "在放不下全部专家的显卡上做调度测试用，输出按设计是错误的（仅供调试）。"
+  ],
+  "ppl-base": [
+    "困惑度基准文件",
+    "ppl= 请求（wikitext KLD）使用的基础文件，也是 ppl=/score= 写出结果行的位置。"
+  ],
+  "ppl-out": [
+    "困惑度输出文件",
+    "ppl= / score= 请求写出结果的文件位置。"
+  ],
+  "gpu-stages": [
+    "GPU 各层图计时",
+    "分别计时每层的三个图，打印后退出；不能与 gpu-mode=split 同用。"
+  ],
+  "expert-profile-save": [
+    "保存专家放置记录",
+    "Qwen4 / Flash-Next：在退出时及请求之间保存自适应分层学到的专家放置方案，下次启动自动读取。"
+  ],
+  "expert-profile-save-every": [
+    "保存间隔（分钟）",
+    "两次自动保存的最小间隔分钟数；填 0 表示只在退出时保存。"
+  ],
+  "expert-cache": [
+    "专家缓存（显存）",
+    "留在显存中的专家数据量：auto 取权重、会话与保留量之后放得下的全部；填具体数量则严格按量分配，放不下会直接拒绝启动并提示可用值（绝不自动裁剪）。"
+  ],
+  "vram-reserve-mib": [
+    "显存保留（MiB）",
+    "主卡为计算图、临时缓冲与输出头保留的空闲显存。填 0 也会被抬到模型所需下限（Linux 128 / Windows 与 WSL2 256）；FLASH/Qwen4 会把加载后占用一并计入该保留。"
+  ],
+  "peer-exclusive": [
+    "对等卡独占专家",
+    "配合 resident-experts：对等卡上的专家只放在对等卡、不再在内存中复制一份（更省内存）；不设置时自动判断。"
+  ],
+  "no-prompt-split": [
+    "禁用提示词拆分",
+    "Qwen4-35B-A3B 对等模式：长提示词全部在主卡读取，对等卡仍计算自己的专家行。"
+  ],
+  "peer-reserve-mib": [
+    "对等卡保留显存（MiB）",
+    "每块对等卡在专家与提示词缓冲之后保留的空闲显存（列表按 gpu 顺序对应每块卡）；提示缓冲放不下时调大此项。"
+  ],
+  "adapt-every": [
+    "自适应轮次间隔（窗口数）",
+    "Flash-Next / Qwen4：每经过 N 个验证窗口执行一次自适应调整。"
+  ],
+  "adapt-decay": [
+    "自适应衰减系数",
+    "Flash-Next / Qwen4：每轮结束后路由计数的衰减因子。"
+  ],
+  "prefill-cpu-share": [
+    "CPU 预填充比例",
+    "Flash-Next / Qwen4：流式提示词专家中由 CPU 计算的比例；固定值，保证每次运行输出一致。"
+  ],
+  "adapt-swaps": [
+    "主卡每轮换入专家数",
+    "Flash-Next / Qwen4：一轮自适应最多换入主卡的专家数量。"
+  ],
+  "peer-adapt-swaps": [
+    "对等卡每轮换入专家数",
+    "Flash-Next / Qwen4：一轮自适应最多换入对等卡的专家数量。"
+  ],
+  "pool-workers": [
+    "CPU 专家池线程数",
+    "CPU 专家池的工作线程数。不填自动：除主机循环自旋的那颗核外使用全部物理核（混合架构按 P 核+E 核计算，可用 pool-affinity 调整），并受系统/容器 CPU 配额限制。"
+  ],
+  "pool-affinity": [
+    "自动线程核数范围",
+    "自动决定线程数时统计哪些核：all（全部物理核）、auto（默认，P 核+E 核）、p-cores（仅 P 核）；每种模式都会为主机线程留出 1 颗核。"
+  ],
+  "mmap-experts": [
+    "专家使用文件映射",
+    "Qwen3.8-Flash-Next / Qwen4：用内存映射代替拷贝一份到内存；重启后最初几轮因缺页会变慢，测速时应跳过。"
+  ],
+  "shared-expert-arena": [
+    "共享专家内存区",
+    "Qwen3.8-Flash-Next / Qwen4：多个进程共享同一个常驻内存区文件（建议放在 /dev/shm）；首个引擎负责填充，后续引擎在源文件未变时复用。更换模型包后请换一个新的内存区文件。"
+  ],
+  "resident-cpu-experts": [
+    "普通内存常驻专家",
+    "Qwen3.8-Flash-Next / Qwen4：配合 mmap-experts，把驻留在内存中的专家放在普通 RAM 而非映射文件中。"
+  ],
+  "resident-experts": [
+    "锁定内存常驻专家",
+    "Qwen3.8-Flash-Next / Qwen4：把 GPU 放不下的专家放在页锁定内存中，内存不足时退回文件映射。"
+  ],
+  "resident-budget-gib": [
+    "内存专家上限（GiB）",
+    "最多把 N GiB 的专家放进内存，最热门的优先进驻。"
+  ],
+  "diag-batch-check": [
+    "批处理一致性自检",
+    "N 个会话（2 个及以上，配合 max-running N）下，逐窗口对比单会话与并发批处理的输出是否逐位一致（诊断用）。"
+  ],
+  "diag-drafter-gpu": [
+    "草稿器所在显卡",
+    "DeepSeek：指定草稿器运行在哪块显卡上（诊断用）。"
+  ],
+  "diag-dump": [
+    "草稿块转储目录",
+    "DeepSeek / Inkling 2 Mini：把草稿器的块数据写入该目录，用于排查（诊断用）。"
+  ],
+  "diag-fixed-experts": [
+    "固定专家放置",
+    "Flash-Next：提示词的专家都在 GPU、验证窗口不看显存，用于确认两种放置计算出的行完全一致（诊断用）。"
+  ],
+  "diag-gpu-check": [
+    "GPU 结果一致性检查",
+    "多卡时逐 token 对比 GPU 计算结果与参考运行，输出逐位一致性、贪心一致性与 KLD（诊断用）。"
+  ],
+  "diag-gpu-cut": [
+    "多卡切分层号",
+    "gpu-mode=split 时强制指定第二块卡从第几层开始，覆盖按比例切分的结果（诊断用）。"
+  ],
+  "diag-gpu-ref": [
+    "GPU 对比参考文件",
+    "与 diag-gpu-check 配合使用的参考运行文件（诊断用）。"
+  ],
+  "diag-gpu-same": [
+    "双阶段同卡对照",
+    "Flash-Next 分卡模式下，把两个阶段都放到 GPU 0 运行，作为分卡结果的对照参考（诊断用）。"
+  ],
+  "diag-gpu-trace": [
+    "GPU 追踪输出文件",
+    "diag-gpu-check 记录每步 logits 的输出文件（诊断用）。"
+  ],
+  "diag-logits": [
+    "导出 logits 到文件",
+    "把每个解码行的 logits（f32）写入文件，用于分析（诊断用）。"
+  ],
+  "diag-main-card-bits": [
+    "与其他卡保持逐位一致",
+    "Flash-Next：让其他卡沿用主卡的 cuBLAS 算法与 SM 规划，使结果与主卡逐位一致（诊断用，会略降低预填充速度）。"
+  ],
+  "diag-rows": [
+    "固定窗口行数",
+    "Hy4-flash / ERNIE：提示词严格按每窗口恰好 N 行读取（诊断用）。"
+  ],
+  "diag-serial-prompt": [
+    "逐 token 预填充",
+    "用解码路径一个 token 一步地跑提示词（诊断用，很慢）。"
+  ],
+  "diag-teacher": [
+    "教师强制校验",
+    "DeepSeek 配合 spec-oracle：按文件中的 token 强制对齐并统计选择差异（诊断用）。"
+  ],
+  "diag-tensor-link": [
+    "张量并行卡间链路",
+    "gpu-mode=tensor 时 all-reduce 与 logits 交接使用的链路：p2p 直接写对端显卡内存；host 经页锁定主机内存（所有卡都支持）。用于同机对比。"
+  ],
+  "diag-tier-frozen": [
+    "冻结专家分层",
+    "不再从总线取缺失专家、不做晋升，使分层放置固定不变，便于复现与排查；不是加速或扩容手段。"
+  ],
+  "diag-sleep-refuse": [
+    "休眠拒绝诊断",
+    "诊断用：用于观察/模拟休眠被拒绝时的行为。"
+  ],
+  "diag-tier-ram": [
+    "内存层专家数上限",
+    "每层在内存层放 N 个专家，用于复现与排查放置问题（诊断用）。"
+  ],
+  "diag-tier-vram": [
+    "显存层专家数上限",
+    "每层在显存层最多放 N 个专家（无论显存放得下多少），用于复现与排查放置问题（诊断用）。"
+  ],
+  "diag-tree-verify": [
+    "树形验证对比",
+    "Qwen3.8-27B：把普通验证窗口再按链式树形窗口跑一遍并对比两者结果（诊断用）。"
+  ],
+  "image": [
+    "一次性提示词图片",
+    "给单次提示词附加一张图片：其 embedding 块插到第 image-at 个提示 token 之前（每个 image 都需要对应的 image-at）。"
+  ],
+  "image-at": [
+    "图片插入位置",
+    "图片 embedding 插入到提示词第 N 个 token 之前（每个 image 都需要指定）。"
+  ],
+  "image-pad-id": [
+    "图片占位 token",
+    "提示词中代表一张图片各行的占位 token ID；服务模式下默认使用模型包自带的值。"
+  ],
+  "prefill-until": [
+    "分段预填充长度",
+    "前 P 个提示位置按批处理，其余部分按教师强制逐个运行（调试用）。"
+  ],
+  "spec-corrupt": [
+    "草稿破坏测试",
+    "把每第 N 个草稿故意替换成错误 token，用于测试拒绝机制（诊断用）。"
+  ],
+  "spec-oracle": [
+    "标准答案草稿",
+    "没有草稿器的模型上配合 spec N：从预期续写生成草稿，用于验证校验精确性（诊断用）。"
+  ]
+}

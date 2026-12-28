@@ -1,0 +1,86 @@
+{
+  "id": "alma",
+  "name": "Alma",
+  "subtitle": "Alma AI Agent 桌面客户端（herdr 图形界面）",
+  "icon": "cube",
+  "accent": null,
+  "cwd": null,
+  "processes": [
+    {
+      "exe": "",
+      "args": [],
+      "env": {},
+      "elevated": false,
+      "shell": false,
+      "cwd": null
+    }
+  ],
+  "status": {
+    "type": "process",
+    "port": 0,
+    "processName": "Alma"
+  },
+  "web": "http://localhost:23001",
+  "fields": [
+    {
+      "key": "host",
+      "label": "访问地址",
+      "arg": null,
+      "env": null,
+      "group": "basic",
+      "type": "text",
+      "default": "127.0.0.1",
+      "desc": "用于生成网页打开地址（只读网页地址的来源），Alma 固定监听本机。",
+      "flagOnly": false,
+      "invert": false,
+      "multi": false
+    },
+    {
+      "key": "serverPort",
+      "label": "端口",
+      "arg": "--port",
+      "group": "basic",
+      "type": "number",
+      "default": "23001",
+      "desc": "alma-server 后端监听端口，也是网页访问端口；默认 23001。",
+      "flagOnly": false,
+      "invert": false,
+      "multi": false
+    },
+    {
+      "key": "dataDir",
+      "label": "数据目录",
+      "arg": "--data-dir",
+      "group": "advanced",
+      "type": "folder",
+      "default": null,
+      "desc": "Alma 本地数据（会话、记忆、配置）存放目录，留空则使用程序默认位置。",
+      "flagOnly": false,
+      "invert": false,
+      "multi": false
+    }
+  ],
+  "notes": "Alma 桌面端 + alma-server 后端（REST/WebSocket，默认端口 23001）。按进程名判断运行状态；可配置服务端口与数据目录。",
+  "order": 2.0,
+  "logoUrl": "https://raw.githubusercontent.com/yetone/alma/main/desktop-native/resources/icon.png",
+  "accentMode": "auto",
+  "update": {
+    "kind": "github-tags",
+    "repo": "yetone/alma",
+    "prerelease": false,
+    "currentType": "exe",
+    "zipStripRoot": false,
+    "stopBefore": true
+  },
+  "webAccess": {
+    "hostField": "host",
+    "portField": "serverPort",
+    "hostDefault": "127.0.0.1",
+    "portDefault": "23001",
+    "scheme": "http"
+  },
+  "deploy": {
+    "repo": "yetone/alma",
+    "dir": "alma"
+  }
+}

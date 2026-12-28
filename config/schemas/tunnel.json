@@ -1,0 +1,514 @@
+{
+  "id": "tunnel",
+  "name": "Cloudflare 隧道",
+  "subtitle": "内网穿透 · 公网入口",
+  "icon": "cloud",
+  "accent": null,
+  "cwd": null,
+  "processes": [
+    {
+      "exe": "",
+      "args": [
+        "tunnel",
+        "--config={config}",
+        "--origincert={origincert}",
+        "--autoupdate-freq={autoupdateFreq}",
+        "--metrics={metrics}",
+        "--pidfile={pidfile}",
+        "--loglevel={loglevel}",
+        "--transport-loglevel={transportLoglevel}",
+        "--logfile={logfile}",
+        "--log-directory={logDirectory}",
+        "--trace-output={traceOutput}",
+        "--output={output}",
+        "--protocol={protocol}",
+        "--ha-connections={haConnections}",
+        "--retries={retries}",
+        "--label={label}",
+        "run"
+      ],
+      "env": {},
+      "elevated": false,
+      "shell": false,
+      "cwd": null
+    }
+  ],
+  "status": {
+    "type": "process",
+    "processName": "cloudflared"
+  },
+  "web": null,
+  "fields": [
+    {
+      "key": "tokenFile",
+      "label": "Token 文件",
+      "group": "basic",
+      "type": "path",
+      "arg": "--token-file",
+      "default": "%APPDATA%\\cloudflared\\token.txt",
+      "desc": "隧道凭证文件，首行是 token（Cloudflare 面板「Install connector」里给出的一长串）。与下方直接填 token 二选一。"
+    },
+    {
+      "key": "token",
+      "label": "Token 明文",
+      "group": "advanced",
+      "type": "password",
+      "arg": "--token",
+      "desc": "直接把隧道 token 写在命令行；通常更推荐上面的 token-file（不用把密钥写进配置文件）。",
+      "default": null
+    },
+    {
+      "key": "config",
+      "label": "配置文件",
+      "group": "advanced",
+      "type": "path",
+      "arg": "{config}",
+      "desc": "cloudflared 的 YAML 配置文件路径；用 --token/--token-file 时一般不需要。"
+    },
+    {
+      "key": "origincert",
+      "label": "起源证书",
+      "group": "advanced",
+      "type": "path",
+      "arg": "{origincert}",
+      "desc": "cert.pem 路径（命名隧道 / 本地管理证书时用）。"
+    },
+    {
+      "key": "credentialsFile",
+      "label": "隧道凭证文件",
+      "group": "advanced",
+      "type": "path",
+      "arg": "--credentials-file",
+      "desc": "命名隧道的凭证 JSON 文件路径。"
+    },
+    {
+      "key": "url",
+      "label": "本地服务地址",
+      "group": "advanced",
+      "type": "text",
+      "arg": "--url",
+      "desc": "仅在需要把全部流量转发到固定本地地址时填写（如快速隧道）；远程托管 token 由 Cloudflare 面板决定 ingress，留空即可，避免覆盖面板配置。"
+    },
+    {
+      "key": "protocol",
+      "label": "连接协议",
+      "group": "advanced",
+      "type": "select",
+      "arg": "{protocol}",
+      "options": [
+        {
+          "value": "",
+          "label": "自动（不指定）"
+        },
+        {
+          "value": "quic",
+          "label": "QUIC · UDP，通常更快"
+        },
+        {
+          "value": "http2",
+          "label": "HTTP/2 · TCP，UDP 被限时更稳"
+        }
+      ],
+      "desc": "实际出网不对劲时可以先切 http2 试试；留空由 cloudflared 自己选。"
+    },
+    {
+      "key": "loglevel",
+      "label": "日志级别",
+      "group": "advanced",
+      "type": "select",
+      "arg": "{loglevel}",
+      "default": "info",
+      "options": [
+        {
+          "value": "debug",
+          "label": "debug"
+        },
+        {
+          "value": "info",
+          "label": "info"
+        },
+        {
+          "value": "warn",
+          "label": "warn"
+        },
+        {
+          "value": "error",
+          "label": "error"
+        },
+        {
+          "value": "fatal",
+          "label": "fatal"
+        }
+      ],
+      "desc": "控制台 / 日志文件输出级别；排障时临时改 debug。"
+    },
+    {
+      "key": "logfile",
+      "label": "日志文件",
+      "group": "advanced",
+      "type": "path",
+      "arg": "{logfile}",
+      "desc": "把日志写到指定文件；留空输出到控制台（会被启动器接管）。"
+    },
+    {
+      "key": "logDirectory",
+      "label": "日志目录",
+      "group": "advanced",
+      "type": "path",
+      "arg": "{logDirectory}",
+      "desc": "按天滚动写日志的目录。"
+    },
+    {
+      "key": "traceOutput",
+      "label": "trace 输出文件",
+      "group": "advanced",
+      "type": "path",
+      "arg": "{traceOutput}",
+      "desc": "把每个请求的耗时明细写到指定文件（排障用）。"
+    },
+    {
+      "key": "output",
+      "label": "输出格式",
+      "group": "advanced",
+      "type": "select",
+      "arg": "{output}",
+      "default": "default",
+      "options": [
+        {
+          "value": "default",
+          "label": "default · 人类可读"
+        },
+        {
+          "value": "json",
+          "label": "json · 结构化日志"
+        }
+      ],
+      "desc": "日志输出格式。"
+    },
+    {
+      "key": "metrics",
+      "label": "指标监听地址",
+      "group": "advanced",
+      "type": "text",
+      "arg": "{metrics}",
+      "default": "localhost:0",
+      "desc": "Prometheus 指标监听地址，默认 localhost 随机端口；填 0 关闭。"
+    },
+    {
+      "key": "pidfile",
+      "label": "PID 文件",
+      "group": "advanced",
+      "type": "path",
+      "arg": "{pidfile}",
+      "desc": "把进程号写到指定文件。"
+    },
+    {
+      "key": "autoupdateFreq",
+      "label": "自动更新检查频率",
+      "group": "advanced",
+      "type": "text",
+      "arg": "{autoupdateFreq}",
+      "default": "24h",
+      "desc": "检查新版本的间隔。"
+    },
+    {
+      "key": "transportLoglevel",
+      "label": "传输层日志级别",
+      "group": "advanced",
+      "type": "text",
+      "arg": "{transportLoglevel}",
+      "desc": "QUIC/HTTP2 传输层单独设日志级别。"
+    },
+    {
+      "key": "features",
+      "label": "特性开关",
+      "group": "advanced",
+      "type": "text",
+      "arg": "--features",
+      "desc": "实验特性列表，逗号分隔，如 allow_remote_config。"
+    },
+    {
+      "key": "haConnections",
+      "label": "边缘连接数",
+      "group": "advanced",
+      "type": "number",
+      "arg": "{haConnections}",
+      "default": "4",
+      "desc": "与 Cloudflare 边缘保持的 QUIC/HTTP2 连接数（高并发时调大）。"
+    },
+    {
+      "key": "retries",
+      "label": "连接重试次数",
+      "group": "advanced",
+      "type": "number",
+      "arg": "{retries}",
+      "desc": "连接边缘失败时的重试次数。"
+    },
+    {
+      "key": "label",
+      "label": "自定义标签",
+      "group": "advanced",
+      "type": "text",
+      "arg": "{label}",
+      "desc": "给本地 cloudflared 日志加的标签（key=value 形式）。"
+    },
+    {
+      "key": "dnsResolverAddrs",
+      "label": "自定义 DNS 解析器",
+      "group": "advanced",
+      "type": "text",
+      "arg": "--dns-resolver-addrs",
+      "desc": "用指定 DNS 解析边缘地址，逗号分隔 IP。"
+    },
+    {
+      "key": "maxActiveFlows",
+      "label": "最大并发流",
+      "group": "advanced",
+      "type": "number",
+      "arg": "--max-active-flows",
+      "desc": "单个隧道允许的最大并发流数量（0 不限）。"
+    },
+    {
+      "key": "icmpv4Src",
+      "label": "ICMPv4 源地址",
+      "group": "advanced",
+      "type": "text",
+      "arg": "--icmpv4-src",
+      "desc": "ICMP 代理使用的源地址。"
+    },
+    {
+      "key": "icmpv6Src",
+      "label": "ICMPv6 源地址",
+      "group": "advanced",
+      "type": "text",
+      "arg": "--icmpv6-src",
+      "desc": "ICMPv6 代理使用的源地址。"
+    },
+    {
+      "key": "httpHostHeader",
+      "label": "上游 Host 头",
+      "group": "advanced",
+      "type": "text",
+      "arg": "--http-host-header",
+      "desc": "转发到本地服务时改写 Host 请求头。"
+    },
+    {
+      "key": "originServerName",
+      "label": "上游 TLS SNI",
+      "group": "advanced",
+      "type": "text",
+      "arg": "--origin-server-name",
+      "desc": "访问 https 本地服务时校验的证书域名（SNI）。"
+    },
+    {
+      "key": "unixSocket",
+      "label": "Unix Socket 路径",
+      "group": "advanced",
+      "type": "text",
+      "arg": "--unix-socket",
+      "desc": "把请求转发到本地 Unix socket 而不是 TCP。"
+    },
+    {
+      "key": "originCaPool",
+      "label": "上游 CA 证书",
+      "group": "advanced",
+      "type": "path",
+      "arg": "--origin-ca-pool",
+      "desc": "验证本地 https 服务证书用的自定义 CA。"
+    },
+    {
+      "key": "proxyAddress",
+      "label": "出站代理地址",
+      "group": "advanced",
+      "type": "text",
+      "arg": "--proxy-address",
+      "desc": "让 cloudflared 连接边缘时走 HTTP 代理（填 IP/主机名）。"
+    },
+    {
+      "key": "proxyPort",
+      "label": "出站代理端口",
+      "group": "advanced",
+      "type": "number",
+      "arg": "--proxy-port",
+      "desc": "上面出站代理的端口。"
+    },
+    {
+      "key": "proxyConnectTimeout",
+      "label": "代理连接超时",
+      "group": "advanced",
+      "type": "text",
+      "arg": "--proxy-connect-timeout",
+      "default": "30s",
+      "desc": "建立到上游代理连接的超时时间。"
+    },
+    {
+      "key": "proxyTlsTimeout",
+      "label": "代理 TLS 握手超时",
+      "group": "advanced",
+      "type": "text",
+      "arg": "--proxy-tls-timeout",
+      "default": "10s",
+      "desc": "与上游代理做 TLS 握手的超时时间。"
+    },
+    {
+      "key": "proxyTcpKeepalive",
+      "label": "代理 TCP Keepalive",
+      "group": "advanced",
+      "type": "text",
+      "arg": "--proxy-tcp-keepalive",
+      "default": "30s",
+      "desc": "到上游代理 TCP keepalive 间隔。"
+    },
+    {
+      "key": "proxyKeepaliveConnections",
+      "label": "代理长连接数",
+      "group": "advanced",
+      "type": "number",
+      "arg": "--proxy-keepalive-connections",
+      "default": "100",
+      "desc": "到上游代理保持的长连接数量。"
+    },
+    {
+      "key": "proxyKeepaliveTimeout",
+      "label": "代理长连接超时",
+      "group": "advanced",
+      "type": "text",
+      "arg": "--proxy-keepalive-timeout",
+      "default": "90s",
+      "desc": "代理长连接空闲超时时间。"
+    },
+    {
+      "key": "proxyConnectionTimeout",
+      "label": "代理请求超时",
+      "group": "advanced",
+      "type": "text",
+      "arg": "--proxy-connection-timeout",
+      "default": "30s",
+      "desc": "经代理发起请求的超时时间。"
+    },
+    {
+      "key": "proxyExpectContinueTimeout",
+      "label": "Expect-Continue 超时",
+      "group": "advanced",
+      "type": "text",
+      "arg": "--proxy-expect-continue-timeout",
+      "default": "1s",
+      "desc": "HTTP Expect: 100-continue 等待时间。"
+    },
+    {
+      "key": "noAutoupdate",
+      "label": "关闭自动更新",
+      "group": "advanced",
+      "type": "bool",
+      "flagOnly": true,
+      "env": "NO_AUTOUPDATE",
+      "desc": "通过环境变量 NO_AUTOUPDATE 传 true/false（cloudflared 的 tunnel 级开关，不能放在 run 后面）。"
+    },
+    {
+      "key": "noPrechecks",
+      "label": "跳过启动前检查",
+      "group": "advanced",
+      "type": "bool",
+      "flagOnly": true,
+      "env": "TUNNEL_NO_PRECHECKS",
+      "desc": "通过环境变量 TUNNEL_NO_PRECHECKS 传 true/false（cloudflared 的 tunnel 级开关，不能放在 run 后面）。"
+    },
+    {
+      "key": "postQuantum",
+      "label": "后量子加密",
+      "group": "advanced",
+      "type": "bool",
+      "arg": "--post-quantum",
+      "flagOnly": true,
+      "desc": "连接边缘启用后量子（PQ）密钥交换。"
+    },
+    {
+      "key": "noTlsVerify",
+      "label": "不校验上游证书",
+      "group": "advanced",
+      "type": "bool",
+      "arg": "--no-tls-verify",
+      "flagOnly": true,
+      "desc": "访问本地 https 服务时不校验证书（仅自签时用，会降低安全性）。"
+    },
+    {
+      "key": "noChunkedEncoding",
+      "label": "禁用分块编码",
+      "group": "advanced",
+      "type": "bool",
+      "arg": "--no-chunked-encoding",
+      "flagOnly": true,
+      "desc": "发往本地服务时不使用 chunked 传输编码。"
+    },
+    {
+      "key": "http2Origin",
+      "label": "上游用 HTTP/2",
+      "group": "advanced",
+      "type": "bool",
+      "arg": "--http2-origin",
+      "flagOnly": true,
+      "desc": "到本地服务的连接也走 HTTP/2。"
+    },
+    {
+      "key": "proxyNoHappyEyeballs",
+      "label": "关闭 Happy Eyeballs",
+      "group": "advanced",
+      "type": "bool",
+      "arg": "--proxy-no-happy-eyeballs",
+      "flagOnly": true,
+      "desc": "连代理时不并行尝试 IPv4/IPv6，直接按顺序尝试。"
+    },
+    {
+      "key": "socks5",
+      "label": "上游走 SOCKS5",
+      "group": "advanced",
+      "type": "bool",
+      "arg": "--socks5",
+      "flagOnly": true,
+      "desc": "把本地 origin 当作 SOCKS5 代理转发连接。"
+    },
+    {
+      "key": "bastion",
+      "label": "堡垒机模式",
+      "group": "advanced",
+      "type": "bool",
+      "arg": "--bastion",
+      "flagOnly": true,
+      "desc": "开启出站堡垒机转发（Bastion 模式）。"
+    },
+    {
+      "key": "helloWorld",
+      "label": "Hello World 模式",
+      "group": "advanced",
+      "type": "bool",
+      "arg": "--hello-world",
+      "flagOnly": true,
+      "desc": "不连隧道，只起一个返回 Hello World 的本地服务（测试用）。"
+    },
+    {
+      "key": "disablePathNormalization",
+      "label": "禁用路径规范化",
+      "group": "advanced",
+      "type": "bool",
+      "arg": "--disable-path-normalization",
+      "flagOnly": true,
+      "desc": "不对 URL 路径做规范化处理（保留 %2F 等原始写法）。"
+    }
+  ],
+  "notes": "Cloudflare Tunnel 客户端（cloudflared）。服务型进程，无本地监听端口，按进程是否存在判断状态；用 token-file 或 token 连接隧道。",
+  "order": 6.0,
+  "logoUrl": "https://avatars.githubusercontent.com/cloudflare?size=160",
+  "accentMode": "auto",
+  "update": {
+    "kind": "github-release",
+    "repo": "cloudflare/cloudflared",
+    "currentType": "cmd",
+    "currentRegex": "version\\s+([0-9.]+)",
+    "installType": "file",
+    "assetRegex": "^cloudflared-windows-amd64\\.exe$"
+  },
+  "deploy": {
+    "repo": "cloudflare/cloudflared",
+    "dir": "cloudflared"
+  }
+}
