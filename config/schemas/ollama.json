@@ -12,7 +12,8 @@
         "serve"
       ],
       "env": {
-        "OLLAMA_HOST": "{host}:{port}"
+        "OLLAMA_HOST": "{host}:{port}",
+        "PYTHONIOENCODING": "utf-8"
       },
       "elevated": false,
       "shell": false,
@@ -33,93 +34,133 @@
       "arg": "{host}",
       "env": null,
       "group": "basic",
-      "type": "select",
-      "desc": "Ollama 通过环境变量 OLLAMA_HOST={host}:{port} 绑定监听地址。0.0.0.0 会暴露给局域网，Ollama 默认没有身份认证，请勿在不可信网络使用。",
+      "type": "text",
+      "desc": "OLLAMA_HOST 的主机部分；模板会自动拼成 OLLAMA_HOST={host}:{port}。127.0.0.1 仅本机，0.0.0.0 允许局域网访问。",
       "flagOnly": false,
       "invert": false,
       "multi": false,
-      "default": "127.0.0.1",
-      "options": [
-        {
-          "value": "127.0.0.1",
-          "label": "127.0.0.1（仅本机）"
-        },
-        {
-          "value": "0.0.0.0",
-          "label": "0.0.0.0（允许局域网）"
-        }
-      ]
+      "default": "127.0.0.1"
     },
     {
       "key": "port",
-      "label": "端口",
+      "label": "监听端口",
       "arg": "{port}",
       "env": null,
       "group": "basic",
       "type": "number",
-      "desc": "Ollama API 端口，默认 11434；同时写入 OLLAMA_HOST 的端口部分。",
+      "desc": "OLLAMA_HOST 的端口部分；默认 11434。网页地址与状态检测端口会跟随此字段。",
       "flagOnly": false,
       "invert": false,
       "multi": false,
       "default": "11434"
     },
     {
-      "key": "modelsDir",
-      "label": "模型目录",
+      "key": "models",
+      "label": "模型保存目录",
       "arg": null,
       "env": "OLLAMA_MODELS",
       "group": "basic",
       "type": "folder",
-      "desc": "保存已拉取模型的目录（OLLAMA_MODELS）；留空使用用户目录默认 %USERPROFILE%\\.ollama\\models。模型较大时建议放到剩余空间充足的分区。",
+      "desc": "OLLAMA_MODELS：模型文件的保存目录；留空使用用户目录下 .ollama\\models。",
       "flagOnly": false,
       "invert": false,
       "multi": false
     },
     {
       "key": "keepAlive",
-      "label": "模型驻留时长",
+      "label": "模型驻留时间",
       "arg": null,
       "env": "OLLAMA_KEEP_ALIVE",
-      "group": "advanced",
+      "group": "basic",
       "type": "text",
-      "desc": "请求结束后模型在内存/显存中保留的时间（OLLAMA_KEEP_ALIVE），如 5m、30s、-1（常驻）、0（立即卸载）。",
+      "desc": "OLLAMA_KEEP_ALIVE：最后一次请求后模型在内存中保留多久，如 5m、1h；-1 永久保留，0 立即卸载。默认 5m。",
       "flagOnly": false,
       "invert": false,
-      "multi": false,
-      "default": "5m"
+      "multi": false
     },
     {
       "key": "contextLength",
       "label": "默认上下文长度",
       "arg": null,
       "env": "OLLAMA_CONTEXT_LENGTH",
-      "group": "advanced",
+      "group": "basic",
       "type": "number",
-      "desc": "未在 Modelfile/请求中指定上下文时使用的默认上下文长度（OLLAMA_CONTEXT_LENGTH），数值越大越占显存。",
+      "desc": "OLLAMA_CONTEXT_LENGTH：新加载模型的默认上下文 token 数；并发请求会按 OLLAMA_NUM_PARALLEL 倍增占用。",
       "flagOnly": false,
       "invert": false,
       "multi": false
     },
     {
       "key": "numParallel",
-      "label": "单模型并行请求数",
+      "label": "单模型并发数",
       "arg": null,
       "env": "OLLAMA_NUM_PARALLEL",
-      "group": "advanced",
+      "group": "basic",
       "type": "number",
-      "desc": "每个模型可同时处理的请求数（OLLAMA_NUM_PARALLEL）；增大可提升吞吐但会成倍增加 KV 缓存占用。",
+      "desc": "OLLAMA_NUM_PARALLEL：每个模型同时处理的最大请求数；0/留空由后端自动决定，调大更占显存/内存。",
       "flagOnly": false,
       "invert": false,
       "multi": false
     },
     {
       "key": "maxLoadedModels",
-      "label": "最大并发加载模型数",
+      "label": "最大同时加载模型数",
       "arg": null,
       "env": "OLLAMA_MAX_LOADED_MODELS",
+      "group": "basic",
+      "type": "number",
+      "desc": "OLLAMA_MAX_LOADED_MODELS：内存/显存允许时同时加载的最大模型数；留空默认 3×GPU 数或 3。",
+      "flagOnly": false,
+      "invert": false,
+      "multi": false
+    },
+    {
+      "key": "flashAttention",
+      "label": "Flash Attention",
+      "arg": null,
+      "env": "OLLAMA_FLASH_ATTENTION",
+      "group": "basic",
+      "type": "bool",
+      "desc": "OLLAMA_FLASH_ATTENTION：启用 Flash Attention 以减少注意力显存占用；true 开启，false 关闭，留空用 Ollama 默认。",
+      "flagOnly": false,
+      "invert": false,
+      "multi": false,
+      "default": "true"
+    },
+    {
+      "key": "kvCacheType",
+      "label": "KV 缓存类型",
+      "arg": null,
+      "env": "OLLAMA_KV_CACHE_TYPE",
+      "group": "advanced",
+      "type": "select",
+      "desc": "OLLAMA_KV_CACHE_TYPE：KV 缓存量化类型，f16 默认，q8_0 省显存，q4_0 更省但质量可能下降。",
+      "flagOnly": false,
+      "invert": false,
+      "multi": false,
+      "options": [
+        {
+          "value": "f16",
+          "label": "f16"
+        },
+        {
+          "value": "q8_0",
+          "label": "q8_0"
+        },
+        {
+          "value": "q4_0",
+          "label": "q4_0"
+        }
+      ]
+    },
+    {
+      "key": "gpuOverhead",
+      "label": "GPU 额外保留字节",
+      "arg": null,
+      "env": "OLLAMA_GPU_OVERHEAD",
       "group": "advanced",
       "type": "number",
-      "desc": "同时驻留在内存/显存中的模型数量上限（OLLAMA_MAX_LOADED_MODELS）。",
+      "desc": "OLLAMA_GPU_OVERHEAD：每张 GPU 预留的显存字节数，给桌面/其它程序留空间。",
       "flagOnly": false,
       "invert": false,
       "multi": false
@@ -131,106 +172,365 @@
       "env": "OLLAMA_MAX_QUEUE",
       "group": "advanced",
       "type": "number",
-      "desc": "等待处理的请求队列上限（OLLAMA_MAX_QUEUE），默认 512。",
-      "flagOnly": false,
-      "invert": false,
-      "multi": false,
-      "default": "512"
-    },
-    {
-      "key": "origins",
-      "label": "允许跨域来源",
-      "arg": null,
-      "env": "OLLAMA_ORIGINS",
-      "group": "advanced",
-      "type": "text",
-      "desc": "允许访问 Ollama API 的浏览器来源（OLLAMA_ORIGINS），多个来源用逗号分隔；如需在网页应用中直连本机 API 再配置。",
+      "desc": "OLLAMA_MAX_QUEUE：服务繁忙时允许排队的请求上限，超出后拒绝新请求；默认 512。",
       "flagOnly": false,
       "invert": false,
       "multi": false
     },
     {
-      "key": "flashAttention",
-      "label": "Flash Attention",
+      "key": "origins",
+      "label": "允许的跨域来源",
       "arg": null,
-      "env": "OLLAMA_FLASH_ATTENTION",
+      "env": "OLLAMA_ORIGINS",
       "group": "advanced",
-      "type": "bool",
-      "desc": "启用 Flash Attention 可降低显存占用并提升长上下文速度（OLLAMA_FLASH_ATTENTION）；需模型/显卡支持。",
+      "type": "text",
+      "desc": "OLLAMA_ORIGINS：允许访问 Ollama API 的浏览器来源，多个用逗号分隔，如 http://localhost:*；* 允许全部。",
       "flagOnly": false,
       "invert": false,
-      "multi": false,
-      "default": "false"
+      "multi": false
     },
     {
-      "key": "kvCacheType",
-      "label": "K/V 缓存量化类型",
+      "key": "schedSpread",
+      "label": "跨 GPU 分散调度",
       "arg": null,
-      "env": "OLLAMA_KV_CACHE_TYPE",
+      "env": "OLLAMA_SCHED_SPREAD",
+      "group": "advanced",
+      "type": "bool",
+      "desc": "OLLAMA_SCHED_SPREAD：true 时把模型分散调度到所有可用 GPU，而不是尽量塞进单卡。",
+      "flagOnly": false,
+      "invert": false,
+      "multi": false
+    },
+    {
+      "key": "noCloud",
+      "label": "禁用云端功能",
+      "arg": null,
+      "env": "OLLAMA_NO_CLOUD",
+      "group": "advanced",
+      "type": "bool",
+      "desc": "OLLAMA_NO_CLOUD：true 时禁用 Ollama 云端模型/云连接功能，只走本地推理。",
+      "flagOnly": false,
+      "invert": false,
+      "multi": false
+    },
+    {
+      "key": "debug",
+      "label": "调试日志级别",
+      "arg": null,
+      "env": "OLLAMA_DEBUG",
       "group": "advanced",
       "type": "select",
-      "desc": "KV 缓存精度（OLLAMA_KV_CACHE_TYPE）：f16 精度最高，q8_0 省显存，q4_0 更省但可能降低质量。",
+      "desc": "OLLAMA_DEBUG：0/false=INFO（默认），1/true=DEBUG，2=TRACE；排障时可设为 1 或 2。",
       "flagOnly": false,
       "invert": false,
       "multi": false,
-      "default": "f16",
       "options": [
         {
-          "value": "f16",
-          "label": "f16（高精度）"
+          "value": "0",
+          "label": "0"
         },
         {
-          "value": "q8_0",
-          "label": "q8_0（8-bit，省显存）"
+          "value": "1",
+          "label": "1"
         },
         {
-          "value": "q4_0",
-          "label": "q4_0（4-bit，更省显存）"
+          "value": "2",
+          "label": "2"
         }
       ]
     },
     {
+      "key": "debugLogRequests",
+      "label": "记录推理请求到磁盘",
+      "arg": null,
+      "env": "OLLAMA_DEBUG_LOG_REQUESTS",
+      "group": "advanced",
+      "type": "bool",
+      "desc": "OLLAMA_DEBUG_LOG_REQUESTS：true 时把推理请求写入磁盘用于回放/调试，可能占用较多空间。",
+      "flagOnly": false,
+      "invert": false,
+      "multi": false
+    },
+    {
+      "key": "loadTimeout",
+      "label": "加载超时",
+      "arg": null,
+      "env": "OLLAMA_LOAD_TIMEOUT",
+      "group": "advanced",
+      "type": "text",
+      "desc": "OLLAMA_LOAD_TIMEOUT：模型加载卡住时的超时时间，如 5m、10m；0 或负数表示无限。",
+      "flagOnly": false,
+      "invert": false,
+      "multi": false
+    },
+    {
+      "key": "noprune",
+      "label": "禁用自动清理",
+      "arg": null,
+      "env": "OLLAMA_NOPRUNE",
+      "group": "advanced",
+      "type": "bool",
+      "desc": "OLLAMA_NOPRUNE：true 时禁用模型 blob 与 KV 缓存的自动清理，避免自动删除文件。",
+      "flagOnly": false,
+      "invert": false,
+      "multi": false
+    },
+    {
+      "key": "goTemplate",
+      "label": "Modelfile 模板渲染",
+      "arg": null,
+      "env": "OLLAMA_GO_TEMPLATE",
+      "group": "advanced",
+      "type": "bool",
+      "desc": "OLLAMA_GO_TEMPLATE：true 时启用 Go 模板渲染 Modelfile TEMPLATE；留空用默认行为。",
+      "flagOnly": false,
+      "invert": false,
+      "multi": false
+    },
+    {
+      "key": "auth",
+      "label": "启用本地鉴权",
+      "arg": null,
+      "env": "OLLAMA_AUTH",
+      "group": "advanced",
+      "type": "bool",
+      "desc": "OLLAMA_AUTH：true 时启用 Ollama 客户端与服务器之间的鉴权；一般本机使用留空即可。",
+      "flagOnly": false,
+      "invert": false,
+      "multi": false
+    },
+    {
+      "key": "vulkan",
+      "label": "Vulkan 后端",
+      "arg": null,
+      "env": "OLLAMA_VULKAN",
+      "group": "advanced",
+      "type": "bool",
+      "desc": "OLLAMA_VULKAN：true 启用 Vulkan 后端发现；false 关闭。留空由 Ollama 决定。",
+      "flagOnly": false,
+      "invert": false,
+      "multi": false
+    },
+    {
+      "key": "igpuEnable",
+      "label": "允许核显参与推理",
+      "arg": null,
+      "env": "OLLAMA_IGPU_ENABLE",
+      "group": "advanced",
+      "type": "bool",
+      "desc": "OLLAMA_IGPU_ENABLE：true 时允许选用集成显卡参与推理；false 禁止。",
+      "flagOnly": false,
+      "invert": false,
+      "multi": false
+    },
+    {
+      "key": "createRemote",
+      "label": "强制远程创建模型",
+      "arg": null,
+      "env": "OLLAMA_CREATE_REMOTE",
+      "group": "advanced",
+      "type": "bool",
+      "desc": "OLLAMA_CREATE_REMOTE：true 时即使连接本机服务也通过服务端 API 创建模型。",
+      "flagOnly": false,
+      "invert": false,
+      "multi": false
+    },
+    {
+      "key": "noHistory",
+      "label": "禁用命令历史",
+      "arg": null,
+      "env": "OLLAMA_NOHISTORY",
+      "group": "advanced",
+      "type": "bool",
+      "desc": "OLLAMA_NOHISTORY：true 时不写入交互式命令行历史。",
+      "flagOnly": false,
+      "invert": false,
+      "multi": false
+    },
+    {
+      "key": "maxTransferStreams",
+      "label": "最大并发传输流",
+      "arg": null,
+      "env": "OLLAMA_MAX_TRANSFER_STREAMS",
+      "group": "advanced",
+      "type": "number",
+      "desc": "OLLAMA_MAX_TRANSFER_STREAMS：safetensors 模型上传/下载时的最大并发传输流数量；默认 4。",
+      "flagOnly": false,
+      "invert": false,
+      "multi": false
+    },
+    {
+      "key": "kvCacheDir",
+      "label": "KV 持久缓存目录",
+      "arg": null,
+      "env": "OLLAMA_KV_CACHE_DIR",
+      "group": "advanced",
+      "type": "folder",
+      "desc": "OLLAMA_KV_CACHE_DIR：持久化对话缓存目录（主要为 MLX 平台使用）。",
+      "flagOnly": false,
+      "invert": false,
+      "multi": false
+    },
+    {
+      "key": "kvCacheDiskSize",
+      "label": "KV 磁盘缓存大小",
+      "arg": null,
+      "env": "OLLAMA_KV_CACHE_DISK_SIZE",
+      "group": "advanced",
+      "type": "text",
+      "desc": "OLLAMA_KV_CACHE_DISK_SIZE：KV 磁盘缓存上限（字节或总磁盘百分比），0 禁用持久化。",
+      "flagOnly": false,
+      "invert": false,
+      "multi": false
+    },
+    {
+      "key": "kvCacheDiskTtl",
+      "label": "KV 磁盘缓存保留时间",
+      "arg": null,
+      "env": "OLLAMA_KV_CACHE_DISK_TTL",
+      "group": "advanced",
+      "type": "text",
+      "desc": "OLLAMA_KV_CACHE_DISK_TTL：未使用的磁盘 KV 检查点保留时长。",
+      "flagOnly": false,
+      "invert": false,
+      "multi": false
+    },
+    {
       "key": "kvCachePolicy",
-      "label": "对话缓存策略",
+      "label": "KV 空闲内存策略",
       "arg": null,
       "env": "OLLAMA_KV_CACHE_POLICY",
       "group": "advanced",
       "type": "select",
-      "desc": "多轮对话中 KV 缓存的保留策略（OLLAMA_KV_CACHE_POLICY）。",
+      "desc": "OLLAMA_KV_CACHE_POLICY：balanced 平衡、lean 精简、warm 保留更多缓存。",
       "flagOnly": false,
       "invert": false,
       "multi": false,
-      "default": "balanced",
       "options": [
         {
           "value": "balanced",
-          "label": "balanced（默认）"
+          "label": "balanced"
         },
         {
           "value": "lean",
-          "label": "lean（优先释放）"
+          "label": "lean"
         },
         {
           "value": "warm",
-          "label": "warm（优先速度）"
+          "label": "warm"
         }
       ]
     },
     {
-      "key": "debug",
-      "label": "调试日志",
+      "key": "llmLibrary",
+      "label": "推理库路径",
       "arg": null,
-      "env": "OLLAMA_DEBUG",
+      "env": "OLLAMA_LLM_LIBRARY",
       "group": "advanced",
-      "type": "bool",
-      "desc": "开启后输出更详细的调试日志（OLLAMA_DEBUG），排障时使用。",
+      "type": "text",
+      "desc": "OLLAMA_LLM_LIBRARY：指定使用的 GGML/llama.cpp 推理库名称或路径。",
       "flagOnly": false,
       "invert": false,
-      "multi": false,
-      "default": "false"
+      "multi": false
+    },
+    {
+      "key": "editor",
+      "label": "编辑器命令",
+      "arg": null,
+      "env": "OLLAMA_EDITOR",
+      "group": "advanced",
+      "type": "text",
+      "desc": "OLLAMA_EDITOR：ollama edit 等命令使用的编辑器路径。",
+      "flagOnly": false,
+      "invert": false,
+      "multi": false
+    },
+    {
+      "key": "remotes",
+      "label": "远程 Ollama 地址",
+      "arg": null,
+      "env": "OLLAMA_REMOTES",
+      "group": "advanced",
+      "type": "text",
+      "desc": "OLLAMA_REMOTES：额外远程 Ollama 服务地址列表（用于云端/分布式模型管理）。",
+      "flagOnly": false,
+      "invert": false,
+      "multi": false
+    },
+    {
+      "key": "cudaVisibleDevices",
+      "label": "CUDA 可见显卡",
+      "arg": null,
+      "env": "CUDA_VISIBLE_DEVICES",
+      "group": "advanced",
+      "type": "text",
+      "desc": "CUDA_VISIBLE_DEVICES：NVIDIA 平台使用的 GPU 编号，如 0 或 0,1；留空使用全部。",
+      "flagOnly": false,
+      "invert": false,
+      "multi": false
+    },
+    {
+      "key": "hipVisibleDevices",
+      "label": "HIP 可见显卡",
+      "arg": null,
+      "env": "HIP_VISIBLE_DEVICES",
+      "group": "advanced",
+      "type": "text",
+      "desc": "HIP_VISIBLE_DEVICES：AMD HIP 平台使用的 GPU 编号。",
+      "flagOnly": false,
+      "invert": false,
+      "multi": false
+    },
+    {
+      "key": "rocrVisibleDevices",
+      "label": "ROCr 可见显卡",
+      "arg": null,
+      "env": "ROCR_VISIBLE_DEVICES",
+      "group": "advanced",
+      "type": "text",
+      "desc": "ROCR_VISIBLE_DEVICES：ROCm/HIP 运行时可见的 GPU 编号。",
+      "flagOnly": false,
+      "invert": false,
+      "multi": false
+    },
+    {
+      "key": "vkVisibleDevices",
+      "label": "Vulkan 可见显卡",
+      "arg": null,
+      "env": "GGML_VK_VISIBLE_DEVICES",
+      "group": "advanced",
+      "type": "text",
+      "desc": "GGML_VK_VISIBLE_DEVICES：Vulkan/GGML 后端可见的 GPU 编号。",
+      "flagOnly": false,
+      "invert": false,
+      "multi": false
+    },
+    {
+      "key": "gpuDeviceOrdinal",
+      "label": "GPU 设备序号",
+      "arg": null,
+      "env": "GPU_DEVICE_ORDINAL",
+      "group": "advanced",
+      "type": "text",
+      "desc": "GPU_DEVICE_ORDINAL：旧版 AMD OpenCL 设备序号。",
+      "flagOnly": false,
+      "invert": false,
+      "multi": false
+    },
+    {
+      "key": "hsaOverrideGfxVersion",
+      "label": "HSA GFX 版本覆盖",
+      "arg": null,
+      "env": "HSA_OVERRIDE_GFX_VERSION",
+      "group": "advanced",
+      "type": "text",
+      "desc": "HSA_OVERRIDE_GFX_VERSION：AMD ROCm/HIP 不识别显卡时强制指定架构版本，如 10.3.0。",
+      "flagOnly": false,
+      "invert": false,
+      "multi": false
     }
   ],
-  "notes": "Ollama 服务端（ollama serve），默认监听 127.0.0.1:11434，无内置 Web UI，但提供 REST/OpenAI 兼容 API（/api、/v1）及根路径健康提示。模板采用 Windows amd64 zip 便携包部署到程序数据目录，首次部署从官方 Release 下载 ollama-windows-amd64.zip，更新覆盖解压。AMD 显卡可另下载同版本 ollama-windows-amd64-rocm.zip 叠加到安装目录。",
+  "notes": "Ollama Windows 服务（ollama.exe serve），默认 127.0.0.1:11434。host/port 会拼进 OLLAMA_HOST；其余字段覆盖 Ollama 服务端全部环境变量（见官方 envconfig/config.go），留空即不设置并使用 Ollama 默认值。",
   "order": 10,
   "logoUrl": "https://raw.githubusercontent.com/ollama/ollama/main/docs/images/logo.png",
   "accentMode": "auto",

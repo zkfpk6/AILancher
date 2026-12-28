@@ -49,3 +49,8 @@
 
 - 内置模板清单由 8 个扩充到 14 个；远端刷新仍以 GitHub `main` 的 `config/schemas/index.json` 为准，新增模板同样随清单同步。
 - `full_suite::schemas_builtins_are_valid_and_have_web_and_deploy_invariants` 已按 14 个模板校验结构、Web 访问与部署不变量。
+
+## v1.6.23 补充
+
+- 每次打开程序都自动在后台从 GitHub 拉取最新模板与缺失图标，并实时显示阶段、完成数与进度条。
+- 运行日志写入 `logs/app.log`（4MB 轮转），用于定位启动、同步、部署与更新问题。

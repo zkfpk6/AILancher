@@ -476,10 +476,11 @@ impl<'a> InstanceWriter<'a> {
         to_dir: Option<&str>,
     ) -> Result<(), String> {
         let dir_s = dir.to_string_lossy().to_string();
-        if let Some((inst_path, wrapped)) = crate::svcgen::find_service_file(&self.def.id, self.paths) {
+        let found = crate::svcgen::find_service_file(&self.def.id, self.paths);
+        let mut inst: ServiceDef = if let Some((inst_path, wrapped)) = found {
             let text = fs::read_to_string(&inst_path).map_err(|e| e.to_string())?;
             let cleaned = crate::config::sanitize_json(&text);
-            let mut inst: ServiceDef = if wrapped {
+            if wrapped {
                 let v: serde_json::Value = serde_json::from_str(&cleaned).map_err(|e| crate::tf!("读取服务实例失败：{e}"))?;
                 let el = v
                     .get("services")
@@ -496,33 +497,56 @@ impl<'a> InstanceWriter<'a> {
                 serde_json::from_value(el.clone()).map_err(|e| crate::tf!("读取服务实例失败：{e}"))?
             } else {
                 serde_json::from_str(&cleaned).map_err(|e| crate::tf!("读取服务实例失败：{e}"))?
+            }
+        } else {
+            // 实例文件丢失时部署曾成功但服务不出现；这里自动补建实例，保证部署结果可见。
+            let existing = crate::config::ConfigStore::new(self.paths.clone()).load_services();
+            let order = existing.iter().map(|d| d.order).fold(0.0_f64, f64::max) + 10.0;
+            let inst = ServiceDef {
+                id: self.def.id.clone(),
+                schema: Some(
+                    self.def
+                        .schema
+                        .clone()
+                        .filter(|s| !s.trim().is_empty())
+                        .unwrap_or_else(|| self.def.id.clone()),
+                ),
+                order,
+                ..Default::default()
             };
-            inst.cwd = Some(cwd.to_string_lossy().to_string());
-            if inst.processes.is_empty() {
+            let dir_svc = self.paths.services_dir();
+            fs::create_dir_all(&dir_svc).map_err(|e| e.to_string())?;
+            let json = serde_json::to_string_pretty(&inst).map_err(|e| e.to_string())?;
+            fs::write(dir_svc.join(format!("{}.json", inst.id)), json).map_err(|e| e.to_string())?;
+            inst
+        };
+        inst.cwd = Some(cwd.to_string_lossy().to_string());
+        if inst.processes.is_empty() {
+            inst.processes.push(Default::default());
+        }
+        if let Some(exe) = exe_abs {
+            inst.processes[0].exe = exe.to_string();
+        }
+        inst.processes[0].cwd = Some(cwd.to_string_lossy().to_string());
+        for (i, exe) in secondary_abs.iter().enumerate() {
+            let idx = i + 1;
+            if inst.processes.len() <= idx {
                 inst.processes.push(Default::default());
             }
-            if let Some(exe) = exe_abs {
-                inst.processes[0].exe = exe.to_string();
+            inst.processes[idx].exe = exe.clone();
+            inst.processes[idx].cwd = Some(cwd.to_string_lossy().to_string());
+        }
+        if let Some(vp) = version_path.filter(|s| !s.trim().is_empty()) {
+            let vp_path = safe_join(dir, vp).ok_or_else(|| crate::i18n::tr("模板 deploy.versionPath 路径不合法").to_string())?;
+            let u = inst.update.get_or_insert_with(Default::default);
+            u.current_path = Some(vp_path.to_string_lossy().to_string());
+        } else if let Some(exe) = exe_abs {
+            let u = inst.update.get_or_insert_with(Default::default);
+            if u.current_path.as_deref().unwrap_or("").trim().is_empty() {
+                u.current_path = Some(exe.to_string());
             }
-            inst.processes[0].cwd = Some(cwd.to_string_lossy().to_string());
-            for (i, exe) in secondary_abs.iter().enumerate() {
-                let idx = i + 1;
-                if inst.processes.len() <= idx {
-                    inst.processes.push(Default::default());
-                }
-                inst.processes[idx].exe = exe.clone();
-                inst.processes[idx].cwd = Some(cwd.to_string_lossy().to_string());
-            }
-            if let Some(vp) = version_path.filter(|s| !s.trim().is_empty()) {
-                let vp_path = safe_join(dir, vp).ok_or_else(|| crate::i18n::tr("模板 deploy.versionPath 路径不合法").to_string())?;
-                let u = inst.update.get_or_insert_with(Default::default);
-                u.current_path = Some(vp_path.to_string_lossy().to_string());
-            } else if let Some(exe) = exe_abs {
-                let u = inst.update.get_or_insert_with(Default::default);
-                if u.current_path.as_deref().unwrap_or("").trim().is_empty() {
-                    u.current_path = Some(exe.to_string());
-                }
-            }
+        }
+        {
             let u = inst.update.get_or_insert_with(Default::default);
             if let Some(p) = to_path.filter(|s| !s.is_empty()) {
                 u.to_path = Some(p.to_string());
@@ -539,8 +563,8 @@ impl<'a> InstanceWriter<'a> {
                     u.command_args = Some(resolved);
                 }
             }
-            crate::svcgen::save_service_definition(&self.def.id, &inst, self.paths)?;
         }
+        crate::svcgen::save_service_definition(&self.def.id, &inst, self.paths)?;
         let field_tpl: BTreeMap<String, String> = self
             .def
             .deploy
@@ -1031,14 +1055,10 @@ pub fn deploy_service_with_events(
                 dir.display()
             ));
         }
-        if dir.is_dir() {
-            let non_empty = fs::read_dir(&dir).map(|mut it| it.next().is_some()).unwrap_or(false);
-            if non_empty && !dir.join(".ail-deployed").is_file() {
-                return Err(crate::tf!("目标目录已存在且非空：{}", dir.display()));
-            }
+        if dir.is_dir() && !dir.join(".ail-deployed").is_file() {
+            emit(TaskEvent::Log(crate::i18n::tr("检测到上次部署遗留的目录（缺少部署标记），本次将直接覆盖重装").into()));
         }
-        let fresh_dir = !dir.is_dir()
-            || fs::read_dir(&dir).map(|mut it| it.next().is_none()).unwrap_or(true);
+        let fresh_dir = !dir.is_dir();
         match deploy_release(def, paths, settings, &dir, upd, &mut log_lines, emit) {
             Ok(msg) => {
                 emit(TaskEvent::Stage {

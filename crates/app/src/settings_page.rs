@@ -1397,28 +1397,49 @@ fn tab_ai(
                                 .text_size(px(13.5))
                                 .font_weight(FontWeight::SEMIBOLD)
                                 .text_color(pal.on_surface)
-                                .child(ail_core::i18n::tr("Basalt 本地模型服务")),
+                                .child(ail_core::i18n::tr("本地模型服务（Basalt / Ollama）")),
                         ),
                 )
-                .child(widgets::btn_id(
-                    pal,
-                    "set-basalt-fill",
-                    BtnKind::Filled,
-                    Some("download"),
-                    if root.basalt_busy { ail_core::i18n::tr("正在读取 Basalt…") } else { ail_core::i18n::tr("从 Basalt 一键填入") },
-                    true,
-                    !root.basalt_busy,
-                    {
-                        let ow = owner.clone();
-                        move |_ev, _w, cx| {
-                            ow.update(cx, |r, cx| r.fill_from_basalt(cx)).ok();
-                        }
-                    },
-                )),
+                .child(
+                    div()
+                        .flex()
+                        .items_center()
+                        .gap(px(8.0))
+                        .child(widgets::btn_id(
+                            pal,
+                            "set-basalt-fill",
+                            BtnKind::Tonal,
+                            Some("download"),
+                            if root.basalt_busy { ail_core::i18n::tr("正在读取本地模型服务…") } else { ail_core::i18n::tr("从 Basalt 填入") },
+                            true,
+                            !root.basalt_busy,
+                            {
+                                let ow = owner.clone();
+                                move |_ev, _w, cx| {
+                                    ow.update(cx, |r, cx| r.fill_from_basalt(cx)).ok();
+                                }
+                            },
+                        ))
+                        .child(widgets::btn_id(
+                            pal,
+                            "set-ollama-fill",
+                            BtnKind::Filled,
+                            Some("download"),
+                            if root.basalt_busy { ail_core::i18n::tr("正在读取本地模型服务…") } else { ail_core::i18n::tr("从 Ollama 填入") },
+                            true,
+                            !root.basalt_busy,
+                            {
+                                let ow = owner.clone();
+                                move |_ev, _w, cx| {
+                                    ow.update(cx, |r, cx| r.fill_from_ollama(cx)).ok();
+                                }
+                            },
+                        )),
+                ),
         )
         .child(uf::desc_text(
             pal,
-            ail_core::i18n::tr("自动读取本机 Basalt 配置里的 Web 端口、API Key 与默认/最近模型，填入下面接口地址、密钥与模型名称，随后可点「自动获取」核对模型列表。"),
+            ail_core::i18n::tr("自动读取本机 Basalt（Web 端口、API Key、默认/最近模型）或 Ollama（服务地址与已加载/已安装模型）；Ollama 会填入 OpenAI 兼容地址 /v1 与占位密钥 ollama。填入后可点「自动获取」核对模型列表。"),
         ));
     if let Some((ok, msg)) = &root.basalt_msg {
         basalt_card = basalt_card.child(
@@ -1837,6 +1858,25 @@ fn tab_files(root: &Root, pal: &Palette, owner: &WeakEntity<Root>) -> AnyElement
         let mut tbox = div().mb(px(8.0)).flex().flex_col().gap(px(2.0));
         for line in tsm.1.lines() {
             tbox = tbox.child(div().text_size(px(11.5)).text_color(col_t).child(line.to_string()));
+        }
+        if root.template_sync_total > 0 {
+            let frac = (root.template_sync_done as f32 / root.template_sync_total as f32).clamp(0.0, 1.0);
+            tbox = tbox.child(
+                div()
+                    .mt(px(5.0))
+                    .w_full()
+                    .h(px(5.0))
+                    .rounded(px(99.0))
+                    .bg(pal.surface_2)
+                    .overflow_hidden()
+                    .child(
+                        div()
+                            .w(arc_gpui::gpui_kit::Length::Definite(arc_gpui::gpui_kit::DefiniteLength::Fraction(frac)))
+                            .h_full()
+                            .rounded(px(99.0))
+                            .bg(pal.p),
+                    ),
+            );
         }
         col = col.child(tbox);
     }

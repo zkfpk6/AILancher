@@ -143,6 +143,17 @@ pub fn sync_from_github(
     settings: &AppSettings,
     force_icons: bool,
 ) -> Result<TemplateSyncSummary, String> {
+    sync_from_github_with_progress(paths, settings, force_icons, &|_, _, _| {})
+}
+
+/// 带进度的模板同步：`progress(done, total, stage)`；total 为 0 表示仍在读取清单、总数未知。
+pub fn sync_from_github_with_progress(
+    paths: &AppPaths,
+    settings: &AppSettings,
+    force_icons: bool,
+    progress: &(dyn Fn(usize, usize, &str) + Sync),
+) -> Result<TemplateSyncSummary, String> {
+    progress(0, 0, crate::i18n::tr("正在读取远端模板清单…"));
     let client = HttpClient::new(settings);
     let names = list_remote_schema_names(&client)?;
     let dir = paths.schemas_dir();
@@ -150,6 +161,8 @@ pub fn sync_from_github(
 
     let mut summary = TemplateSyncSummary::default();
     let mut seen: BTreeSet<String> = BTreeSet::new();
+    let total = names.len() + 1;
+    let mut done = 0usize;
     for name in names {
         let raw_url = format!(
             "https://raw.githubusercontent.com/{SELF_REPO}/{SELF_BRANCH}/config/schemas/{name}"
@@ -158,16 +171,22 @@ pub fn sync_from_github(
             Ok(r) => r,
             Err(e) => {
                 summary.errors.push(format!("{name}: {e}"));
+                done += 1;
+                progress(done, total, &crate::tf!("正在拉取模板：{}", name));
                 continue;
             }
         };
         if !resp.ok() {
             summary.errors.push(format!("{name}: HTTP {}", resp.status));
+            done += 1;
+            progress(done, total, &crate::tf!("正在拉取模板：{}", name));
             continue;
         }
         let text = resp.text();
         let Some(def) = crate::schemas::parse_schema_text(&text) else {
             summary.errors.push(format!("{name}: 模板 JSON 格式无效"));
+            done += 1;
+            progress(done, total, &crate::tf!("正在拉取模板：{}", name));
             continue;
         };
         let target = dir.join(&name);
@@ -175,23 +194,30 @@ pub fn sync_from_github(
         if old != text {
             if let Err(e) = write_atomic(&target, text.as_bytes()) {
                 summary.errors.push(format!("{name}: 写入失败 {e}"));
+                done += 1;
+                progress(done, total, &crate::tf!("正在拉取模板：{}", name));
                 continue;
             }
             summary.updated += 1;
         }
         seen.insert(def.id.to_lowercase());
         summary.templates += 1;
+        done += 1;
+        progress(done, total, &crate::tf!("正在拉取模板：{}", name));
     }
     if summary.templates == 0 && !summary.errors.is_empty() {
         return Err(crate::tf!("拉取模板失败：{}", summary.errors[0]));
     }
 
     // 模板已落盘后再拉图标；图标缓存与模板同目录树（config/schemas/icons/）。
+    let all_total = total + summary.templates;
     let logo_svc = Arc::new(LogoService::new(&paths.logos_dir()));
     for schema in crate::schemas::load_schemas(paths) {
         if !seen.contains(&schema.id.to_lowercase()) {
             continue;
         }
+        done += 1;
+        progress(done, all_total, &crate::tf!("正在拉取图标：{}", schema.name));
         let info = logo_svc.fetch_one(&schema, None, settings, force_icons);
         if info.data_url.is_some() {
             summary.logos_ok += 1;
@@ -203,6 +229,7 @@ pub fn sync_from_github(
             ));
         }
     }
+    progress(all_total, all_total, crate::i18n::tr("模板与图标同步完成"));
     Ok(summary)
 }
 

@@ -13,7 +13,12 @@
         "--no-tui",
         "--yes"
       ],
-      "env": {},
+      "env": {
+        "HTTP_PROXY": "",
+        "HTTPS_PROXY": "",
+        "ALL_PROXY": "",
+        "NO_PROXY": "github.com,.github.com,.githubusercontent.com,127.0.0.1,localhost"
+      },
       "elevated": false,
       "shell": false,
       "cwd": null
@@ -28,13 +33,38 @@
   "web": "http://127.0.0.1:8082",
   "fields": [
     {
+      "key": "preset",
+      "label": "预设名称",
+      "arg": "--preset",
+      "env": null,
+      "group": "basic",
+      "type": "text",
+      "desc": "--preset：启动已保存的预设（如 IQ3_XXS 128K）；其它参数会覆盖本次启动。",
+      "flagOnly": false,
+      "invert": false,
+      "multi": false
+    },
+    {
+      "key": "model",
+      "label": "模型/量化包",
+      "arg": "--model",
+      "env": null,
+      "group": "basic",
+      "type": "text",
+      "desc": "--model：模型规格或量化包，如 iq3_xxs、q2_0、ud-q4_k_xl；大小写不敏感。",
+      "flagOnly": false,
+      "invert": false,
+      "multi": false,
+      "default": "q2_0"
+    },
+    {
       "key": "family",
       "label": "模型家族",
       "arg": "--family",
       "env": null,
       "group": "basic",
       "type": "select",
-      "desc": "Strata 支持的模型家族；保留官方默认 qwen 即可，切换家族会影响可用模型/量化包。",
+      "desc": "--family：模型家族（qwen、swift、coder、gyro、nvfp4、qwen36、unsloth 等），切换后需选对应模型规格。",
       "flagOnly": false,
       "invert": false,
       "multi": false,
@@ -45,20 +75,16 @@
           "label": "qwen"
         },
         {
+          "value": "swift",
+          "label": "swift"
+        },
+        {
           "value": "coder",
           "label": "coder"
         },
         {
-          "value": "unsloth",
-          "label": "unsloth"
-        },
-        {
           "value": "gyro",
           "label": "gyro"
-        },
-        {
-          "value": "swift",
-          "label": "swift"
         },
         {
           "value": "nvfp4",
@@ -67,74 +93,33 @@
         {
           "value": "qwen36",
           "label": "qwen36"
+        },
+        {
+          "value": "unsloth",
+          "label": "unsloth"
         }
       ]
     },
     {
-      "key": "model",
-      "label": "量化/包型号",
-      "arg": "--model",
+      "key": "modelPath",
+      "label": "已有模型路径",
+      "arg": "--model-path",
       "env": null,
       "group": "basic",
-      "type": "text",
-      "desc": "对应模型家族的量化或打包型号，例如 q2_0；首次启动会按该型号下载适配本机 GPU 的引擎和权重。",
+      "type": "path",
+      "desc": "--model-path：使用已下载的模型目录（分片目录）或单个 .gguf / .strata 文件，跳过自动下载。",
       "flagOnly": false,
       "invert": false,
-      "multi": false,
-      "default": "q2_0"
+      "multi": false
     },
     {
-      "key": "port",
-      "label": "服务端口",
-      "arg": "--port",
+      "key": "customLabel",
+      "label": "自定义模型名称",
+      "arg": "--custom-label",
       "env": null,
-      "group": "basic",
-      "type": "number",
-      "desc": "本地 API 与 Web 服务端口。Strata 官方默认 8080，此模板改用 8082，避免与本机 PanSou 网关的 8080 冲突。",
-      "flagOnly": false,
-      "invert": false,
-      "multi": false,
-      "default": "8082"
-    },
-    {
-      "key": "access",
-      "label": "访问范围",
-      "arg": "--access",
-      "env": null,
-      "group": "basic",
-      "type": "select",
-      "desc": "网络暴露方式：local 仅本机，lan 允许局域网，cloudflare/tailscale 由 Strata 处理对应隧道。",
-      "flagOnly": false,
-      "invert": false,
-      "multi": false,
-      "default": "local",
-      "options": [
-        {
-          "value": "local",
-          "label": "local（仅本机）"
-        },
-        {
-          "value": "lan",
-          "label": "lan（局域网）"
-        },
-        {
-          "value": "cloudflare",
-          "label": "cloudflare"
-        },
-        {
-          "value": "tailscale",
-          "label": "tailscale"
-        }
-      ]
-    },
-    {
-      "key": "apiKey",
-      "label": "API Key",
-      "arg": "--api-key",
-      "env": "STRATA_API_KEY",
       "group": "advanced",
-      "type": "password",
-      "desc": "调用 Strata 本机 API 的密钥；留空则按 Strata 默认不鉴权（仅 local 模式建议留空）。",
+      "type": "text",
+      "desc": "--custom-label：配合 --model-path 给自有模型/微调/合并包起一个显示名称。",
       "flagOnly": false,
       "invert": false,
       "multi": false
@@ -144,21 +129,9 @@
       "label": "数据/模型目录",
       "arg": "--data-dir",
       "env": "STRATA_DATA_DIR",
-      "group": "advanced",
+      "group": "basic",
       "type": "folder",
-      "desc": "Strata 保存配置、已下载模型与运行数据的目录；留空使用程序默认位置。",
-      "flagOnly": false,
-      "invert": false,
-      "multi": false
-    },
-    {
-      "key": "modelPath",
-      "label": "已有模型路径",
-      "arg": "--model-path",
-      "env": null,
-      "group": "advanced",
-      "type": "path",
-      "desc": "直接指定已下载好的模型/量化包路径，跳过自动下载。",
+      "desc": "--data-dir / STRATA_DATA_DIR：下载的模型权重与运行数据保存目录；留空用 Strata 默认数据目录。",
       "flagOnly": false,
       "invert": false,
       "multi": false
@@ -168,34 +141,60 @@
       "label": "上下文长度",
       "arg": "--context",
       "env": null,
-      "group": "advanced",
+      "group": "basic",
       "type": "text",
-      "desc": "模型上下文长度，例如 32k、128k；需与所选模型能力匹配，过大可能超出显存。",
+      "desc": "--context：单次可记住的上下文，如 32k、64k、128k、256k 或具体 token 数。",
       "flagOnly": false,
       "invert": false,
       "multi": false,
       "default": "32k"
     },
     {
-      "key": "parallel",
-      "label": "并发请求数",
-      "arg": "--parallel",
+      "key": "kv",
+      "label": "KV 缓存格式",
+      "arg": "--kv",
       "env": null,
-      "group": "advanced",
-      "type": "number",
-      "desc": "同时处理的请求数量；显存有限时建议保持默认或 1。",
+      "group": "basic",
+      "type": "select",
+      "desc": "--kv：对话记忆精度。int8 默认；q4_0 省一半显存；k8v4、fp16 以及 CUDA 下的 k8v8/k8v4（部分模型支持 fp8）。",
       "flagOnly": false,
       "invert": false,
-      "multi": false
+      "multi": false,
+      "options": [
+        {
+          "value": "int8",
+          "label": "int8"
+        },
+        {
+          "value": "q4_0",
+          "label": "q4_0"
+        },
+        {
+          "value": "k8v4",
+          "label": "k8v4"
+        },
+        {
+          "value": "fp16",
+          "label": "fp16"
+        },
+        {
+          "value": "fp8",
+          "label": "fp8"
+        },
+        {
+          "value": "k8v8",
+          "label": "k8v8"
+        }
+      ]
     },
     {
       "key": "vision",
-      "label": "图片读取",
+      "label": "图片读取方式",
       "arg": "--vision",
       "env": null,
-      "group": "advanced",
+      "group": "basic",
       "type": "select",
-      "desc": "多模态图片输入方式：off 关闭，on/gpu/cpu 指定视觉编码执行位置。",
+      "desc": "--vision：是否让模型读图。off 关闭；on 按显存自动选择；gpu/cpu 强制指定视觉编码器位置。",
       "flagOnly": false,
       "invert": false,
       "multi": false,
@@ -217,9 +216,798 @@
           "label": "cpu"
         }
       ]
+    },
+    {
+      "key": "visionMode",
+      "label": "视觉编码器位置",
+      "arg": "--vision-mode",
+      "env": null,
+      "group": "advanced",
+      "type": "select",
+      "desc": "--vision-mode：--vision cpu|gpu 的别名，用于随时把 NemoChonk 视觉编码器切到 GPU 或 CPU。",
+      "flagOnly": false,
+      "invert": false,
+      "multi": false,
+      "options": [
+        {
+          "value": "cpu",
+          "label": "cpu"
+        },
+        {
+          "value": "gpu",
+          "label": "gpu"
+        }
+      ]
+    },
+    {
+      "key": "parallel",
+      "label": "并发请求数",
+      "arg": "--parallel",
+      "env": null,
+      "group": "basic",
+      "type": "number",
+      "desc": "--parallel：同时处理的请求数（1–64，不同模型/显卡有各自上限；留空由 Strata 按显卡决定）。",
+      "flagOnly": false,
+      "invert": false,
+      "multi": false
+    },
+    {
+      "key": "access",
+      "label": "访问范围",
+      "arg": "--access",
+      "env": null,
+      "group": "basic",
+      "type": "select",
+      "desc": "--access：local 仅本机；lan 局域网；address 指定本机某个地址（配合 --listen）；cloudflare 快速隧道；tailscale 组网。",
+      "flagOnly": false,
+      "invert": false,
+      "multi": false,
+      "default": "local",
+      "options": [
+        {
+          "value": "local",
+          "label": "local"
+        },
+        {
+          "value": "lan",
+          "label": "lan"
+        },
+        {
+          "value": "address",
+          "label": "address"
+        },
+        {
+          "value": "cloudflare",
+          "label": "cloudflare"
+        },
+        {
+          "value": "tailscale",
+          "label": "tailscale"
+        }
+      ]
+    },
+    {
+      "key": "listen",
+      "label": "监听地址",
+      "arg": "--listen",
+      "env": null,
+      "group": "basic",
+      "type": "text",
+      "desc": "--listen：仅在本机这个网卡/VPN 地址上提供服务（通常配合 --access address 或 lan）。",
+      "flagOnly": false,
+      "invert": false,
+      "multi": false
+    },
+    {
+      "key": "port",
+      "label": "服务端口",
+      "arg": "--port",
+      "env": null,
+      "group": "basic",
+      "type": "number",
+      "desc": "--port：本地 API 与 Web 服务端口。模板默认 8082，避开本机 PanSou 网关的 8080。",
+      "flagOnly": false,
+      "invert": false,
+      "multi": false,
+      "default": "8082"
+    },
+    {
+      "key": "apiKey",
+      "label": "API Key",
+      "arg": "--api-key",
+      "env": "STRATA_API_KEY",
+      "group": "basic",
+      "type": "password",
+      "desc": "--api-key / STRATA_API_KEY：客户端访问推理服务所用的密钥；留空则由 Strata 按访问范围自动生成或保持默认。",
+      "flagOnly": false,
+      "invert": false,
+      "multi": false
+    },
+    {
+      "key": "apiKeyEnv",
+      "label": "从环境变量读取 Key",
+      "arg": "--api-key-env",
+      "env": null,
+      "group": "advanced",
+      "type": "text",
+      "desc": "--api-key-env：不在命令行明文传 Key，而是让 Strata 从指定环境变量读取。",
+      "flagOnly": false,
+      "invert": false,
+      "multi": false
+    },
+    {
+      "key": "newKey",
+      "label": "生成新 Key",
+      "arg": "--new-key",
+      "env": null,
+      "group": "advanced",
+      "type": "bool",
+      "desc": "--new-key：启动时重新生成一个新的 API Key。",
+      "flagOnly": true,
+      "invert": false,
+      "multi": false
+    },
+    {
+      "key": "noApiKey",
+      "label": "对外不使用 Key",
+      "arg": "--no-api-key",
+      "env": null,
+      "group": "advanced",
+      "type": "bool",
+      "desc": "--no-api-key：共享到局域网/公网时也不要求 API Key（会有警告，不建议在不可信网络使用）。",
+      "flagOnly": true,
+      "invert": false,
+      "multi": false
+    },
+    {
+      "key": "residentExperts",
+      "label": "专家驻留显存",
+      "arg": "--resident-experts",
+      "env": null,
+      "group": "advanced",
+      "type": "bool",
+      "desc": "--resident-experts / --no-resident-experts：hy4-flash 专用，是否把主干专家拆分驻留在 GPU 与内存；默认开启，关闭等价 --no-resident-experts。",
+      "flagOnly": true,
+      "invert": false,
+      "multi": false,
+      "default": "true",
+      "argFalse": "--no-resident-experts"
+    },
+    {
+      "key": "enginePath",
+      "label": "引擎文件路径",
+      "arg": "--engine-path",
+      "env": null,
+      "group": "advanced",
+      "type": "path",
+      "desc": "--engine-path：hy4-flash 专用，本地构建的 Strata 引擎可执行文件（默认 build-local-h20/strata 或 build/strata）。",
+      "flagOnly": false,
+      "invert": false,
+      "multi": false
+    },
+    {
+      "key": "packPath",
+      "label": "引擎包目录",
+      "arg": "--pack-path",
+      "env": null,
+      "group": "advanced",
+      "type": "folder",
+      "desc": "--pack-path：hy4-flash 专用，准备好的引擎包目录（默认使用 GGUF 旁的 pack；缺失会本地准备）。",
+      "flagOnly": false,
+      "invert": false,
+      "multi": false
+    },
+    {
+      "key": "expertVram",
+      "label": "专家显存预算 GiB",
+      "arg": "--expert-vram",
+      "env": null,
+      "group": "advanced",
+      "type": "text",
+      "desc": "--expert-vram：hy4-flash 专用，常驻 GPU 的专家显存预算（GiB）。",
+      "flagOnly": false,
+      "invert": false,
+      "multi": false
+    },
+    {
+      "key": "dflyModel",
+      "label": "外部草稿模型 GGUF",
+      "arg": "--dfly-model",
+      "env": null,
+      "group": "advanced",
+      "type": "path",
+      "desc": "--dfly-model：hy4-flash 专用的 DFly2.1 Q8_0 草稿 GGUF；模型旁存在时默认开启。",
+      "flagOnly": false,
+      "invert": false,
+      "multi": false
+    },
+    {
+      "key": "draftTokens",
+      "label": "草稿 Token 数",
+      "arg": "--draft-tokens",
+      "env": null,
+      "group": "advanced",
+      "type": "number",
+      "desc": "--draft-tokens：hy4-flash 的 DFly2.1/MTP 每次验证窗口的推测 token 数（1..7）。",
+      "flagOnly": false,
+      "invert": false,
+      "multi": false
+    },
+    {
+      "key": "mtp",
+      "label": "MTP 草稿层",
+      "arg": "--mtp",
+      "env": null,
+      "group": "advanced",
+      "type": "select",
+      "desc": "--mtp on|off|auto：多 token 预测草稿层。off 可省约 1GB 显存和内存但更慢；auto 由引擎按显存与模型决定；默认 on。",
+      "flagOnly": false,
+      "invert": false,
+      "multi": false,
+      "options": [
+        {
+          "value": "auto",
+          "label": "auto"
+        },
+        {
+          "value": "on",
+          "label": "on"
+        },
+        {
+          "value": "off",
+          "label": "off"
+        }
+      ]
+    },
+    {
+      "key": "drafting",
+      "label": "推测解码方式",
+      "arg": "--drafting",
+      "env": null,
+      "group": "advanced",
+      "type": "select",
+      "desc": "--drafting auto|mtp|dflash2|dfly|off：选择哪种草稿器加速。auto 推荐；dflash2 首次会下载 0.3–1.2GB 草稿器；off 关闭。",
+      "flagOnly": false,
+      "invert": false,
+      "multi": false,
+      "options": [
+        {
+          "value": "auto",
+          "label": "auto"
+        },
+        {
+          "value": "mtp",
+          "label": "mtp"
+        },
+        {
+          "value": "dflash2",
+          "label": "dflash2"
+        },
+        {
+          "value": "dfly",
+          "label": "dfly"
+        },
+        {
+          "value": "off",
+          "label": "off"
+        }
+      ]
+    },
+    {
+      "key": "draft",
+      "label": "DFlash2 草稿（Inkling）",
+      "arg": "--draft",
+      "env": null,
+      "group": "advanced",
+      "type": "select",
+      "desc": "--draft on|off：Inkling-2-Mini 专用；on 强制加载 DFlash2 草稿器，off 不加载（其它模型忽略）。",
+      "flagOnly": false,
+      "invert": false,
+      "multi": false,
+      "options": [
+        {
+          "value": "on",
+          "label": "on"
+        },
+        {
+          "value": "off",
+          "label": "off"
+        }
+      ]
+    },
+    {
+      "key": "draftVocab",
+      "label": "草稿词表",
+      "arg": "--draft-vocab",
+      "env": null,
+      "group": "advanced",
+      "type": "select",
+      "desc": "--draft-vocab cjk|en|cyrillic|fr|latin：草稿器可猜词的词表；cjk 默认，en 适合英文与代码。",
+      "flagOnly": false,
+      "invert": false,
+      "multi": false,
+      "options": [
+        {
+          "value": "cjk",
+          "label": "cjk"
+        },
+        {
+          "value": "en",
+          "label": "en"
+        },
+        {
+          "value": "cyrillic",
+          "label": "cyrillic"
+        },
+        {
+          "value": "fr",
+          "label": "fr"
+        },
+        {
+          "value": "latin",
+          "label": "latin"
+        }
+      ]
+    },
+    {
+      "key": "splitEngine",
+      "label": "多卡拆分引擎",
+      "arg": "--split-engine",
+      "env": null,
+      "group": "advanced",
+      "type": "select",
+      "desc": "--split-engine auto|on|off：两张及以上 NVIDIA 显卡时把每层拆到多卡（更快）；auto 由 Strata 自动判断。",
+      "flagOnly": false,
+      "invert": false,
+      "multi": false,
+      "options": [
+        {
+          "value": "auto",
+          "label": "auto"
+        },
+        {
+          "value": "on",
+          "label": "on"
+        },
+        {
+          "value": "off",
+          "label": "off"
+        }
+      ]
+    },
+    {
+      "key": "thinking",
+      "label": "思考模式",
+      "arg": "--thinking",
+      "env": null,
+      "group": "advanced",
+      "type": "select",
+      "desc": "--thinking on|off：Ling-3.2-Air 专用；Qwen4-35B-A3B 等价于 --effort high/off。off 立即作答，on 先输出 reasoning_content。",
+      "flagOnly": false,
+      "invert": false,
+      "multi": false,
+      "options": [
+        {
+          "value": "on",
+          "label": "on"
+        },
+        {
+          "value": "off",
+          "label": "off"
+        }
+      ]
+    },
+    {
+      "key": "effort",
+      "label": "思考强度（Qwen4）",
+      "arg": "--effort",
+      "env": null,
+      "group": "advanced",
+      "type": "select",
+      "desc": "--effort off|low|high|xhigh：Qwen4-35B-A3B 专用，思考深度；high 默认。",
+      "flagOnly": false,
+      "invert": false,
+      "multi": false,
+      "options": [
+        {
+          "value": "off",
+          "label": "off"
+        },
+        {
+          "value": "low",
+          "label": "low"
+        },
+        {
+          "value": "high",
+          "label": "high"
+        },
+        {
+          "value": "xhigh",
+          "label": "xhigh"
+        }
+      ]
+    },
+    {
+      "key": "loop",
+      "label": "Loop 双遍推理（Qwen4）",
+      "arg": "--loop",
+      "env": null,
+      "group": "advanced",
+      "type": "select",
+      "desc": "--loop on|off：Qwen4-35B-A3B 自建版本专用，每个词循环两次，更慢但质量更高、思考更少。",
+      "flagOnly": false,
+      "invert": false,
+      "multi": false,
+      "options": [
+        {
+          "value": "on",
+          "label": "on"
+        },
+        {
+          "value": "off",
+          "label": "off"
+        }
+      ]
+    },
+    {
+      "key": "ple",
+      "label": "PLE 表规格（Qwen4）",
+      "arg": "--ple",
+      "env": null,
+      "group": "advanced",
+      "type": "select",
+      "desc": "--ple q4|q8|default|bf16：Qwen4-35B-A3B 的 PLE n-gram 表；q4 默认，q8 更精确，default/bf16 用于 kquants/GSQ-RCO。",
+      "flagOnly": false,
+      "invert": false,
+      "multi": false,
+      "options": [
+        {
+          "value": "q4",
+          "label": "q4"
+        },
+        {
+          "value": "q8",
+          "label": "q8"
+        },
+        {
+          "value": "default",
+          "label": "default"
+        },
+        {
+          "value": "bf16",
+          "label": "bf16"
+        }
+      ]
+    },
+    {
+      "key": "tier",
+      "label": "专家存储层级（Ling）",
+      "arg": "--tier",
+      "env": null,
+      "group": "advanced",
+      "type": "select",
+      "desc": "--tier auto|A|B|C：Ling-3.2-Air 专用。A 全在显存；B 热专家在显存其余在内存；C 其余从 SSD 读取；auto 自动选择。",
+      "flagOnly": false,
+      "invert": false,
+      "multi": false,
+      "options": [
+        {
+          "value": "auto",
+          "label": "auto"
+        },
+        {
+          "value": "A",
+          "label": "A"
+        },
+        {
+          "value": "B",
+          "label": "B"
+        },
+        {
+          "value": "C",
+          "label": "C"
+        }
+      ]
+    },
+    {
+      "key": "vramBudgetGib",
+      "label": "显存预算 GiB（Ling）",
+      "arg": "--vram-budget-gib",
+      "env": null,
+      "group": "advanced",
+      "type": "number",
+      "desc": "--vram-budget-gib：Ling-3.2-Air 专用，最多使用 N GiB 显存（默认使用可用显存）。",
+      "flagOnly": false,
+      "invert": false,
+      "multi": false
+    },
+    {
+      "key": "ramBudgetGib",
+      "label": "内存预算 GiB（Ling）",
+      "arg": "--ram-budget-gib",
+      "env": null,
+      "group": "advanced",
+      "type": "number",
+      "desc": "--ram-budget-gib：Ling-3.2-Air 专用，引擎最多占用 N GiB 内存（默认可用内存减 6 GiB）。",
+      "flagOnly": false,
+      "invert": false,
+      "multi": false
+    },
+    {
+      "key": "turboSsd",
+      "label": "Turbo SSD（Ling C 层）",
+      "arg": "--turbo-ssd",
+      "env": null,
+      "group": "advanced",
+      "type": "bool",
+      "desc": "--turbo-ssd：Ling-3.2-Air tier C 专用，跳过部分冷专家读取以加速，结果可能有细微变化。",
+      "flagOnly": true,
+      "invert": false,
+      "multi": false
+    },
+    {
+      "key": "expertSkip",
+      "label": "跳过低权重专家",
+      "arg": "--expert-skip",
+      "env": null,
+      "group": "advanced",
+      "type": "text",
+      "desc": "--expert-skip LEVEL：Ling-3.2-Air 专用；medium 更快但约 60 个词有 1 个不同，留空关闭。",
+      "flagOnly": false,
+      "invert": false,
+      "multi": false
+    },
+    {
+      "key": "cpuCoexec",
+      "label": "CPU 协同线程数",
+      "arg": "--cpu-coexec",
+      "env": null,
+      "group": "advanced",
+      "type": "number",
+      "desc": "--cpu-coexec N：Ling-3.2-Air 专用，N 个 CPU 线程处理不在显卡上的专家（答案不变，默认关闭）。",
+      "flagOnly": false,
+      "invert": false,
+      "multi": false
+    },
+    {
+      "key": "gpu",
+      "label": "使用显卡编号",
+      "arg": "--gpu",
+      "env": null,
+      "group": "advanced",
+      "type": "text",
+      "desc": "--gpu LIST：要使用的显卡编号，如 0 或 0,1（默认引擎自选；多卡由 --gpu-roles 指定主从）。",
+      "flagOnly": false,
+      "invert": false,
+      "multi": false
+    },
+    {
+      "key": "backend",
+      "label": "显卡后端",
+      "arg": "--backend",
+      "env": null,
+      "group": "advanced",
+      "type": "select",
+      "desc": "--backend nvidia|amd|intel|auto：混合显卡机器指定后端；auto 按 NVIDIA→AMD→Intel 顺序。",
+      "flagOnly": false,
+      "invert": false,
+      "multi": false,
+      "options": [
+        {
+          "value": "auto",
+          "label": "auto"
+        },
+        {
+          "value": "nvidia",
+          "label": "nvidia"
+        },
+        {
+          "value": "amd",
+          "label": "amd"
+        },
+        {
+          "value": "intel",
+          "label": "intel"
+        }
+      ]
+    },
+    {
+      "key": "gpuRoles",
+      "label": "多卡角色",
+      "arg": "--gpu-roles",
+      "env": null,
+      "group": "advanced",
+      "type": "text",
+      "desc": "--gpu-roles LIST：每张卡的角色 main/helper/off，如 1=main,0=helper（未写出的卡关闭）。",
+      "flagOnly": false,
+      "invert": false,
+      "multi": false
+    },
+    {
+      "key": "tune",
+      "label": "自动调参",
+      "arg": "--tune",
+      "env": null,
+      "group": "advanced",
+      "type": "select",
+      "desc": "--tune quick|thorough|skip：启动前找最快配置；默认 skip。quick 快速，thorough 彻底。",
+      "flagOnly": false,
+      "invert": false,
+      "multi": false,
+      "options": [
+        {
+          "value": "skip",
+          "label": "skip"
+        },
+        {
+          "value": "quick",
+          "label": "quick"
+        },
+        {
+          "value": "thorough",
+          "label": "thorough"
+        }
+      ]
+    },
+    {
+      "key": "tuneAllowSmall",
+      "label": "允许微调质量的调参",
+      "arg": "--tune-allow-small",
+      "env": null,
+      "group": "advanced",
+      "type": "bool",
+      "desc": "--tune-allow-small：允许调参器尝试可能略微改变答案的设置。",
+      "flagOnly": true,
+      "invert": false,
+      "multi": false
+    },
+    {
+      "key": "retune",
+      "label": "重新测量调参",
+      "arg": "--retune",
+      "env": null,
+      "group": "advanced",
+      "type": "bool",
+      "desc": "--retune：配合 --tune 使用，即使本机已有调参结果也重新测量。",
+      "flagOnly": true,
+      "invert": false,
+      "multi": false
+    },
+    {
+      "key": "turbo",
+      "label": "Turbo 加速（Inkling）",
+      "arg": "--turbo",
+      "env": null,
+      "group": "advanced",
+      "type": "bool",
+      "desc": "--turbo：Inkling-2-Mini（NVIDIA/AMD）专用，跳过影响最小的专家读取，速度更快，答案略有差异。",
+      "flagOnly": true,
+      "invert": false,
+      "multi": false
+    },
+    {
+      "key": "turboMax",
+      "label": "Turbo Max 加速（Inkling）",
+      "arg": "--turbo-max",
+      "env": null,
+      "group": "advanced",
+      "type": "bool",
+      "desc": "--turbo-max：比 --turbo 更激进，跳过约 16% 专家读取，更快但答案差异更大。",
+      "flagOnly": true,
+      "invert": false,
+      "multi": false
+    },
+    {
+      "key": "fastKernels",
+      "label": "全速内核（R9700）",
+      "arg": "--fast-kernels",
+      "env": null,
+      "group": "advanced",
+      "type": "bool",
+      "desc": "--fast-kernels：Inkling-2-Mini 在 Radeon AI PRO R9700 上启用整套快速内核（答案与默认略有差异）。",
+      "flagOnly": true,
+      "invert": false,
+      "multi": false
+    },
+    {
+      "key": "deterministic",
+      "label": "确定性输出",
+      "arg": "--deterministic",
+      "env": null,
+      "group": "advanced",
+      "type": "bool",
+      "desc": "--deterministic：Qwen 系列在 NVIDIA/AMD 上相同提示与设置每次给出相同结果，解码约慢 3%。",
+      "flagOnly": true,
+      "invert": false,
+      "multi": false
+    },
+    {
+      "key": "vramReserveMib",
+      "label": "保留显存 MiB",
+      "arg": "--vram-reserve-mib",
+      "env": null,
+      "group": "advanced",
+      "type": "number",
+      "desc": "--vram-reserve-mib N：在支持的引擎上预留 N MiB 显存（等同 --set vram-reserve-mib=N）。",
+      "flagOnly": false,
+      "invert": false,
+      "multi": false
+    },
+    {
+      "key": "poolCores",
+      "label": "CPU 绑定核心",
+      "arg": "--pool-cores",
+      "env": null,
+      "group": "advanced",
+      "type": "text",
+      "desc": "--pool-cores LIST：把 CPU 工作线程固定到指定逻辑核心，如 2,4,6,8 或 2-14:2。",
+      "flagOnly": false,
+      "invert": false,
+      "multi": false
+    },
+    {
+      "key": "set",
+      "label": "高级引擎设置（--set）",
+      "arg": "--set",
+      "env": null,
+      "group": "advanced",
+      "type": "text",
+      "desc": "--set KEY=VALUE：高级引擎配置或 STRATA_* 环境变量，如 prefill=65536、STRATA_PIN_BY_NEED=1；可填多项，用空格/换行/分号分隔。",
+      "flagOnly": false,
+      "invert": false,
+      "multi": true,
+      "repeatArg": true
+    },
+    {
+      "key": "feed",
+      "label": "更新源地址/目录",
+      "arg": "--feed",
+      "env": null,
+      "group": "advanced",
+      "type": "text",
+      "desc": "--feed URL|DIR：引擎与组件签名更新源；默认使用 STRATA_UPDATE_FEED 或官方发布源。",
+      "flagOnly": false,
+      "invert": false,
+      "multi": false
+    },
+    {
+      "key": "savePreset",
+      "label": "保存为预设",
+      "arg": "--save-preset",
+      "env": null,
+      "group": "advanced",
+      "type": "text",
+      "desc": "--save-preset NAME：把本次选择保存为同名预设，之后可用 --preset 直接启动。",
+      "flagOnly": false,
+      "invert": false,
+      "multi": false
+    },
+    {
+      "key": "restart",
+      "label": "强制重启已有服务",
+      "arg": "--restart",
+      "env": null,
+      "group": "advanced",
+      "type": "bool",
+      "desc": "--restart：若已有其它模型在运行或占用端口，先停止再启动；不加时 --no-tui 会拒绝重启。",
+      "flagOnly": true,
+      "invert": false,
+      "multi": false
+    },
+    {
+      "key": "open",
+      "label": "启动后打开浏览器",
+      "arg": "--open",
+      "env": null,
+      "group": "advanced",
+      "type": "bool",
+      "desc": "--open：服务就绪后打开 Web 页面（默认不打开）。",
+      "flagOnly": true,
+      "invert": false,
+      "multi": false
     }
   ],
-  "notes": "Strata Terminal 以无终端界面启动本地推理服务（默认端口 8082；官方默认 8080，模板避开 PanSou 网关）。首次部署从官方 Release 下载 Windows 终端包（bin\\strata.cmd），首次启动/切换模型时由 Strata 自行下载适配 GPU 的引擎与模型权重。strata --version 会同时显示应用版本（如 0.2.44）和 control build（如 0.1.96），更新比较使用应用版本。",
+  "notes": "Strata Terminal 以无终端界面启动本地推理服务（launch --no-tui --yes），默认端口 8082（官方默认 8080，模板避开 PanSou 网关）。首启/切换模型时 Strata 会自行下载引擎与权重；模板清空了 HTTP(S)_PROXY 并设置 NO_PROXY，让 Strata 直连 GitHub 读取签名更新源。字段覆盖 launch 全部运行配置项；--plan、--output、--status、--stop、--list-presets、--delete-preset、--show-key 属于一次性管理命令，未做成字段。",
   "order": 9,
   "logoUrl": "https://raw.githubusercontent.com/Niko1221/Strata/main/app/host/public/icon-512.png",
   "accentMode": "auto",

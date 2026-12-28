@@ -98,11 +98,18 @@ fn ensure_elevated_or_relaunch() -> bool {
 }
 
 fn main() {
+    let paths = AppPaths::from_exe();
+    ail_core::applog::init(paths.log_dir().join("app.log"));
+    ail_core::applog::install_panic_hook();
+    let exe_str = std::env::current_exe().map(|p| p.display().to_string()).unwrap_or_default();
+    ail_core::applog::info(format!(
+        "AILancher {} starting pid={} elevated={} exe={} args={:?}",
+        env!("CARGO_PKG_VERSION"), std::process::id(), is_elevated(), exe_str, std::env::args().collect::<Vec<_>>()
+    ));
     if ensure_elevated_or_relaunch() {
+        ail_core::applog::info("not elevated: relaunching with UAC");
         return;
     }
-
-    let paths = AppPaths::from_exe();
     // 旧版图标缓存在 data/logos；启动时迁移到 config/schemas/icons，与模板同目录树。
     paths.migrate_legacy_logos();
 
@@ -127,6 +134,7 @@ fn main() {
     ail_core::i18n::set_lang(&settings.language);
     let defs = store.load_services();
     let overrides = store.load_overrides();
+    ail_core::applog::info(format!("loaded settings, {} service definitions, {} overrides", defs.len(), overrides.services.len()));
 
     let runner = ServiceRunner::new(paths.clone(), None);
     runner.set_overrides(overrides);

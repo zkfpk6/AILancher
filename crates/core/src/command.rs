@@ -90,6 +90,8 @@ pub fn build(def: &ServiceDef, ov: Option<&ServiceOverride>) -> BuiltCommand {
                 if f.flag_only {
                     if enabled {
                         cmd.args.push(arg.to_string());
+                    } else if let Some(fa) = f.arg_false.as_deref().filter(|a| !a.is_empty()) {
+                        cmd.args.push(fa.to_string());
                     }
                 } else {
                     cmd.args.push(arg.to_string());
@@ -116,11 +118,23 @@ pub fn build(def: &ServiceDef, ov: Option<&ServiceOverride>) -> BuiltCommand {
                     .map(|p| p.trim_matches('"').trim_matches('\'').trim().to_string())
                     .filter(|p| !p.is_empty())
                     .collect();
-                cmd.args.push(arg.to_string());
-                if parts.is_empty() {
-                    cmd.args.push(v.clone());
+                if f.repeat_arg {
+                    if parts.is_empty() {
+                        cmd.args.push(arg.to_string());
+                        cmd.args.push(v.clone());
+                    } else {
+                        for p in parts {
+                            cmd.args.push(arg.to_string());
+                            cmd.args.push(p);
+                        }
+                    }
                 } else {
-                    cmd.args.extend(parts);
+                    cmd.args.push(arg.to_string());
+                    if parts.is_empty() {
+                        cmd.args.push(v.clone());
+                    } else {
+                        cmd.args.extend(parts);
+                    }
                 }
             } else if f.sep.as_deref() == Some("=") {
                 cmd.args.push(format!("{arg}={v}"));

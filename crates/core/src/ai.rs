@@ -1161,6 +1161,73 @@ pub fn basalt_ai_config(settings: &AppSettings, defs: &[ServiceDef], ovs: &Overr
     }
 }
 
+/// 读取本机 Ollama 服务地址与已安装/已加载模型，用于设置页「从 Ollama 一键填入」。
+/// Ollama 的 OpenAI 兼容接口基址是 `http://host:port/v1`，密钥可留空（占位 `ollama`）。
+pub fn ollama_ai_config(settings: &AppSettings, defs: &[ServiceDef], ovs: &OverridesFile) -> BasaltAiConfigResult {
+    let def = defs.iter().find(|d| d.id.eq_ignore_ascii_case("ollama") || d.schema.as_deref().map(|s| s.eq_ignore_ascii_case("ollama")).unwrap_or(false));
+    let ov = def.and_then(|d| {
+        let key = ovs.services.keys().find(|k| k.eq_ignore_ascii_case(&d.id)).cloned();
+        key.as_ref().and_then(|k| ovs.service(k))
+    });
+    let mut base_root = def
+        .and_then(|d| crate::web::effective_url(d, ov))
+        .unwrap_or_else(|| "http://127.0.0.1:11434".to_string());
+    base_root = base_root.trim_end_matches('/').to_string();
+    if base_root.to_lowercase().ends_with("/v1") {
+        base_root.truncate(base_root.len() - 3);
+    }
+    let base_url = format!("{base_root}/v1");
+    let client = HttpClient::new(settings);
+    let mut model = String::new();
+    let mut source = "ollama-api";
+    // 优先取已加载到显存的模型，其次取 /api/tags 里第一个已安装模型。
+    let ps_url = format!("{base_root}/api/ps");
+    if let Ok(r) = client.request("GET", &ps_url, 1500, &[], None) {
+        if r.ok() {
+            if let Ok(v) = serde_json::from_str::<Value>(&r.text()) {
+                if let Some(m) = v.get("models").and_then(|a| a.as_array()).and_then(|a| a.first()) {
+                    let name = m.get("name").or_else(|| m.get("model")).and_then(|x| x.as_str()).unwrap_or("").trim();
+                    if !name.is_empty() {
+                        model = name.to_string();
+                        source = "ollama-running";
+                    }
+                }
+            }
+        }
+    }
+    if model.is_empty() {
+        let tags_url = format!("{base_root}/api/tags");
+        match client.request("GET", &tags_url, 1500, &[], None) {
+            Ok(r) if r.ok() => {
+                if let Ok(v) = serde_json::from_str::<Value>(&r.text()) {
+                    if let Some(m) = v.get("models").and_then(|a| a.as_array()).and_then(|a| a.first()) {
+                        let name = m.get("name").or_else(|| m.get("model")).and_then(|x| x.as_str()).unwrap_or("").trim();
+                        if !name.is_empty() {
+                            model = name.to_string();
+                        }
+                    }
+                }
+                if model.is_empty() {
+                    source = "ollama-api-empty";
+                }
+            }
+            _ => {
+                source = "ollama-default";
+            }
+        }
+    }
+    BasaltAiConfigResult {
+        ok: true,
+        error: None,
+        base_url,
+        api_key: "ollama".into(),
+        model,
+        source: source.into(),
+        config_path: String::new(),
+        config_name: "Ollama".into(),
+    }
+}
+
 
 
 #[cfg(test)]

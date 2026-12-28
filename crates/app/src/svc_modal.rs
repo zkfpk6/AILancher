@@ -1083,6 +1083,25 @@ pub fn render_pick_schema(
         for line in tsm.1.lines() {
             tbox = tbox.child(div().text_size(px(11.5)).text_color(col_t).child(line.to_string()));
         }
+        if root.template_sync_total > 0 {
+            let frac = (root.template_sync_done as f32 / root.template_sync_total as f32).clamp(0.0, 1.0);
+            tbox = tbox.child(
+                div()
+                    .mt(px(5.0))
+                    .w_full()
+                    .h(px(5.0))
+                    .rounded(px(99.0))
+                    .bg(pal.surface_2)
+                    .overflow_hidden()
+                    .child(
+                        div()
+                            .w(arc_gpui::gpui_kit::Length::Definite(arc_gpui::gpui_kit::DefiniteLength::Fraction(frac)))
+                            .h_full()
+                            .rounded(px(99.0))
+                            .bg(pal.p),
+                    ),
+            );
+        }
         body = body.child(tbox);
     }
     if all_list.is_empty() {
@@ -1534,7 +1553,7 @@ fn render_form(
                             let f = FieldSpec {
                                 key: format!("arg{idx}"), label: ail_core::tf!("参数 {idx}"), arg: Some(format!("--arg{idx}")),
                                 env: None, group: "advanced".into(), kind: "text".into(), default: None,
-                                desc: None, unit: None, options: None, flag_only: false, invert: false, sep: None, multi: false,
+                                desc: None, unit: None, options: None, flag_only: false, invert: false, sep: None, multi: false, arg_false: None, repeat_arg: false,
                             };
                             s.field_rows.push((fid, f.clone()));
                             added = Some((fid, f));

@@ -1,6 +1,26 @@
 {
   "versions": [
     {
+      "version": "1.6.23",
+      "date": "2026-12-28",
+      "items": [
+        "每次打开 AILancher 都会自动从 GitHub 拉取最新模板与缺失图标，拉取模板/图标时在模板选择器和设置页显示阶段文字、完成数量与进度条。",
+        "Strata 模板补齐 launch 全部运行配置项（56 项：预设/模型/上下文/KV/视觉/并行/访问与监听/API Key/专家驻留/草稿与推测解码/多卡/显存与内存预算/Turbo/调参/--set 等），并通过清空代理环境与 NO_PROXY 让 Strata 直连 GitHub 获取签名更新源，避免代理导致的 404。",
+        "Ollama 模板补齐服务端全部环境变量（38 项：模型目录、驻留时间、上下文、并发、Flash Attention、KV 缓存、队列、跨域、调试、云端/鉴权/Vulkan/核显及 GPU 可见设备等）。",
+        "设置页本地模型服务联动同时支持 Basalt 与 Ollama：「从 Basalt 填入」读取 Basalt 配置，新增「从 Ollama 填入」读取服务地址与已加载/已安装模型并填好 OpenAI 兼容 /v1 地址与占位密钥。",
+        "启动服务时若未配置可执行文件或文件不存在，弹出引导窗口，可直接「一键部署」或「设置可执行文件」；部署完成时若服务实例文件丢失会自动补建，不再出现部署成功但服务卡片消失；发布包部署允许覆盖上次遗留的目录，修复「目标目录已存在且非空」导致无法重新部署。",
+        "新增程序自身运行日志 logs/app.log（按 4MB 轮转，记录启动、配置加载、模板同步、部署与服务启停结果及 panic 堆栈），方便定位异常。"
+      ],
+      "itemsEn": [
+        "AILancher now pulls the latest templates and missing icons from GitHub on every launch, showing stage text, completed/total counts and a progress bar in the template picker and Settings.",
+        "Strata template now exposes all launch configuration options (56 fields) and clears proxy env vars with NO_PROXY so Strata can reach GitHub's signed update feed directly, avoiding proxy-related 404s.",
+        "Ollama template now exposes all server environment variables (38 fields).",
+        "Local model service integration in Settings supports both Basalt and Ollama, with new 'Fill from Ollama' using the service URL and loaded/installed models to fill the OpenAI-compatible /v1 URL and placeholder key.",
+        "Starting a service without an executable (or missing file) now opens a guide dialog offering one-click Deploy or Set Executable; deployment auto-creates a missing service instance and allows reinstalling over a leftover directory instead of failing with 'target directory is not empty'.",
+        "Added application runtime log logs/app.log (4MB rotation) recording startup, config load, template sync, deployment, service start/stop and panic backtraces."
+      ]
+    },
+    {
       "version": "1.6.22",
       "date": "2026-12-28",
       "items": [

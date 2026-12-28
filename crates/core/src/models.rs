@@ -260,6 +260,10 @@ pub struct FieldSpec {
     pub flag_only: bool,
     /// bool 型取反：界面语义与底层参数相反。
     pub invert: bool,
+    /// bool 型关闭时追加的成对参数（如 `--no-resident-experts`）。
+    pub arg_false: Option<String>,
+    /// 多值参数为每个值重复一次参数名（如 `--set a=1 --set b=2`）。
+    pub repeat_arg: bool,
     /// 参数拼接方式，默认空格；`=` 得到 `--port=3000`。
     pub sep: Option<String>,
     /// 多值参数（`--listeners [a b c]`）：值里的空格 / 逗号分隔项拆成独立 argv。
@@ -281,6 +285,8 @@ impl Default for FieldSpec {
             options: None,
             flag_only: false,
             invert: false,
+            arg_false: None,
+            repeat_arg: false,
             sep: None,
             multi: false,
         }

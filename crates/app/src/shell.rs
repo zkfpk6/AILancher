@@ -163,6 +163,9 @@ pub struct Root {
     pub syncing_templates: bool,
     /// 模板同步状态 (kind, text)。
     pub template_sync_msg: (String, String),
+    /// 模板同步进度（已完成、总数；总数 0 表示仍在读取清单）。
+    pub template_sync_done: usize,
+    pub template_sync_total: usize,
     /// 启动自动检查到新版本但当时有其他弹窗/设置页打开，待界面空闲时弹出。
     pub pending_self_update: Option<ail_core::updates::SelfUpdateInfo>,
     /// GitHub 未配置 Token 限流后，等当前弹窗关闭就自动跳到「设置 → 网络与启动」。
@@ -281,6 +284,8 @@ impl Root {
             mirror_test: (String::new(), String::new()),
             syncing_templates: false,
             template_sync_msg: (String::new(), String::new()),
+            template_sync_done: 0,
+            template_sync_total: 0,
             pending_self_update: None,
             pending_open_network: false,
             basalt_busy: false,
@@ -767,6 +772,32 @@ impl Root {
     // ------------------------------------------------------------ 服务操作
 
     pub fn start_service(&mut self, id: &str, name: &str, cx: &mut Context<Self>) {
+        if let Some(def) = self.defs.iter().find(|d| d.id.eq_ignore_ascii_case(id)).cloned() {
+            let ov = crate::drawer::find_ov(&self.overrides, &def.id);
+            let cmd = ail_core::command::build(&def, ov);
+            let exe = cmd.exe.trim().trim_matches('"').trim().to_string();
+            let is_path = exe.contains('\\') || exe.contains('/');
+            let missing = exe.is_empty() || (is_path && !Path::new(&exe).is_file());
+            if missing {
+                let deployable = def.deploy.is_some()
+                    || def.update.as_ref().map(|u| {
+                        let kind = u.kind.trim();
+                        !kind.is_empty()
+                            && kind != "none"
+                            && (u.repo.as_deref().unwrap_or("").trim().len() > 0
+                                || u.package.as_deref().unwrap_or("").trim().len() > 0
+                                || u.install_type.as_deref().unwrap_or("").trim().len() > 0)
+                    }).unwrap_or(false);
+                ail_core::applog::warn(format!("start {id} blocked: missing executable ({exe:?})"));
+                self.modal = Some(crate::modals::Modal::MissingExe(crate::modals::MissingExeState {
+                    id: def.id.clone(),
+                    name: if name.trim().is_empty() { def.id.clone() } else { name.to_string() },
+                    deployable,
+                }));
+                cx.notify();
+                return;
+            }
+        }
         let runner = self.runner.clone();
         let id_s = id.to_string();
         crate::jobs::spawn_bg(cx, move || {

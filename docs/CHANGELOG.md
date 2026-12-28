@@ -2,6 +2,14 @@
 
 > 每个版本也提供独立文档：`docs/versions/v1.6.N.md`。历史版本只增不删；新版本发布时必须同步更新本文件、`versions/`、`config/release-notes.json` 与 Cargo 版本。
 
+## v1.6.23（2026-12-28）
+
+- 每次启动自动同步最新模板与缺失图标，并显示阶段/数量/进度条。
+- Strata 模板补齐 56 项 launch 参数并直连 GitHub 更新源；Ollama 模板补齐 38 项服务端环境变量。
+- 设置页本地模型联动支持 Basalt 与 Ollama（新增「从 Ollama 填入」）。
+- 启动缺失可执行文件时引导一键部署或设置；部署自动补建丢失实例、支持覆盖遗留目录重装。
+- 新增应用运行日志 `logs/app.log`（4MB 轮转）与 panic 记录。
+
 ## v1.6.22（2026-12-28）
 
 - 新增 6 个官方服务模板：Strata、Ollama、Orca、DeepSeek Harness、ComfyUI、SwarmUI（共 14 个）。

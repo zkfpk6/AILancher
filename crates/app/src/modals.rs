@@ -37,6 +37,14 @@ pub enum Modal {
     Quit,
     Svc(crate::svc_modal::SvcModalState),
     PickSchema,
+    MissingExe(MissingExeState),
+}
+
+#[derive(Clone)]
+pub struct MissingExeState {
+    pub id: String,
+    pub name: String,
+    pub deployable: bool,
 }
 
 #[derive(Clone)]
@@ -171,6 +179,7 @@ pub fn render(
         Modal::Notes => render_notes(root, pal, owner, (vw * 0.88).min(740.0), (vh * 0.86).min(680.0)),
         Modal::Quit => render_quit(root, pal, owner),
         Modal::PickSchema => crate::svc_modal::render_pick_schema(root, pal, owner, window, cx, (vw * 0.92).min(880.0), (vh * 0.88).min(700.0)),
+        Modal::MissingExe(st) => render_missing_exe(pal, owner, &st),
         Modal::Svc(st) => {
             let inner = crate::svc_modal::render(root, pal, owner, window, cx, st, (vw * 0.92).min(980.0), (vh * 0.9).min(780.0));
             let closing = root.svc_closing;
@@ -2053,6 +2062,62 @@ fn render_notes(root: &Root, pal: &Palette, owner: &WeakEntity<Root>, w: f32, h:
         }).into_any_element(),
     ]);
     uf::modal_shell(pal, "m-notes", w, h, head, list.into_any_element(), Some(foot), owner.clone())
+}
+
+// 启动时未配置可执行文件的引导弹窗
+// =========================================================================
+fn render_missing_exe(pal: &Palette, owner: &WeakEntity<Root>, st: &MissingExeState) -> AnyElement {
+    let mut body = div().px(px(24.0)).py(px(14.0)).flex().flex_col().gap(px(12.0));
+    body = body.child(uf::alert(
+        pal,
+        "warn",
+        &ail_core::tf!("{} 还没有可用的可执行文件", st.name),
+        ail_core::i18n::tr("可以直接一键部署（如该服务提供模板部署方案），或手动在「编辑服务」里设置程序目录与主进程可执行文件后再启动。"),
+    ));
+    body = body.child(
+        div()
+            .text_size(px(12.5))
+            .text_color(pal.on_surface_dim)
+            .child(ail_core::i18n::tr("部署或设置完成后，回到服务页重新点击启动即可；本次操作不会修改其它服务。")),
+    );
+    let mut btns: Vec<AnyElement> = Vec::new();
+    btns.push(widgets::btn_id(pal, "missing-cancel", BtnKind::Outlined, None, ail_core::i18n::tr("取消"), false, true, {
+        let ow = owner.clone();
+        move |_ev, _w, cx| { ow.update(cx, |r, cx| r.close_modal(cx)).ok(); }
+    }).into_any_element());
+    {
+        let ow = owner.clone();
+        let id = st.id.clone();
+        btns.push(widgets::btn_id(pal, "missing-config", BtnKind::Tonal, Some("settings"), ail_core::i18n::tr("设置可执行文件"), false, true, move |_ev, _w, cx| {
+            let id = id.clone();
+            ow.update(cx, |r, cx| {
+                r.close_modal(cx);
+                r.open_edit_service_modal(&id, cx);
+            }).ok();
+        }).into_any_element());
+    }
+    if st.deployable {
+        let ow = owner.clone();
+        let id = st.id.clone();
+        btns.push(widgets::btn_id(pal, "missing-deploy", BtnKind::Filled, Some("download"), ail_core::i18n::tr("一键部署"), false, true, move |_ev, _w, cx| {
+            let id = id.clone();
+            ow.update(cx, |r, cx| {
+                r.close_modal(cx);
+                r.deploy_service_async(&id, cx);
+            }).ok();
+        }).into_any_element());
+    }
+    let foot = uf::modal_foot(pal, btns);
+    uf::modal_shell(
+        pal,
+        "m-missing-exe",
+        560.0,
+        360.0,
+        uf::modal_head(pal, ail_core::i18n::tr("未配置可执行文件"), &ail_core::tf!("{} 需要先设置或部署", st.name), "missing-close", owner),
+        body.into_any_element(),
+        Some(foot),
+        owner.clone(),
+    )
 }
 
 // =========================================================================

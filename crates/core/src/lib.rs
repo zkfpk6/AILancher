@@ -48,3 +48,4 @@ pub mod task;
 pub mod cache;
 pub mod mirror;
 pub mod templates;
+pub mod applog;

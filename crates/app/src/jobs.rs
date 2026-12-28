@@ -44,6 +44,8 @@ pub enum BgMsg {
     MirrorTestDone((bool, String)),
     /// 从 GitHub 拉取/刷新模板与图标。
     TemplatesSynced(Result<ail_core::templates::TemplateSyncSummary, String>),
+    /// 模板同步进度（阶段文字、已完成、总数）。
+    TemplateSyncProgress { text: String, done: usize, total: usize },
 }
 
 impl Root {
@@ -106,10 +108,12 @@ impl Root {
                 );
                 let msg = match res {
                     Ok(msg) => {
+                        ail_core::applog::info(format!("deploy {id_c} ok: {msg}"));
                         task_bg.finish(true, msg.clone());
                         BgMsg::DeployDone { id: id_c, ok: true, msg }
                     }
                     Err(e) => {
+                        ail_core::applog::error(format!("deploy {id_c} failed: {e}"));
                         task_bg.finish(false, e.clone());
                         BgMsg::DeployDone { id: id_c, ok: false, msg: e }
                     }
@@ -599,6 +603,16 @@ impl Root {
         cx.notify();
     }
 
+    pub fn fill_from_ollama(&mut self, cx: &mut Context<Root>) {
+        self.basalt_busy = true;
+        self.basalt_msg = None;
+        let defs = self.defs.clone();
+        let ovs = self.overrides.clone();
+        let settings = self.settings.clone();
+        spawn_bg(cx, move || BgMsg::BasaltDone(ai::ollama_ai_config(&settings, &defs, &ovs)));
+        cx.notify();
+    }
+
     pub fn list_ai_models(&mut self, cx: &mut Context<Root>) {
         let base = uf::val_of(self, cx, "set:aiBaseUrl");
         if base.trim().is_empty() {
@@ -648,29 +662,36 @@ impl Root {
     }
 
     /// 首次启动本地没有模板时自动从 GitHub 拉取模板与图标；已有模板时不打扰。
+    /// 每次启动都后台拉取最新模板与缺失图标；正在同步时不重复触发。
     pub fn start_template_sync_if_needed(&mut self, cx: &mut Context<Root>) {
         if self.syncing_templates {
             return;
         }
-        if ail_core::schemas::load_schemas(&self.paths).is_empty() {
-            self.start_template_sync(false, cx);
-        }
+        self.start_template_sync(false, cx);
     }
 
-    /// 从 GitHub 拉取/刷新模板与图标（后台线程，完成后自动重载服务）。
+    /// 从 GitHub 拉取/刷新模板与图标（后台线程，实时进度，完成后自动重载服务）。
     pub fn start_template_sync(&mut self, force_icons: bool, cx: &mut Context<Root>) {
         if self.syncing_templates {
             return;
         }
         self.syncing_templates = true;
+        self.template_sync_done = 0;
+        self.template_sync_total = 0;
         self.template_sync_msg = ("busy".into(), ail_core::i18n::tr("正在从 GitHub 拉取模板与图标…").into());
         let paths = self.paths.clone();
         let settings = self.settings.clone();
         append_template_sync_log(&paths, &format!("start force_icons={force_icons} local_schemas={}", ail_core::schemas::load_schemas(&paths).len()));
-        spawn_bg(cx, move || {
+        ail_core::applog::info(format!("template sync start force_icons={force_icons} local_schemas={}", ail_core::schemas::load_schemas(&paths).len()));
+        let paths_bg = paths.clone();
+        let (tx, rx) = std::sync::mpsc::channel::<BgMsg>();
+        let spawn_res = std::thread::Builder::new().name("ail-template-sync".into()).spawn(move || {
             let started = Instant::now();
-            append_template_sync_log(&paths, "background task started");
-            let res = ail_core::templates::sync_from_github(&paths, &settings, force_icons);
+            append_template_sync_log(&paths_bg, "background task started");
+            let tx_prog = tx.clone();
+            let res = ail_core::templates::sync_from_github_with_progress(&paths_bg, &settings, force_icons, &|done, total, stage| {
+                let _ = tx_prog.send(BgMsg::TemplateSyncProgress { text: stage.to_string(), done, total });
+            });
             let line = match &res {
                 Ok(s) => ail_core::tf!(
                     "OK {} templates, {} updated, {} icons, {} logo errors, {} template errors, {} ms",
@@ -683,9 +704,38 @@ impl Root {
                 ),
                 Err(e) => ail_core::tf!("ERR {} ({} ms)", e, started.elapsed().as_millis()),
             };
-            append_template_sync_log(&paths, &line);
-            BgMsg::TemplatesSynced(res)
+            append_template_sync_log(&paths_bg, &line);
+            ail_core::applog::info(format!("template sync finish: {line}"));
+            let _ = tx.send(BgMsg::TemplatesSynced(res));
         });
+        if let Err(e) = spawn_res {
+            self.syncing_templates = false;
+            let msg = ail_core::tf!("启动模板同步线程失败：{e}");
+            self.template_sync_msg = ("err".into(), msg.clone());
+            self.toast(msg, ToastLevel::Error, cx);
+            cx.notify();
+            return;
+        }
+        cx.spawn(async move |this, cx| loop {
+            cx.background_executor().timer(Duration::from_millis(100)).await;
+            let mut final_reached = false;
+            loop {
+                match rx.try_recv() {
+                    Ok(msg) => {
+                        final_reached = matches!(msg, BgMsg::TemplatesSynced(_));
+                        let _ = this.update(cx, |r, rcx| {
+                            r.bg_queue.push(msg);
+                            rcx.notify();
+                        });
+                        if final_reached { break; }
+                    }
+                    Err(std::sync::mpsc::TryRecvError::Disconnected) => { final_reached = true; break; }
+                    Err(std::sync::mpsc::TryRecvError::Empty) => break,
+                }
+            }
+            if final_reached { break; }
+        })
+        .detach();
         cx.notify();
     }
 
@@ -1306,8 +1356,20 @@ impl Root {
                         self.mirror_test = (if ok { "ok".into() } else { "err".into() }, text);
                     }
                 }
+                BgMsg::TemplateSyncProgress { text, done, total } => {
+                    self.template_sync_done = done;
+                    self.template_sync_total = total;
+                    let label = if total > 0 {
+                        ail_core::tf!("{}（{}/{}）", text, done, total)
+                    } else {
+                        text
+                    };
+                    self.template_sync_msg = ("busy".into(), label);
+                }
                 BgMsg::TemplatesSynced(res) => {
                     self.syncing_templates = false;
+                    self.template_sync_done = 0;
+                    self.template_sync_total = 0;
                     match res {
                         Ok(sum) => {
                             self.template_sync_msg = ("ok".into(), sum.describe());
@@ -1356,6 +1418,11 @@ impl Root {
                     // 结果与命令详情已经在独立下载窗口中展示。
                 }
                 BgMsg::SvcActionDone { id: _id, action, ok, msg } => {
+                    if ok {
+                        ail_core::applog::info(format!("service {_id} {action} ok: {msg}"));
+                    } else {
+                        ail_core::applog::error(format!("service {_id} {action} failed: {msg}"));
+                    }
                     if !ok {
                         let label = match action.as_str() { "start" => ail_core::i18n::tr("启动"), "stop" => ail_core::i18n::tr("停止"), _ => ail_core::i18n::tr("重启") };
                         self.toast(ail_core::tf!("{label}失败：{msg}"), ToastLevel::Error, cx);

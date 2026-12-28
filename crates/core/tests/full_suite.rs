@@ -1551,3 +1551,38 @@ fn memrel_whitelist_normalization() {
 
 
 
+
+#[test]
+fn strata_and_ollama_templates_build_full_parameter_commands() {
+    let tmp = Tmp::new("full-tpl");
+    copy_repo_schemas(&tmp.paths);
+    let schemas = ail_core::schemas::load_schemas(&tmp.paths);
+    let strata = schemas.iter().find(|d| d.id == "strata").expect("strata schema");
+    assert!(strata.fields.len() >= 50, "strata should expose all launch options");
+    let mut ovs = ail_core::models::OverridesFile::default();
+    let mut so = ail_core::models::ServiceOverride::default();
+    so.fields.insert("access".into(), Some("lan".into()));
+    so.fields.insert("residentExperts".into(), Some("false".into()));
+    so.fields.insert("set".into(), Some("prefill=65536 STRATA_PIN_BY_NEED=1".into()));
+    ovs.services.insert("strata".into(), so);
+    let cmd = ail_core::command::build(strata, ovs.service("strata"));
+    assert!(cmd.args.windows(2).any(|w| w == ["--no-resident-experts".to_string(), "--context".to_string()]) || cmd.args.iter().any(|a| a == "--no-resident-experts"));
+    assert!(!cmd.args.iter().any(|a| a == "--resident-experts"));
+    let set_positions: Vec<usize> = cmd.args.iter().enumerate().filter(|(_, a)| *a == "--set").map(|(i, _)| i).collect();
+    assert_eq!(set_positions.len(), 2, "repeatArg should repeat --set for each value");
+    assert!(cmd.args.windows(2).any(|w| w[0] == "--access" && w[1] == "lan"));
+    assert!(cmd.env.get("NO_PROXY").map(|v| v.contains("github.com")).unwrap_or(false));
+
+    let ollama = schemas.iter().find(|d| d.id == "ollama").expect("ollama schema");
+    assert!(ollama.fields.len() >= 35, "ollama should expose all server env vars");
+    let mut ov2 = ail_core::models::OverridesFile::default();
+    let mut oo = ail_core::models::ServiceOverride::default();
+    oo.fields.insert("host".into(), Some("0.0.0.0".into()));
+    oo.fields.insert("port".into(), Some("11435".into()));
+    oo.fields.insert("flashAttention".into(), Some("false".into()));
+    ov2.services.insert("ollama".into(), oo);
+    let cmd2 = ail_core::command::build(ollama, ov2.service("ollama"));
+    assert_eq!(cmd2.env.get("OLLAMA_HOST").map(String::as_str), Some("0.0.0.0:11435"));
+    assert_eq!(cmd2.env.get("OLLAMA_FLASH_ATTENTION").map(String::as_str), Some("false"));
+    assert!(cmd2.args.iter().any(|a| a == "serve"));
+}
