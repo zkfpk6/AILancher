@@ -125,6 +125,8 @@ pub struct Root {
     // ---- 进程页
     pub proc_sort: String,
     pub proc_dir: i32,
+    /// 进程页搜索框的输入变化订阅（持有期间才会触发重绘）。
+    pub proc_search_sub: Option<arc_gpui::gpui_kit::Subscription>,
 
     // ---- 服务详情页日志
     pub log_lines: Vec<LogLine>,
@@ -242,6 +244,9 @@ impl Root {
             runner.clone(),
             monitor.clone(),
             settings_lock.clone(),
+            store.clone(),
+            paths.clone(),
+            update_mgr.clone(),
         ));
         remote_mgr.set_host(mobile_host);
         let remote_snap = remote_mgr.snapshot();
@@ -255,7 +260,7 @@ impl Root {
             settings_draft: settings.clone(),
             defs: defs_sorted,
             statuses: Vec::new(),
-            selected: Some("__overview".into()),
+            selected: Some(std::env::var("AIL_TEST_PAGE").unwrap_or_else(|_| "__overview".into())),
             updates: Vec::new(),
             toasts: Vec::new(),
             next_toast: 1,
@@ -271,6 +276,7 @@ impl Root {
             hw_error: String::new(),
             proc_sort: "cpu".into(),
             proc_dir: -1,
+            proc_search_sub: None,
             log_lines: Vec::new(),
             log_scroll: arc_gpui::gpui_kit::ScrollHandle::new(),
             log_next: 0,
@@ -1137,6 +1143,10 @@ impl Root {
     }
 
     pub fn open_version_modal(&mut self, id: &str, cx: &mut Context<Self>) {
+        if self.defs.iter().find(|d| d.id == id).map(|d| d.schema.is_some() && d.schema_missing).unwrap_or(false) {
+            self.toast(ail_core::i18n::tr("服务模板尚未加载完成，正在同步中，请稍候再试"), ToastLevel::Info, cx);
+            return;
+        }
         let u = self.update_mgr.get(id);
         // GitHub 提交型更新源（如 PanSou）旧缓存只存了 1 条最新提交，需要重拉完整提交列表；
         // 打开弹窗时若发现列表为空或只有 1 条，自动检查更新补齐最近 30 个提交。
@@ -1432,6 +1442,29 @@ impl Render for Root {
         }
         let update_states = self.update_mgr.updates();
 
+        // ---- 进程页搜索框（输入实体缓存在 Root.inputs，跨帧保留；仅在进程页创建）
+        let mut proc_search = None;
+        let mut proc_query = String::new();
+        if !self.settings_open && self.selected.as_deref() == Some("__procs") {
+            let ent = crate::ui_form::input_ent(
+                self,
+                "procs:search",
+                window,
+                cx,
+                "",
+                ail_core::i18n::tr("搜索进程名 / PID / 服务…"),
+                false,
+            );
+            if self.proc_search_sub.is_none() {
+                let sub = cx.observe(&ent, |_root, _ent, cx| {
+                    cx.notify();
+                });
+                self.proc_search_sub = Some(sub);
+            }
+            proc_query = crate::ui_form::val_of(self, cx, "procs:search").trim().to_lowercase();
+            proc_search = Some(ent);
+        }
+
         // ---- 主区内容
         let main_el = if self.settings_open {
             crate::settings_page::render(self, &pal, &entity, window, cx)
@@ -1458,6 +1491,8 @@ impl Render for Root {
                 logo_paths: &logo_paths,
                 accents: &accents,
                 update_states: &update_states,
+                proc_search,
+                proc_query,
             };
             pages::main(&view)
         };

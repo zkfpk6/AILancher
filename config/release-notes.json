@@ -1,27 +1,13 @@
 {
   "versions": [
     {
-      "version": "2.0.0",
+      "version": "2.2.0",
       "date": "2026-12-30",
       "items": [
-        "新增「远程控制」页（rail 资源分区第五项）：在 AILancher 内开启/关闭手机远程控制。默认关闭，只有开启后才监听端口、枚举网卡、生成短链接与二维码，关闭后立即释放监听、抓屏、发送与地址同步线程。页面显示短配对链接、二维码、实时内网地址、画面参数只读回显（由手机端设置）与运行状态（连接数、实测 fps、画面尺寸、已发送帧与输入事件）。",
-        "远程宿主全部内置于 AILancher 本体：抓屏按 Windows Graphics Capture → DXGI Desktop Duplication → GDI 三级自动选择，按手机下发的目标分辨率严格输出（16:9，非 16:9 源居中黑边）并做 JPEG 编码（无需 ffmpeg）；SendInput 注入鼠标、键盘与中文文字；默认监听 0.0.0.0:51820。",
-        "端到端加密：P-256 ECDH + HKDF-SHA256 + AES-256-GCM；访问密钥仅保存在本机 data/remote.json 并只嵌入配对链接；重新生成链接后旧链接会被拒绝并提示「配对链接已失效」，重放帧直接丢弃。",
-        "配对使用 AILancher 自有协议短链接 ailauncher://p/<base64url>：包体为 [version][key:16][IPv4×N]（version 1 默认 51820 端口，version 2 带自定义端口），非明文显示，3 个地址仅 54 字符。电脑端枚举全部已启用 IPv4 网卡（含 EasyTier、Tailscale 虚拟网卡），页面每秒刷新地址并在变化时自动重建二维码，已连接手机静默收到最新地址。无内网地址时以 127.0.0.1 占位并警告。仅直连、不内置中继；不在同一 Wi-Fi 时请先安装 EasyTier 或 Tailscale 组网。",
-        "手机扫码或粘贴链接后保存全部端点；每次连接与断线重试都先筛与手机同网段的端点，700ms 并行 TCP 探测选最低延迟，同网段全部失败再测其余端点；连接成功后静默同步电脑最新地址并重写本地记录，App 重启后仍使用最新地址。同一台电脑按链接里的密钥识别，地址、端口、主机名变化都不新增设备。",
-        "同时提供 AILancher 安卓原生客户端（Android 6.0+，不是 WebView 壳；应用名与图标与 PC 版一致）：首次启动为整屏配对门（扫描二维码 / 粘贴配对链接）、添加设备页与设备列表（显示电脑名而非 IP）；远程页全屏无常态工具条，顶部小把手展开关闭/状态/指针/适应·铺满·1:1/旋转/按键，左下角键盘键，按键收在底部按键页；原生画布手势对齐 Alma（轻点=单击、长按=右键、按住拖动=拖拽、双指上下滑=滚轮、双指捏合=缩放、双击=缩放还原），指针模式像触控板一样相对移动光标。",
-        "安卓端为「手机控制台」（F-26）：五页——概览（主机、CPU/内存/GPU/网络/磁盘/服务数、运行中服务、释放内存）、服务（搜索/筛选、启停重启、日志、只读配置、Web 页面）、资源（CPU/内存/网络汇总、进程 Top 80、排序、结束进程保护）、远程（全屏远程入口）、设置（当前电脑、全部连接端点 IP:port 与延迟、点击手动切换且仅本次会话生效、复制链接、更换/解除配对、安全说明）。PC 侧新增 MobileHost 业务桥与 ctl 控制帧，复用端到端加密通道。",
-        "画面参数由手机侧自主配置：远程页「画面」打开对话框，模式为自适应（默认）或固定，分辨率 360p/540p/720p/1080p（16:9，640×360 至 1920×1080），帧率 15/30/45/60 fps；选择后通过 stream 消息下发给电脑执行，PC 只回显不设档位。自适应由手机按实测帧率与延迟自动升降档，默认从 720p·30 fps 起。"
-      ],
-      "itemsEn": [
-        "New Remote Control page (fifth item in the rail Resources section): enable or disable phone remote control inside AILancher. It is off by default; only after enabling does it listen on the port, enumerate adapters and generate the short link and QR code, and turning it off immediately releases the listener, capture, sender and address-sync threads. The page shows the short pairing link, QR code, live LAN addresses, a read-only echo of stream parameters (set from the phone) and running status (clients, measured fps, frame size, frames sent, input events).",
-        "The remote host is built into AILancher itself: screen capture automatically picks Windows Graphics Capture → DXGI Desktop Duplication → GDI and outputs exactly the resolution requested by the phone (16:9, letterboxed when the source is not 16:9) with JPEG encoding (no ffmpeg); SendInput injects mouse, keyboard and Unicode text; it listens on 0.0.0.0:51820 by default.",
-        "End-to-end encryption: P-256 ECDH + HKDF-SHA256 + AES-256-GCM. The access key stays only in local data/remote.json and is embedded only in the pairing link; after regenerating the link, old links are rejected as replaced, and replayed frames are dropped.",
-        "Pairing uses AILancher own short link ailauncher://p/<base64url> with payload [version][key:16][IPv4×N] (version 1 uses default port 51820, version 2 carries a custom port); it is not displayed in plain text and is only 54 characters with three addresses. The PC enumerates every enabled IPv4 adapter (including EasyTier and Tailscale virtual adapters), refreshes addresses every second, rebuilds the QR code when they change, and silently pushes updates to connected phones. With no LAN address it uses a 127.0.0.1 placeholder and warns. Direct connections only, no built-in relay; for different Wi-Fi networks install EasyTier or Tailscale first.",
-        "After scanning or pasting the link the phone stores every endpoint. On each connect or retry it prefers endpoints on its own subnet, probes them in parallel for 700 ms and picks the lowest latency, falling back to all endpoints if the subnet has none reachable. Once connected it silently receives the latest addresses and rewrites its stored record, so the latest addresses survive an app restart. A computer is identified by the key inside the link; address, port or hostname changes never add a duplicate device.",
-        "Ships with a native AILancher Android client (Android 6.0+, not a WebView shell; app name and icon match the PC app): first launch is a full-screen pairing gate (scan QR code / paste pairing link), an Add-a-device page and a devices list showing the computer name instead of IP. The remote screen is edge-to-edge with no persistent bars — a small top handle reveals close/status/pointer/fit-fill-1:1/rotate/keys, a keyboard key sits at the bottom-left and keys live in a bottom sheet. Alma-style gestures (tap = left click, long-press = right click, press-and-drag = drag, two-finger swipe = wheel, pinch = zoom, double-tap = zoom toggle) and a trackpad-like pointer mode.",
-        "The Android app is a five-page AILancher console (F-26): Overview (host, CPU/memory/GPU/network/disk/service counts, running services, memory release), Services (search/filter, start/stop/restart, logs, read-only config, Web page), Resources (CPU/memory/network summary, process Top 80, sorting, guarded process kill), Remote (full remote-screen entry) and Settings (current computer, every endpoint IP:port with latency, tap to switch for this session only, copy link, change/unpair, security). The PC side adds a MobileHost bridge and ctl frames over the existing E2E channel.",
-        "Stream parameters are configured on the phone: the Remote screen's Picture button opens a dialog with Adaptive (default) or Fixed mode, 360p/540p/720p/1080p (16:9, 640×360 up to 1920×1080) and 15/30/45/60 fps; the choice is sent to the PC with a stream message and the PC only echoes it, with no presets of its own. In adaptive mode the phone steps quality up or down from measured fps and latency, starting at 720p at 30 fps."
+        "「进程」页改为全量进程列表（不再只给各维度 Top 40），表头显示「进程 N 个」，支持按进程名 / PID / 服务 / 可执行文件搜索并显示匹配计数。",
+        "手机端服务参数保存（service-save）拒绝写入 path / folder 字段：电脑本机路径在手机端只读，不能被手机改写。",
+        "手机控制通道新增能力：硬件信息（hardware）、采样历史（history / history-day / history-clear）、服务版本列表（versions）、安装进度（progress）、停止全部（stop-all）、删除服务（service-delete）、配置文件读取与保存（config-read / config-save，JSON 校验 + 自动 .bak 备份）。",
+        "补齐对应中英文界面文案；docs/08_根因与防复发.md 补充 v2.2.0 三项（JSON null、ScrollView 自动滚动、窄屏按钮截断）。"
       ]
     }
   ]

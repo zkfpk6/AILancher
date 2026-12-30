@@ -137,6 +137,87 @@ pub trait MobileHost: Send + Sync {
     fn release_memory(&self, mode: &str) -> Result<serde_json::Value, String>;
     /// 结束进程（资源页长按/详情）。
     fn kill_process(&self, pid: u32) -> Result<serde_json::Value, String>;
+    /// 手机端同步电脑端配置：GitHub Token、镜像站开关与镜像列表、语言/自动更新设置。
+    fn settings_summary(&self) -> serde_json::Value {
+        serde_json::json!({})
+    }
+    /// 服务详情：字段当前值、配置文件列表与更新状态。
+    fn service_detail(&self, _id: &str) -> Result<serde_json::Value, String> {
+        Err("unsupported".into())
+    }
+    /// 保存服务参数（字段覆盖 / 附加参数 / 附加环境变量）。
+    fn service_save(&self, _id: &str, _payload: &serde_json::Value) -> Result<serde_json::Value, String> {
+        Err("unsupported".into())
+    }
+    /// 模板列表（供手机端新增服务页使用）。
+    fn templates(&self) -> serde_json::Value {
+        serde_json::json!({ "templates": [] })
+    }
+    /// 从模板创建服务实例并热刷新运行器定义。
+    fn template_instantiate(&self, _id: &str) -> Result<serde_json::Value, String> {
+        Err("unsupported".into())
+    }
+    /// 触发一次全量服务更新检查。
+    fn check_updates(&self) -> Result<serde_json::Value, String> {
+        Ok(serde_json::json!({ "ok": false }))
+    }
+    /// 安装指定服务的更新。
+    fn install_update(&self, _id: &str) -> Result<serde_json::Value, String> {
+        Err("unsupported".into())
+    }
+    /// 安装指定服务的更新（指定版本 tag；None = 最新）。
+    fn install_update_tag(&self, id: &str, tag: Option<&str>) -> Result<serde_json::Value, String> {
+        let _ = tag;
+        self.install_update(id)
+    }
+    /// 逐个安装全部可安装的更新。
+    fn install_all(&self) -> Result<serde_json::Value, String> {
+        Err("unsupported".into())
+    }
+    /// 安装进度：`id` 为空时返回全部正在安装/有进度的服务。
+    fn progress(&self, _id: &str) -> Result<serde_json::Value, String> {
+        Err("unsupported".into())
+    }
+    /// 更新检查的总体进度（含逐服务状态）。
+    fn check_status(&self) -> Result<serde_json::Value, String> {
+        Ok(serde_json::json!({}))
+    }
+    /// 停止全部服务。
+    fn stop_all(&self) -> Result<serde_json::Value, String> {
+        Err("unsupported".into())
+    }
+    /// 删除服务（停服 + 删除定义 + 清 overrides / 图标缓存）。
+    fn service_delete(&self, _id: &str) -> Result<serde_json::Value, String> {
+        Err("unsupported".into())
+    }
+    /// 采样历史：按天列表。
+    fn history(&self) -> Result<serde_json::Value, String> {
+        Err("unsupported".into())
+    }
+    /// 采样历史：某一天的全部记录（`day` 为空 = 今天）。
+    fn history_day(&self, _day: &str) -> Result<serde_json::Value, String> {
+        Err("unsupported".into())
+    }
+    /// 采样历史：清空某一天（`day` 为空 = 清空全部）。
+    fn history_clear(&self, _day: Option<&str>) -> Result<serde_json::Value, String> {
+        Err("unsupported".into())
+    }
+    /// 硬件信息（`force = true` 重新采集）。
+    fn hardware(&self, _force: bool) -> Result<serde_json::Value, String> {
+        Err("unsupported".into())
+    }
+    /// 版本列表 + 更新状态（含发布说明）。
+    fn versions(&self, _id: &str) -> Result<serde_json::Value, String> {
+        Err("unsupported".into())
+    }
+    /// 读取配置文件内容（路径只读，内容可编辑）。
+    fn config_read(&self, _id: &str, _key: &str) -> Result<serde_json::Value, String> {
+        Err("unsupported".into())
+    }
+    /// 保存配置文件内容（校验 + 备份 `.bak.json`）。
+    fn config_save(&self, _id: &str, _key: &str, _text: &str) -> Result<serde_json::Value, String> {
+        Err("unsupported".into())
+    }
 }
 
 /// 枚举本机全部可用 IPv4 地址（含 EasyTier、Tailscale、ZeroTier 等虚拟网卡）。

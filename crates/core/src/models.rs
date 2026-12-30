@@ -44,6 +44,11 @@ pub struct ServiceDef {
     pub web_access: Option<WebAccessSpec>,
     /// 模板自带的一键部署配方（Git 克隆 + 可选构建步骤 + 内置资源释放）。
     pub deploy: Option<DeploySpec>,
+    /// 模板小版本：展示时拼在「所映射服务版本」末尾，例如服务 1.2.3 + 小版本 1 → v1.2.3.1。
+    pub template_minor: Option<String>,
+    /// 运行期状态：实例引用的模板尚未加载到本地（首次启动同步模板期间）。
+    #[serde(skip)]
+    pub schema_missing: bool,
 }
 
 /// Web 服务的统一访问入口定义。地址与端口不再散落在各配置文件中。
@@ -106,6 +111,24 @@ impl ServiceDef {
     /// 图标缺省值（现役默认 `cube`）。
     pub fn icon_or_default(&self) -> &str {
         if self.icon.is_empty() { "cube" } else { self.icon.as_str() }
+    }
+
+    /// 模板版本展示文本：`v<服务版本>.<模板小版本>`。
+    /// 服务版本优先取更新检查结果/实例探测值，缺失时回退到模板里的服务版本基线或 1.0.0。
+    pub fn template_version(&self, service_version: Option<&str>) -> String {
+        let trim_v = |s: &str| s.trim().trim_start_matches(['v', 'V']).trim().to_string();
+        let base = service_version
+            .map(trim_v)
+            .filter(|s| !s.is_empty())
+            .or_else(|| self.update.as_ref().and_then(|u| u.current_version.clone()).map(|s| trim_v(&s)).filter(|s| !s.is_empty()))
+            .unwrap_or_else(|| "1.0.0".into());
+        let minor_raw = self.template_minor.as_deref().unwrap_or("").trim();
+        let minor = if minor_raw.is_empty() {
+            "1".to_string()
+        } else {
+            minor_raw.trim_start_matches(['v', 'V']).to_string()
+        };
+        format!("v{}.{}", base.trim_end_matches('.'), minor.trim_start_matches('.'))
     }
 }
 

@@ -10,6 +10,8 @@ use arc_gpui::gpui_kit::{
 use crate::icons;
 use crate::pages::{self, View};
 use crate::tokens::{self, Palette, RadiusExt};
+use crate::ui_form as uf;
+use crate::ToastLevel;
 use crate::widgets::{self, BtnKind};
 
 pub fn state_text_key(st: SvcState) -> &'static str {
@@ -209,6 +211,60 @@ pub fn render(v: &View) -> AnyElement {
     let id = def.id.clone();
     let running = matches!(st, SvcState::Running | SvcState::Starting);
     let name = if def.name.is_empty() { def.id.clone() } else { def.name.clone() };
+
+    // 模板缺失态（首次启动同步尚未完成 / 模板文件暂时不可用）：
+    // 明确展示「模板加载中」，而不是空白参数与没有更新提示；同步完成 reload_services 后自动恢复。
+    if def.schema.is_some() && def.schema_missing {
+        let sid_label = def.schema.clone().unwrap_or_default();
+        let sync_btn = {
+            let ent = entity.clone();
+            widgets::btn_id(
+                &pal,
+                "svc-schema-missing-sync",
+                BtnKind::Filled,
+                Some("refresh"),
+                ail_core::i18n::tr("立即同步模板"),
+                true,
+                true,
+                move |_ev, _w, cx| {
+                    ent.update(cx, |r, rcx| {
+                        r.start_template_sync(false, false, rcx);
+                        r.toast(ail_core::i18n::tr("正在同步模板，完成后会自动恢复配置参数与更新信息"), ToastLevel::Info, rcx);
+                    }).ok();
+                },
+            )
+        };
+        return div()
+            .id("main-scroll")
+            .overflow_y_scroll()
+            .size_full()
+            .px(px(24.0))
+            .pt(px(22.0))
+            .pb(px(24.0))
+            .flex()
+            .flex_col()
+            .child(pages::page_head(&pal, &name, ail_core::i18n::tr("服务模板尚未加载完成").to_string(), vec![]))
+            .child(
+                div()
+                    .w_full()
+                    .p(px(18.0))
+                    .radius(tokens::R_M)
+                    .bg(pal.surface_1)
+                    .border_1()
+                    .border_color(pal.outline_var)
+                    .flex()
+                    .flex_col()
+                    .gap(px(10.0))
+                    .child(uf::alert(
+                        &pal,
+                        "warn",
+                        ail_core::i18n::tr("模板正在加载 / 同步中"),
+                        &ail_core::tf!("这个服务引用的模板「{}」当前还没有加载到本地，所以暂时无法显示配置参数与更新信息。请稍候，启动时的静默模板同步完成后会自动恢复；也可以点击下方按钮立即同步。", sid_label),
+                    ))
+                    .child(div().flex().items_center().gap(px(8.0)).child(sync_btn)),
+            )
+            .into_any_element();
+    }
 
     // ---- 头部
     let cfg_name = current_config_name(def);

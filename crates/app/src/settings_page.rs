@@ -1848,7 +1848,7 @@ fn tab_files(root: &Root, pal: &Palette, owner: &WeakEntity<Root>) -> AnyElement
             .child(widgets::btn_id(pal, "set-sync-templates", BtnKind::Tonal, Some("cloud"), if root.syncing_templates { ail_core::i18n::tr("正在拉取模板…") } else { ail_core::i18n::tr("刷新模板与图标") }, true, !root.syncing_templates, {
                 let ow = owner.clone();
                 move |_ev, _w, cx| {
-                    ow.update(cx, |r, cx| r.start_template_sync(true, cx)).ok();
+                    ow.update(cx, |r, cx| r.start_template_sync(true, false, cx)).ok();
                 }
             })),
     );

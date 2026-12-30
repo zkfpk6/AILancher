@@ -53,6 +53,9 @@ pub struct UpdateStateDto {
     pub kind: Option<String>,
     pub source: Option<String>,
     pub releases: Vec<UpdateReleaseDto>,
+    /// 版本列表（releases）最近一次成功写入缓存的时间（Unix 毫秒）；旧缓存缺省为 None。
+    #[serde(default)]
+    pub releases_cached_at: Option<i64>,
 }
 
 #[derive(Debug, Clone, Default)]
@@ -594,6 +597,7 @@ impl UpdateManager {
             st.latest_tag = res.latest_tag.clone();
             st.available = res.available;
             st.releases = res.releases.clone();
+            st.releases_cached_at = Some(now_unix_ms());
             st.error = None;
             st.checked = true;
             st.can_install = spec.install_type.as_deref().map(|s| !s.is_empty()).unwrap_or(false);
@@ -634,6 +638,29 @@ impl UpdateManager {
         let Some(spec) = &def.update else {
             return CheckOneResult::err(crate::i18n::tr("该服务没有 update 配置"));
         };
+        // 版本列表缓存：10 分钟内重复检查直接复用上次成功的 releases，减少 GitHub API 消耗；
+        // 手动强制刷新/过期后仍会重新请求并覆盖缓存（时间戳随状态持久化到 updates-cache.json）。
+        const RELEASES_CACHE_TTL_MS: i64 = 10 * 60 * 1000;
+        if let Ok(g) = self.inner.lock() {
+            if let Some(st) = g.states.get(&def.id) {
+                if !st.releases.is_empty() {
+                    if let Some(at) = st.releases_cached_at {
+                        if now_unix_ms().saturating_sub(at) < RELEASES_CACHE_TTL_MS {
+                            return CheckOneResult {
+                                current: st.current.clone(),
+                                latest: st.latest.clone(),
+                                latest_tag: st.latest_tag.clone(),
+                                available: st.available,
+                                source: st.source.clone(),
+                                error: None,
+                                cancelled: false,
+                                releases: st.releases.clone(),
+                            };
+                        }
+                    }
+                }
+            }
+        }
         let mut current = self.detect_current(def);
         let mut source = None;
         let fetched: Result<Vec<UpdateReleaseDto>, String> = match spec.kind.to_lowercase().as_str() {

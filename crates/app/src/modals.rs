@@ -341,8 +341,8 @@ fn render_config(
         .min_h(px(0.0))
         .flex_1();
 
-    // 配置胶囊切换条 + 新增按钮
-    let mut tabs = div().flex().flex_wrap().items_center().gap(px(6.0)).mb(px(10.0));
+    // 配置胶囊切换条；「新增配置」放在列表下方，避免和已有配置抢先。
+    let mut tabs = div().flex().flex_wrap().items_center().gap(px(6.0)).mb(px(8.0));
     for (i, cf) in cfs.iter().enumerate() {
         let active = cur_cf.as_ref().map(|c| c.key.as_str()) == Some(cf.key.as_str());
         let sid = st.svc_id.clone();
@@ -366,18 +366,21 @@ fn render_config(
                 .child(cf.label.clone()),
         );
     }
+    body = body.child(tabs);
     {
         let sid = st.svc_id.clone();
         let ow = owner.clone();
-        tabs = tabs.child(widgets::btn_id(pal, "m-cfg-new", BtnKind::Outlined, Some("plus"), ail_core::i18n::tr("新增配置"), true, true, move |_ev, _w, cx| {
-            ow.update(cx, |r, rcx| {
-                r.modal = Some(Modal::NewConfig(NewConfigModalState::new(&sid)));
-                rcx.notify();
-            })
-            .ok();
-        }));
+        let add_row = div().w_full().flex().items_center().justify_end().mb(px(10.0)).child(
+            widgets::btn_id(pal, "m-cfg-new", BtnKind::Outlined, Some("plus"), ail_core::i18n::tr("新增配置"), true, true, move |_ev, _w, cx| {
+                ow.update(cx, |r, rcx| {
+                    r.modal = Some(Modal::NewConfig(NewConfigModalState::new(&sid)));
+                    rcx.notify();
+                })
+                .ok();
+            }),
+        );
+        body = body.child(add_row);
     }
-    body = body.child(tabs);
 
     let is_extra = cur_cf.as_ref().map(|cf| {
         ov.and_then(|o| o.extra_config_files.as_ref())
@@ -2072,7 +2075,7 @@ fn render_missing_exe(pal: &Palette, owner: &WeakEntity<Root>, st: &MissingExeSt
         pal,
         "warn",
         &ail_core::tf!("{} 还没有可用的可执行文件", st.name),
-        ail_core::i18n::tr("可以直接一键部署（如该服务提供模板部署方案），或手动在「编辑服务」里设置程序目录与主进程可执行文件后再启动。"),
+        ail_core::i18n::tr("可以直接一键部署（如该服务提供模板部署方案），或在「编辑参数 / 设置可执行文件」里配置本机程序路径后再启动。"),
     ));
     body = body.child(
         div()
@@ -2088,11 +2091,18 @@ fn render_missing_exe(pal: &Palette, owner: &WeakEntity<Root>, st: &MissingExeSt
     {
         let ow = owner.clone();
         let id = st.id.clone();
-        btns.push(widgets::btn_id(pal, "missing-config", BtnKind::Tonal, Some("settings"), ail_core::i18n::tr("设置可执行文件"), false, true, move |_ev, _w, cx| {
+        btns.push(widgets::btn_id(pal, "missing-config", BtnKind::Tonal, Some("settings"), ail_core::i18n::tr("编辑参数 / 设置可执行文件"), false, true, move |_ev, _w, cx| {
             let id = id.clone();
             ow.update(cx, |r, cx| {
                 r.close_modal(cx);
-                r.open_edit_service_modal(&id, cx);
+                let schema_based = r.defs.iter().find(|d| d.id == id)
+                    .map(|d| d.schema.is_some())
+                    .unwrap_or(false);
+                if schema_based {
+                    r.open_drawer(&id, cx);
+                } else {
+                    r.open_edit_service_modal(&id, cx);
+                }
             }).ok();
         }).into_any_element());
     }

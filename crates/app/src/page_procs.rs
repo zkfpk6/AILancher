@@ -158,7 +158,7 @@ pub fn render(v: &View) -> AnyElement {
 
     let sub = if s.ts > 0.0 {
         ail_core::tf!(
-            "采样于 {} · 每 2 秒刷新 · 候选进程 {} 个 · 点击表头排序",
+            "采样于 {} · 每 2 秒刷新 · 进程 {} 个 · 点击表头排序",
             pages::fmt_clock_ms(s.ts),
             s.procs.len()
         )
@@ -213,8 +213,21 @@ pub fn render(v: &View) -> AnyElement {
         head = head.child(btn);
     }
 
-    // 数据行：排序 + 渲染
-    let mut list: Vec<&ProcSnap> = s.procs.iter().collect();
+    // 数据行：排序 + 过滤（搜索进程名 / PID / 服务 ID）+ 渲染
+    let q = v.proc_query.trim().to_lowercase();
+    let mut list: Vec<&ProcSnap> = s
+        .procs
+        .iter()
+        .filter(|p| {
+            if q.is_empty() {
+                return true;
+            }
+            p.name.to_lowercase().contains(&q)
+                || p.pid.to_string().contains(&q)
+                || p.svc.as_deref().map(|x| x.to_lowercase().contains(&q)).unwrap_or(false)
+        })
+        .collect();
+    let matched = list.len();
     let col = v.proc_sort;
     let dir = if v.proc_dir == 0 { -1 } else { v.proc_dir };
     if col == "name" {
@@ -320,7 +333,14 @@ pub fn render(v: &View) -> AnyElement {
         }
         body = body.child(row);
     }
-    if s.procs.is_empty() {
+    let empty_text = if s.procs.is_empty() {
+        Some(if s.ts > 0.0 { ail_core::i18n::tr("没有进程数据").to_string() } else { ail_core::i18n::tr("等待第一次采样…").to_string() })
+    } else if matched == 0 {
+        Some(ail_core::tf!("没有匹配「{}」的进程", v.proc_query.trim()))
+    } else {
+        None
+    };
+    if let Some(txt) = empty_text {
         body = body.child(
             div()
                 .w_full()
@@ -329,7 +349,33 @@ pub fn render(v: &View) -> AnyElement {
                 .justify_center()
                 .text_size(px(12.0))
                 .text_color(pal.on_surface_dim)
-                .child(if s.ts > 0.0 { ail_core::i18n::tr("没有候选进程") } else { ail_core::i18n::tr("等待第一次采样…") }),
+                .child(txt),
+        );
+    }
+
+    // 搜索栏（全量进程列表可按进程名 / PID / 服务过滤）
+    let mut search_row = div().w_full().flex().items_center().gap(px(8.0)).mb(px(10.0));
+    if let Some(ent) = v.proc_search.as_ref() {
+        search_row = search_row
+            .child(div().flex_none().child(icons::icon("search", 16.0, pal.on_surface_dim)))
+            .child(div().flex_1().min_w(px(0.0)).child(crate::ui_form::render_input(&pal, ent, false, 36.0, true)))
+            .child(
+                div()
+                    .flex_none()
+                    .text_size(px(11.5))
+                    .text_color(pal.on_surface_dim)
+                    .child(if q.is_empty() {
+                        ail_core::tf!("共 {} 个进程", s.procs.len())
+                    } else {
+                        ail_core::tf!("匹配 {} / {} 个进程", matched, s.procs.len())
+                    }),
+            );
+    } else {
+        search_row = search_row.child(
+            div()
+                .text_size(px(11.5))
+                .text_color(pal.on_surface_dim)
+                .child(ail_core::tf!("共 {} 个进程", s.procs.len())),
         );
     }
 
@@ -363,6 +409,7 @@ pub fn render(v: &View) -> AnyElement {
                             .child(ail_core::i18n::tr("表头固定吸顶 · 行区独立滚动 · 点击表头切换排序 · 右键可定位/结束")),
                     ),
             )
+            .child(search_row)
             .child(
                 div()
                     .w_full()

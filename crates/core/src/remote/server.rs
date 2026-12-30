@@ -271,7 +271,7 @@ fn capture_loop(rt: Arc<Runtime>) {
         if rt.stop.load(Ordering::SeqCst) {
             break;
         }
-        let active = rt.links.lock().map(|l| l.iter().any(|x| x.is_ready())).unwrap_or(false);
+        let active = rt.links.lock().map(|l| l.iter().any(|x| x.is_screen_wanted())).unwrap_or(false);
         if !active {
             if let Ok(mut g) = rt.latest.lock() {
                 *g = None;
@@ -352,6 +352,9 @@ fn capture_loop(rt: Arc<Runtime>) {
 struct LinkCore {
     session: Option<E2ESession>,
     ready: bool,
+    /// 是否订阅了屏幕帧：只有 RemoteClient / 网页远程页发送 `stream` / `quality`
+    /// 后才置 true。手机控制台（ctl）连接默认 false，不接收任何屏幕帧。
+    screen: bool,
     pending: Option<Arc<Frame>>,
     frames_sent: u64,
 }
@@ -379,7 +382,7 @@ impl PhoneLink {
             remote,
             since_ms: now_ms(),
             alive: AtomicBool::new(true),
-            core: Mutex::new(LinkCore { session, ready: false, pending: None, frames_sent: 0 }),
+            core: Mutex::new(LinkCore { session, ready: false, screen: false, pending: None, frames_sent: 0 }),
             wake_mu: Mutex::new(()),
             wake: Condvar::new(),
         })
@@ -391,6 +394,18 @@ impl PhoneLink {
 
     pub fn is_ready(&self) -> bool {
         self.alive.load(Ordering::SeqCst) && self.core.lock().map(|c| c.ready).unwrap_or(false)
+    }
+
+    /// 连接已就绪且主动订阅了屏幕帧（控制台连接不订阅，抓屏线程不会为空跑）。
+    pub fn is_screen_wanted(&self) -> bool {
+        self.alive.load(Ordering::SeqCst)
+            && self.core.lock().map(|c| c.ready && c.screen).unwrap_or(false)
+    }
+
+    fn set_screen_subscribed(&self) {
+        if let Ok(mut c) = self.core.lock() {
+            c.screen = true;
+        }
     }
 
     fn notify_sender(&self) {
@@ -463,7 +478,7 @@ impl PhoneLink {
             return;
         }
         if let Ok(mut c) = self.core.lock() {
-            if c.ready {
+            if c.ready && c.screen {
                 c.pending = Some(frame);
             }
         }
@@ -634,6 +649,8 @@ impl PhoneLink {
                 self.send_json(&serde_json::json!({"t":"pong","ts":ts}));
             }
             "stream" => {
+                // 订阅屏幕帧：控制台 ctl 连接不会发送 stream，因此不会收到任何画面数据。
+                self.set_screen_subscribed();
                 let adaptive = v.get("adaptive").and_then(|x| x.as_bool()).unwrap_or(false);
                 let h = v.get("height").and_then(|x| x.as_u64()).unwrap_or(STREAM_DEFAULT_HEIGHT as u64) as u32;
                 let f = v.get("fps").and_then(|x| x.as_u64()).unwrap_or(STREAM_DEFAULT_FPS as u64) as u32;
@@ -650,6 +667,7 @@ impl PhoneLink {
             }
             // 兼容旧版浏览器页面的三个画质档位：映射成手机侧同一套参数。
             "quality" => {
+                self.set_screen_subscribed();
                 if let Some(l) = v.get("level").and_then(|x| x.as_u64()) {
                     let (h, f) = match l {
                         0 => (360, 15),
@@ -699,6 +717,65 @@ impl PhoneLink {
                 let pid = v.get("pid").and_then(|x| x.as_u64()).unwrap_or(0) as u32;
                 host.kill_process(pid)
             }
+            "settings" => Ok(host.settings_summary()),
+            "service-detail" => {
+                let sid = v.get("id2").and_then(|x| x.as_str()).unwrap_or("");
+                host.service_detail(sid)
+            }
+            "service-save" => {
+                let sid = v.get("id2").and_then(|x| x.as_str()).unwrap_or("");
+                host.service_save(sid, v)
+            }
+            "templates" => Ok(host.templates()),
+            "template-use" => {
+                let sid = v.get("id2").and_then(|x| x.as_str()).unwrap_or("");
+                host.template_instantiate(sid)
+            }
+            "check-updates" => host.check_updates(),
+            "check-status" => host.check_status(),
+            "install-update" => {
+                let sid = v.get("id2").and_then(|x| x.as_str()).unwrap_or("");
+                let tag = v.get("tag").and_then(|x| x.as_str()).map(|s| s.trim().to_string()).filter(|s| !s.is_empty());
+                host.install_update_tag(sid, tag.as_deref())
+            }
+            "install-all" => host.install_all(),
+            "progress" => {
+                let sid = v.get("id2").and_then(|x| x.as_str()).unwrap_or("");
+                host.progress(sid)
+            }
+            "stop-all" => host.stop_all(),
+            "service-delete" => {
+                let sid = v.get("id2").and_then(|x| x.as_str()).unwrap_or("");
+                host.service_delete(sid)
+            }
+            "history" => host.history(),
+            "history-day" => {
+                let day = v.get("day").and_then(|x| x.as_str()).unwrap_or("");
+                host.history_day(day)
+            }
+            "history-clear" => {
+                let day = v.get("day").and_then(|x| x.as_str()).map(|s| s.trim().to_string()).filter(|s| !s.is_empty());
+                host.history_clear(day.as_deref())
+            }
+            "hardware" => {
+                let force = v.get("force").and_then(|x| x.as_bool()).unwrap_or(false);
+                host.hardware(force)
+            }
+            "versions" => {
+                let sid = v.get("id2").and_then(|x| x.as_str()).unwrap_or("");
+                host.versions(sid)
+            }
+            "config-read" => {
+                let sid = v.get("id2").and_then(|x| x.as_str()).unwrap_or("");
+                let key = v.get("key").and_then(|x| x.as_str()).unwrap_or("");
+                host.config_read(sid, key)
+            }
+            "config-save" => {
+                let sid = v.get("id2").and_then(|x| x.as_str()).unwrap_or("");
+                let key = v.get("key").and_then(|x| x.as_str()).unwrap_or("");
+                let text = v.get("text").and_then(|x| x.as_str()).unwrap_or("");
+                host.config_save(sid, key, text)
+            }
             _ => Err(format!("unknown-cmd:{cmd}")),
         };
         match result {
@@ -717,6 +794,7 @@ impl PhoneLink {
         self.rt.remove_link(self);
         if let Ok(mut c) = self.core.lock() {
             c.ready = false;
+            c.screen = false;
             c.pending = None;
         }
         if was {

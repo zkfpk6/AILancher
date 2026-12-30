@@ -796,30 +796,8 @@ impl Sampler {
             services.push(acc);
         }
 
-        // ---- 候选进程：各维度 Top 40 去重合并，界面可任意列排序 ----
-        let mut keep: HashSet<usize> = HashSet::new();
-        for (i, r) in rows.iter().enumerate() {
-            if r.svc.is_some() {
-                keep.insert(i);
-            }
-        }
-        let metrics: [fn(&ProcSnap) -> f64; 6] = [
-            |r| r.cpu,
-            |r| r.mem as f64,
-            |r| r.gpu_mem as f64,
-            |r| r.gpu_shared as f64,
-            |r| r.gpu_3d,
-            |r| r.net_down + r.net_up,
-        ];
-        for f in metrics {
-            let mut v: Vec<(f64, usize)> =
-                rows.iter().enumerate().map(|(i, r)| (f(r), i)).collect();
-            v.sort_by(|a, b| b.0.partial_cmp(&a.0).unwrap_or(std::cmp::Ordering::Equal));
-            for (_, i) in v.into_iter().take(40) {
-                keep.insert(i);
-            }
-        }
-        let mut procs: Vec<ProcSnap> = keep.into_iter().map(|i| rows[i].clone()).collect();
+        // ---- 进程：全量返回（不再按维度 Top N 裁剪），界面可任意列排序/搜索 ----
+        let mut procs: Vec<ProcSnap> = rows;
         procs.sort_by(|a, b| {
             b.cpu
                 .partial_cmp(&a.cpu)

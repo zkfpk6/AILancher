@@ -18,6 +18,18 @@ use crate::models::{
 };
 use crate::paths::AppPaths;
 
+/// 官方随仓库维护的模板 ID（`config/schemas/index.json` 的本地兜底副本）。
+/// 官方模板由模板同步覆盖更新，禁止用户在本地编辑；自定义模板不在列表内。
+pub const OFFICIAL_SCHEMA_IDS: &[&str] = &[
+    "alma", "basalt", "webui", "newapi", "pansou", "tunnel", "libretv",
+    "easytier", "strata", "ollama", "orca", "deepseek-harness", "comfyui", "swarmui",
+];
+
+pub fn is_official_schema_id(id: &str) -> bool {
+    let key = id.trim().to_lowercase();
+    OFFICIAL_SCHEMA_IDS.iter().any(|x| *x == key)
+}
+
 fn sanitize_file_text(text: &str) -> String {
     crate::config::sanitize_json(text)
 }
@@ -77,6 +89,7 @@ pub fn schema_exists(paths: &AppPaths, id: &str) -> bool {
 pub fn merge_schema_instance(schema: &ServiceDef, inst: &ServiceDef) -> ServiceDef {
     let mut out = schema.clone();
     out.schema = inst.schema.clone().or(Some(schema.id.clone()));
+    out.schema_missing = false;
 
     if !inst.id.trim().is_empty() {
         out.id = inst.id.clone();
@@ -278,8 +291,13 @@ fn write_atomic(path: &Path, text: &str) -> Result<(), String> {
 
 pub fn save_schema_definition(def: &ServiceDef, paths: &AppPaths) -> Result<(), String> {
     let id = def.id.trim().to_lowercase();
-    if !Regex::new(r"^[a-z0-9][a-z0-9_-]{0,47}$").unwrap().is_match(&id) {
+    if Regex::new(r"^[a-z0-9][a-z0-9_-]{0,47}$").unwrap().is_match(&id) {
+        // 通过下面校验
+    } else {
         return Err(crate::i18n::tr("模板 id 只能使用小写字母、数字、- 和 _，以字母或数字开头，最多 48 个字符").into());
+    }
+    if is_official_schema_id(&id) {
+        return Err(crate::i18n::tr("官方模板受保护，不能编辑或覆盖；请编辑当前服务的参数，或新建自定义模板").into());
     }
     let dir = paths.schemas_dir();
     fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
@@ -295,6 +313,10 @@ pub fn normalize_schema_for_save(def: &mut ServiceDef, existing: &[ServiceDef]) 
     let mut warnings = Vec::new();
     def.id = def.id.trim().to_lowercase();
     def.name = def.name.trim().to_string();
+    def.template_minor = Some({
+        let m = def.template_minor.as_deref().unwrap_or("").trim().trim_start_matches(['v', 'V']).trim_start_matches('.').to_string();
+        if m.is_empty() || !m.chars().all(|c| c.is_ascii_digit() || c == '.') { "1".into() } else { m }
+    });
     def.subtitle = def.subtitle.take().map(|s| s.trim().to_string()).filter(|s| !s.is_empty());
     def.icon = {
         let ic = def.icon.trim().to_lowercase();

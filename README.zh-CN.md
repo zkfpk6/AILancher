@@ -103,7 +103,7 @@
 
 | 资产 | 说明 |
 |---|---|
-| `AILancher-v2.0.0-win64.zip` | Windows 唯一 Release 资产：`ailauncher.exe`、双语 README、`LICENSE`、`config/release-notes.json`、`config/hardware-db.json`；模板与图标首次启动从 GitHub 拉取 |
+| `AILancher-v2.2.0-win64.zip` | Windows 唯一 Release 资产：`ailauncher.exe`、双语 README、`LICENSE`、`config/release-notes.json`、`config/hardware-db.json`；模板与图标首次启动从 GitHub 拉取 |
 
 1. 解压后双击 `ailauncher.exe`（或把 exe 放进任意目录运行，配置、日志、缓存会保存在同目录）。
 2. 首次启动请求管理员权限（用于读取硬件传感器、管理本地服务端口与进程），并自动从 GitHub 拉取模板与图标；不会自动启动任何服务。
@@ -154,7 +154,7 @@ AILancher/
 
 - [文档索引](docs/00_索引.md) — 机能 ID 与各阶段文档入口
 - [Rust 版架构设计](docs/架构设计-Rust版.md)
-- [更新日志](docs/CHANGELOG.md) · [v2.0.0 版本说明](docs/versions/v2.0.0.md)
+- [更新日志](docs/CHANGELOG.md) · [v2.2.0 版本说明](docs/versions/v2.2.0.md)
 - [需求与设计文档](docs/02_要件定义/F-00_非功能与约束.md)
 
 ## 说明

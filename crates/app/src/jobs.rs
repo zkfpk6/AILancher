@@ -43,7 +43,7 @@ pub enum BgMsg {
     /// GitHub 镜像站逐项测试结果。
     MirrorTestDone((bool, String)),
     /// 从 GitHub 拉取/刷新模板与图标。
-    TemplatesSynced(Result<ail_core::templates::TemplateSyncSummary, String>),
+    TemplatesSynced(Result<ail_core::templates::TemplateSyncSummary, String>, bool),
     /// 模板同步进度（阶段文字、已完成、总数）。
     TemplateSyncProgress { text: String, done: usize, total: usize },
 }
@@ -667,11 +667,12 @@ impl Root {
         if self.syncing_templates {
             return;
         }
-        self.start_template_sync(false, cx);
+        self.start_template_sync(false, true, cx);
     }
 
     /// 从 GitHub 拉取/刷新模板与图标（后台线程，实时进度，完成后自动重载服务）。
-    pub fn start_template_sync(&mut self, force_icons: bool, cx: &mut Context<Root>) {
+    /// `silent=true` 用于启动静默检查：成功/失败只留状态，不弹 toast 打扰。
+    pub fn start_template_sync(&mut self, force_icons: bool, silent: bool, cx: &mut Context<Root>) {
         if self.syncing_templates {
             return;
         }
@@ -706,13 +707,15 @@ impl Root {
             };
             append_template_sync_log(&paths_bg, &line);
             ail_core::applog::info(format!("template sync finish: {line}"));
-            let _ = tx.send(BgMsg::TemplatesSynced(res));
+            let _ = tx.send(BgMsg::TemplatesSynced(res, silent));
         });
         if let Err(e) = spawn_res {
             self.syncing_templates = false;
             let msg = ail_core::tf!("启动模板同步线程失败：{e}");
             self.template_sync_msg = ("err".into(), msg.clone());
-            self.toast(msg, ToastLevel::Error, cx);
+            if !silent {
+                self.toast(msg, ToastLevel::Error, cx);
+            }
             cx.notify();
             return;
         }
@@ -722,7 +725,7 @@ impl Root {
             loop {
                 match rx.try_recv() {
                     Ok(msg) => {
-                        final_reached = matches!(msg, BgMsg::TemplatesSynced(_));
+                        final_reached = matches!(msg, BgMsg::TemplatesSynced(..));
                         let _ = this.update(cx, |r, rcx| {
                             r.bg_queue.push(msg);
                             rcx.notify();
@@ -1127,11 +1130,8 @@ impl Root {
         }
         let mut ovs = self.overrides.clone();
         let mut ov = crate::drawer::find_ov(&ovs, id).cloned().unwrap_or_default();
-        let prev_logo = ov.logo_url.clone();
-        ov.accent_mode = if self.drawer.as_ref().map(|d| d.accent_mode.as_str()) == Some("manual") { Some("manual".into()) } else { Some("auto".into()) };
-        ov.accent = crate::drawer::normalize_hex(&uf::val_of(self, cx, crate::drawer::DW_ACCENT_HEX));
-        let logo_url = uf::val_of(self, cx, crate::drawer::DW_LOGO_URL).trim().to_string();
-        ov.logo_url = if logo_url.is_empty() { None } else { Some(logo_url) };
+        // 主题色与图标只由模板（自定义模板在「编辑模板」里维护）决定；
+        // 实例参数抽屉不再改写 overrides 里的 accent / logoUrl。
         ov.extra_args = crate::parse_lines(&uf::area_val(self, cx, crate::drawer::DW_EXTRA_ARGS));
         ov.extra_env = crate::parse_env_lines(&uf::area_val(self, cx, crate::drawer::DW_EXTRA_ENV));
 
@@ -1152,17 +1152,6 @@ impl Root {
             self.toast(ail_core::tf!("参数已保存，但 Web 地址/端口同步到配置文件失败：{e}"), ToastLevel::Error, cx);
         }
         self.reload_services(cx);
-        if prev_logo != ov.logo_url {
-            self.logo_svc.invalidate(id);
-            let logo_svc = self.logo_svc.clone();
-            let settings = self.settings.clone();
-            let d2 = def.clone();
-            let ov2 = ov.clone();
-            spawn_bg(cx, move || {
-                logo_svc.fetch_one(&d2, Some(&ov2), &settings, true);
-                BgMsg::LogoReloaded { id: d2.id }
-            });
-        }
         if let Some(st) = self.drawer.as_mut() {
             st.save_status = Some((true, ail_core::i18n::tr("已保存到当前服务实例（config/services）、overrides.json，重启该服务后新参数生效。").into()));
         }
@@ -1366,7 +1355,7 @@ impl Root {
                     };
                     self.template_sync_msg = ("busy".into(), label);
                 }
-                BgMsg::TemplatesSynced(res) => {
+                BgMsg::TemplatesSynced(res, silent) => {
                     self.syncing_templates = false;
                     self.template_sync_done = 0;
                     self.template_sync_total = 0;
@@ -1376,13 +1365,17 @@ impl Root {
                             self.pick_fresh = true;
                             self.reload_services(cx);
                             self.fetch_logos_batch(cx);
-                            // 如果用户正开着设置页，同步刷新镜像/文件页状态即可。
-                            self.toast(sum.describe(), ToastLevel::Ok, cx);
+                            // 启动静默检查只更新状态；手动刷新才弹 toast。
+                            if !silent {
+                                self.toast(sum.describe(), ToastLevel::Ok, cx);
+                            }
                         }
                         Err(e) => {
                             let msg = ail_core::tf!("拉取模板失败：{}", e);
                             self.template_sync_msg = ("err".into(), msg.clone());
-                            self.toast(msg, ToastLevel::Error, cx);
+                            if !silent {
+                                self.toast(msg, ToastLevel::Error, cx);
+                            }
                         }
                     }
                 }

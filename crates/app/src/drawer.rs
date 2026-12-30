@@ -77,6 +77,10 @@ pub fn open(root: &mut Root, id: &str, cx: &mut Context<Root>) {
         root.toast(ail_core::i18n::tr("未找到该服务的定义（可能已被刷新移除）"), ToastLevel::Error, cx);
         return;
     };
+    if def.schema.is_some() && def.schema_missing {
+        root.toast(ail_core::i18n::tr("服务模板尚未加载完成，正在同步中，请稍候再试"), ToastLevel::Info, cx);
+        return;
+    }
     uf::drop_prefix(root, "dw:");
     let ov = find_ov(&root.overrides, id).cloned().unwrap_or_default();
     let accent_mode = ov.accent_mode.clone().unwrap_or_else(|| "auto".into());
@@ -98,19 +102,6 @@ fn ensure_inputs(root: &mut Root, window: &mut Window, cx: &mut Context<Root>) {
     let Some(def) = root.defs.iter().find(|d| d.id == sid).cloned() else { return };
     let ov = find_ov(&root.overrides, &sid).cloned().unwrap_or_default();
 
-    if root.inputs.get(DW_ACCENT_HEX).is_none() {
-        let h = ov
-            .accent
-            .clone()
-            .or_else(|| def.accent.clone())
-            .and_then(|h| normalize_hex(&h))
-            .unwrap_or_else(|| "#6750A4".into());
-        uf::input_ent(root, DW_ACCENT_HEX, window, cx, &h, "#6750A4", false);
-    }
-    if root.inputs.get(DW_LOGO_URL).is_none() {
-        let logo = ov.logo_url.clone().or_else(|| def.logo_url.clone()).unwrap_or_default();
-        uf::input_ent(root, DW_LOGO_URL, window, cx, &logo, ail_core::i18n::tr("https://…/logo.png（留空自动获取）"), false);
-    }
     let p0 = def.processes.first();
     if root.inputs.get(DW_EXE).is_none() {
         let exe = p0.map(|p| p.exe.clone()).unwrap_or_default();
@@ -150,6 +141,28 @@ fn ensure_inputs(root: &mut Root, window: &mut Window, cx: &mut Context<Root>) {
     if root.inputs.get(DW_AI_NOTES).is_none() {
         uf::input_ent(root, DW_AI_NOTES, window, cx, def.notes.as_deref().unwrap_or(""), ail_core::i18n::tr("补充说明（可选）：告诉 AI 这个服务想怎么跑"), false);
     }
+    // 配置文件启动选择：字段 `--config` / key=config 为空且已有配置文件时，默认指向第一项，
+    // 避免用户面对多个配置不知道实际使用哪一个。
+    if let Some(cfg_key) = config_field_key(&def) {
+        let key = dw_field_key(&cfg_key);
+        if root.inputs.contains_key(&key) && uf::val_of(root, cx, &key).trim().is_empty() {
+            let cfgs = ail_core::svcgen::merged_config_files(&def, Some(&ov));
+            if let Some(first) = cfgs.first() {
+                uf::set_input(root, &key, &first.path, window, cx);
+            }
+        }
+    }
+}
+
+fn config_field_key(def: &ail_core::models::ServiceDef) -> Option<String> {
+    def.fields.iter()
+        .find(|f| f.arg.as_deref().map(|a| a == "--config" || a.starts_with("--config=")).unwrap_or(false)
+            || f.key.eq_ignore_ascii_case("config"))
+        .map(|f| f.key.clone())
+}
+
+fn same_config_path(a: &str, b: &str) -> bool {
+    a.trim().replace('\\', "/").trim_end_matches('/').eq_ignore_ascii_case(b.trim().replace('\\', "/").trim_end_matches('/'))
 }
 
 fn set_owner_cb<F>(owner: &WeakEntity<Root>, f: F) -> impl Fn(&ClickEvent, &mut Window, &mut App) + 'static
@@ -176,15 +189,7 @@ pub fn render(
     let ov = find_ov(&root.overrides, &sid).cloned().unwrap_or_default();
     let owner: WeakEntity<Root> = entity.clone();
 
-    let eff_accent: Hsla = if st.accent_mode == "manual" {
-        normalize_hex(&uf::val_of(root, cx, DW_ACCENT_HEX))
-            .and_then(|h| tokens::parse_hex(&h))
-            .map(tokens::c)
-            .unwrap_or_else(|| crate::rail::svc_accent_ov(pal, &def, Some(&ov)))
-    } else {
-        crate::rail::svc_accent_ov(pal, &def, Some(&ov))
-    };
-
+    let eff_accent: Hsla = crate::rail::svc_accent_ov(pal, &def, Some(&ov));
     let (vw, vh) = root.viewport;
     let dw_w = 540.0_f32.min((vw * 0.5).max(420.0));
     let _ = vh;
@@ -200,16 +205,28 @@ pub fn render(
         .bottom(px(0.0))
         .left(px(0.0))
         .right(px(0.0))
-        // 遮罩始终铺满整个视口：面板本身不透明、绘制在遮罩之上；滑动过程中露出的区域也保持同亮度，
-        // 不会出现“左暗右亮”的竖向接缝。
         .bg(tokens::alpha(tokens::c(0x000000), if pal.dark { 0.32 } else { 0.2 }))
         .on_click(set_owner_cb(&owner, |r, _w, cx| r.close_drawer(cx)));
 
-    // ---------------- Head ----------------
     let logo_p = root.logo_path(&def.id, &def);
     let head_icon = uf::svc_glyph(&pal, logo_p.as_deref(), def.icon_or_default(), 42.0, 21.0, eff_accent);
-    let accent_hex_now = normalize_hex(&uf::val_of(root, cx, DW_ACCENT_HEX)).unwrap_or_else(|| "#6750A4".into());
-    let logo_url_now = uf::val_of(root, cx, DW_LOGO_URL);
+
+    let template_ver = if def.schema.is_some() {
+        let u = root.update_mgr.get(&sid);
+        Some(def.template_version(u.current.as_deref().or(u.latest.as_deref())))
+    } else {
+        None
+    };
+
+    let mut title_row = div()
+        .flex()
+        .items_center()
+        .gap(px(8.0))
+        .child(div().text_size(px(16.5)).font_weight(FontWeight::SEMIBOLD).text_color(pal.on_surface).child(ail_core::tf!("{} · 编辑参数", def.name)))
+        .child(widgets::pill(pal, ail_core::i18n::tr("用户配置"), pal.on_surface_dim, pal.surface_2, 10.5));
+    if let Some(v) = template_ver.clone() {
+        title_row = title_row.child(widgets::pill(pal, &ail_core::tf!("模板 {}", v), pal.p, tokens::mix(pal.p, pal.surface_2, 18.0), 10.5));
+    }
 
     let mut head = div()
         .w_full()
@@ -227,14 +244,7 @@ pub fn render(
             div()
                 .flex_1()
                 .min_w(px(0.0))
-                .child(
-                    div()
-                        .flex()
-                        .items_center()
-                        .gap(px(8.0))
-                        .child(div().text_size(px(16.5)).font_weight(FontWeight::SEMIBOLD).text_color(pal.on_surface).child(ail_core::tf!("{} · 编辑参数", def.name)))
-                        .child(widgets::pill(pal, ail_core::i18n::tr("用户配置"), pal.on_surface_dim, pal.surface_2, 10.5)),
-                )
+                .child(title_row)
                 .child(uf::desc_text(pal, if def.schema.is_some() {
                     ail_core::i18n::tr("只改当前用户的服务实例与参数覆盖（config/services + overrides.json），不改模板（Schema）；保存后重启服务生效。")
                 } else {
@@ -254,146 +264,6 @@ pub fn render(
         .flex()
         .flex_col();
 
-    // 1. 主题色与图标卡片
-    let mut top_card = card_box(&pal)
-        .child(card_title(&pal, "appearance", ail_core::i18n::tr("服务主题色与图标"), ail_core::i18n::tr("左侧栏色点、详情页强调色与图标来源")))
-        .child(uf::field_block(
-            &pal,
-            ail_core::i18n::tr("主题色模式"),
-            Vec::new(),
-            None,
-            {
-                let opts = vec![("auto".to_string(), ail_core::i18n::tr("自动取色").to_string()), ("manual".to_string(), ail_core::i18n::tr("手动指定").to_string())];
-                let mut row = div().flex().gap(px(8.0));
-                for (i, (val, label)) in opts.iter().enumerate() {
-                    let sel = st.accent_mode == *val;
-                    let v = val.clone();
-                    row = row.child(
-                        div()
-                            .id(SharedString::from(format!("dw-am-{i}")))
-                            .px(px(14.0))
-                            .py(px(7.0))
-                            .radius(tokens::R_FULL)
-                            .cursor_pointer()
-                            .text_size(px(12.5))
-                            .bg(if sel { pal.p_c } else { pal.surface_2 })
-                            .text_color(if sel { pal.on_p_c } else { pal.on_surface_var })
-                            .border_1()
-                            .border_color(if sel { pal.p } else { pal.outline_var })
-                            .on_click(set_owner_cb(&owner, move |r, _w, cx| {
-                                if let Some(d) = r.drawer.as_mut() { d.accent_mode = v.clone(); }
-                                cx.notify();
-                            }))
-                            .child(label.clone()),
-                    );
-                }
-                row.into_any_element()
-            },
-            Some(ail_core::i18n::tr("自动取色跟随图标主色；手动指定后立即预览，保存后写入 overrides.json。").into()),
-        ));
-    if st.accent_mode == "manual" {
-        let mut hex_card = div()
-            .w_full()
-            .mb(px(14.0))
-            .p(px(12.0))
-            .radius(tokens::R_M)
-            .bg(pal.surface)
-            .border_1()
-            .border_color(pal.outline_var)
-            .flex()
-            .flex_col()
-            .child(
-                div()
-                    .flex()
-                    .items_center()
-                    .gap(px(12.0))
-                    .child(
-                        div()
-                            .w(px(38.0))
-                            .h(px(38.0))
-                            .flex_none()
-                            .radius(tokens::R_M)
-                            .bg(eff_accent)
-                            .border_1()
-                            .border_color(pal.outline_var),
-                    )
-                    .child(div().flex_1().min_w(px(0.0)).child(uf::render_input(&pal, &root.inputs[DW_ACCENT_HEX], true, 34.0, true)))
-                    .child(widgets::btn(pal, BtnKind::Outlined, None, ail_core::i18n::tr("应用色值"), true, true, set_owner_cb(&owner, |_r, _w, cx| cx.notify()))),
-            );
-        let swatches: &[(&str, &str)] = &[
-            (ail_core::i18n::tr("紫罗兰"), "#6750A4"), (ail_core::i18n::tr("海洋蓝"), "#0B57D0"), (ail_core::i18n::tr("翡翠绿"), "#146C2E"),
-            (ail_core::i18n::tr("琥珀橙"), "#8F4C00"), (ail_core::i18n::tr("玫瑰红"), "#9E2A2B"), (ail_core::i18n::tr("岩灰蓝"), "#475569"),
-        ];
-        let mut sw_row = div().flex().flex_wrap().gap(px(8.0)).mt(px(10.0));
-        for (i, (label, hex)) in swatches.iter().enumerate() {
-            let hex_s = hex.to_string();
-            let hclr = tokens::parse_hex(hex).map(tokens::c).unwrap_or(eff_accent);
-            sw_row = sw_row.child(
-                div()
-                    .id(SharedString::from(format!("dw-sw-{i}")))
-                    .px(px(10.0))
-                    .py(px(5.0))
-                    .radius(tokens::R_FULL)
-                    .flex()
-                    .items_center()
-                    .gap(px(6.0))
-                    .cursor_pointer()
-                    .text_size(px(11.5))
-                    .bg(if accent_hex_now.eq_ignore_ascii_case(hex) { pal.surface_3 } else { tokens::transparent() })
-                    .text_color(pal.on_surface)
-                    .border_1()
-                    .border_color(pal.outline_var)
-                    .on_click({
-                        let ent = root.inputs[DW_ACCENT_HEX].clone();
-                        set_owner_cb(&owner, move |_r, w, cx| {
-                            ent.update(cx, |s, scx| s.set_value(hex_s.clone(), w, scx));
-                            cx.notify();
-                        })
-                    })
-                    .child(div().w(px(12.0)).h(px(12.0)).radius(tokens::R_FULL).bg(hclr))
-                    .child(*label),
-            );
-        }
-        hex_card = hex_card.child(sw_row);
-        top_card = top_card.child(hex_card);
-    }
-
-    let logo_ent = root.inputs[DW_LOGO_URL].clone();
-    let sid_logo = sid.clone();
-    top_card = top_card.child(uf::field_block(
-        &pal,
-        ail_core::i18n::tr("自定义图标地址"),
-        Vec::new(),
-        None,
-        div()
-            .flex()
-            .items_center()
-            .gap(px(8.0))
-            .child(div().flex_1().min_w(px(0.0)).child(uf::render_input(&pal, &logo_ent, true, 34.0, true)))
-            .child(widgets::btn_id(
-                &pal,
-                "dw-logo-reload",
-                BtnKind::Outlined,
-                Some("refresh"),
-                ail_core::i18n::tr("立即拉取"),
-                true,
-                true,
-                set_owner_cb(&owner, move |r, w, cx| {
-                    let u = uf::val_of(r, cx, DW_LOGO_URL);
-                    let id_c = sid_logo.clone();
-                    // 先落 overrides 里的 logoUrl 供 fetch_one 使用
-                    let mut ovs = r.overrides.clone();
-                    let mut ov2 = find_ov(&ovs, &id_c).cloned().unwrap_or_default();
-                    ov2.logo_url = if u.trim().is_empty() { None } else { Some(u.trim().to_string()) };
-                    put_ov(&mut ovs, &id_c, ov2);
-                    r.overrides = ovs;
-                    r.reload_logo(&id_c, &u, w, cx);
-                }),
-            ))
-            .into_any_element(),
-        Some(ail_core::tf!("支持 http(s) 图片链接或本地 PNG 路径；留空走默认来源。当前：{}", if logo_url_now.is_empty() { ail_core::i18n::tr("自动获取").to_string() } else { logo_url_now.clone() })),
-    ));
-    body = body.child(top_card);
 
     // 1.5 实例配置（当前用户）：可执行文件 / 工作目录 / 网页地址，写入 services/<id>.json，不改模板
     let exe_ent = root.inputs[DW_EXE].clone();
@@ -466,19 +336,15 @@ pub fn render(
 
     // 2. 配置文件卡片（模板未预置时也可管理/新增用户配置）
     let cfgs = ail_core::svcgen::merged_config_files(&def, Some(&ov));
-    let mut cc = card_box(&pal).child(card_title(&pal, "code", ail_core::i18n::tr("配置文件"), ail_core::i18n::tr("在弹窗里按 Schema 表单或原始 JSON 编辑（自动备份 .bak.json）；只属于当前服务实例，模板预置与新增配置都可删除")));
-    {
-        let sid_add = sid.clone();
-        cc = cc.child(
-            div()
-                .w_full()
-                .flex()
-                .items_center()
-                .justify_end()
-                .pb(px(6.0))
-                .child(widgets::btn_id(&pal, "dw-cfg-add", BtnKind::Tonal, Some("plus"), ail_core::i18n::tr("新增配置"), true, true, set_owner_cb(&owner, move |r, w, cx| r.open_config_modal(&sid_add, "", w, cx)))),
-        );
-    }
+    let cfg_field = config_field_key(&def);
+    let cfg_field_input = cfg_field.as_ref().map(|k| dw_field_key(k));
+    let current_cfg_path = cfg_field_input.as_ref().map(|k| uf::val_of(root, cx, k)).unwrap_or_default();
+    let cfg_sub = if cfg_field.is_some() && cfgs.len() > 1 {
+        ail_core::i18n::tr("点击某一项的「设为启动配置」决定 --config 使用哪个文件；当前选择会同步显示在上方启动参数里，保存后生效")
+    } else {
+        ail_core::i18n::tr("在弹窗里按 Schema 表单或原始 JSON 编辑（自动备份 .bak.json）；只属于当前服务实例，模板预置与新增配置都可删除")
+    };
+    let mut cc = card_box(&pal).child(card_title(&pal, "code", ail_core::i18n::tr("配置文件"), cfg_sub));
     if cfgs.is_empty() {
         cc = cc.child(
             div()
@@ -488,50 +354,81 @@ pub fn render(
                 .flex()
                 .items_center()
                 .gap(px(10.0))
-                .child(div().flex_1().min_w(px(0.0)).text_size(px(12.0)).line_height(px(18.0)).text_color(pal.on_surface_dim).child(ail_core::i18n::tr("模板没有预置配置文件。点击上方「新增配置」把某个 JSON 文件纳入表单 / 源码编辑。"))),
+                .child(div().flex_1().min_w(px(0.0)).text_size(px(12.0)).line_height(px(18.0)).text_color(pal.on_surface_dim).child(ail_core::i18n::tr("模板没有预置配置文件。点击下方「新增配置」把某个 JSON 文件纳入表单 / 源码编辑。"))),
         );
     }
-    {
-        for (i, cf) in cfgs.iter().enumerate() {
-            let ck = cf.key.clone();
-            let sid_cfg = sid.clone();
-            cc = cc.child(
-                div()
-                    .w_full()
-                    .min_w(px(0.0))
-                    .flex()
-                    .items_center()
-                    .justify_between()
-                    .gap(px(8.0))
-                    .py(px(8.0))
-                    .border_t_1()
-                    .border_color(if i == 0 { tokens::transparent() } else { pal.outline_var })
-                    .child(
-                        div()
-                            .flex_1()
-                            .min_w(px(0.0))
-                            .overflow_hidden()
-                            .child(div().text_size(px(13.0)).font_weight(FontWeight::MEDIUM).text_color(pal.on_surface).overflow_hidden().whitespace_nowrap().child(cf.label.clone()))
-                            .child(div().text_size(px(11.0)).text_color(pal.on_surface_dim).overflow_hidden().whitespace_nowrap().child(cf.path.clone())),
-                    )
-                    .child(
-                        div().flex_none().child(widgets::btn_id(
-                            &pal,
-                            format!("dw-cfg-{i}"),
-                            BtnKind::Tonal,
-                            Some("edit"),
-                            ail_core::i18n::tr("编辑配置"),
-                            true,
-                            true,
-                            set_owner_cb(&owner, move |r, w, cx| {
-                                r.open_config_modal(&sid_cfg, &ck, w, cx);
-                            }),
-                        )),
-                    ),
-            );
+    for (i, cf) in cfgs.iter().enumerate() {
+        let ck = cf.key.clone();
+        let sid_cfg = sid.clone();
+        let is_current = cfg_field.is_some() && same_config_path(&current_cfg_path, &cf.path);
+        let mut right = div().flex_none().flex().items_center().gap(px(6.0));
+        if is_current {
+            right = right.child(widgets::pill(&pal, ail_core::i18n::tr("当前启动配置"), pal.p, tokens::mix(pal.p, pal.surface_1, 16.0), 10.0));
+        } else if let Some(in_key) = cfg_field_input.as_ref() {
+            let path_set = cf.path.clone();
+            let in_key = in_key.clone();
+            right = right.child(widgets::btn_id(
+                &pal,
+                format!("dw-cfg-use-{i}"),
+                BtnKind::Outlined,
+                Some("check"),
+                ail_core::i18n::tr("设为启动配置"),
+                true,
+                true,
+                set_owner_cb(&owner, move |r, w, cx| {
+                    uf::set_input(r, &in_key, &path_set, w, cx);
+                    cx.notify();
+                }),
+            ));
         }
-        body = body.child(cc);
+        right = right.child(widgets::btn_id(
+            &pal,
+            format!("dw-cfg-{i}"),
+            BtnKind::Tonal,
+            Some("edit"),
+            ail_core::i18n::tr("编辑配置"),
+            true,
+            true,
+            set_owner_cb(&owner, move |r, w, cx| {
+                r.open_config_modal(&sid_cfg, &ck, w, cx);
+            }),
+        ));
+        cc = cc.child(
+            div()
+                .w_full()
+                .min_w(px(0.0))
+                .flex()
+                .items_center()
+                .justify_between()
+                .gap(px(8.0))
+                .py(px(8.0))
+                .border_t_1()
+                .border_color(if i == 0 { tokens::transparent() } else { pal.outline_var })
+                .child(
+                    div()
+                        .flex_1()
+                        .min_w(px(0.0))
+                        .overflow_hidden()
+                        .child(div().text_size(px(13.0)).font_weight(FontWeight::MEDIUM).text_color(pal.on_surface).overflow_hidden().whitespace_nowrap().child(cf.label.clone()))
+                        .child(div().text_size(px(11.0)).text_color(pal.on_surface_dim).overflow_hidden().whitespace_nowrap().child(cf.path.clone())),
+                )
+                .child(right),
+        );
     }
+    // 「新增配置」固定在配置文件列表下方，避免与已有条目抢视觉顺序。
+    {
+        let sid_add = sid.clone();
+        cc = cc.child(
+            div()
+                .w_full()
+                .flex()
+                .items_center()
+                .justify_end()
+                .pt(px(10.0))
+                .child(widgets::btn_id(&pal, "dw-cfg-add", BtnKind::Tonal, Some("plus"), ail_core::i18n::tr("新增配置"), true, true, set_owner_cb(&owner, move |r, w, cx| r.open_config_modal(&sid_add, "", w, cx)))),
+        );
+    }
+    body = body.child(cc);
 
     // 3. 参数（基本 + 高级折叠）
     let web_fields: Vec<&FieldSpec> = match def.web_access.as_ref() {

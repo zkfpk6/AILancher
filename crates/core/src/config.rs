@@ -76,6 +76,9 @@ impl ConfigStore {
                     if let Some(schema) = schemas.iter().find(|s| s.id.eq_ignore_ascii_case(sid)) {
                         def = crate::schemas::merge_schema_instance(schema, &def);
                     } else {
+                        // 首次启动或模板同步尚未完成：保留实例并标记模板缺失，
+                        // UI 必须显示「模板加载中」而不是空白参数/更新区。
+                        def.schema_missing = true;
                         self.log_error(Some(&file), &crate::tf!("实例引用的模板不存在：{sid}"));
                     }
                 }

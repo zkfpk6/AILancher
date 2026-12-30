@@ -176,7 +176,7 @@ pub fn render(
         "remote-enable-switch",
         ail_core::i18n::tr("开启远程控制"),
         vec![state_pill.into_any_element()],
-        ail_core::i18n::tr("默认关闭，只有在这里手动开启后，AILancher 才创建远程宿主：监听端口、抓屏、二维码/地址同步线程全部启动；关闭后立即停止并释放这些线程与端口。二维码/链接会携带当前全部内网地址，手机自动按网段和延迟选择端点。画面与点击/键盘/文字指令全部端到端加密；不经过任何中继或第三方服务器。跨网请先用 EasyTier / Tailscale 组网。"),
+        ail_core::i18n::tr("开启后监听端口，手机可用配对链接或扫码直连；关闭即停止。"),
         s.running,
         toggle_cb,
     ));
@@ -234,197 +234,82 @@ pub fn render(
         },
     );
 
-    let pair_card = card(&pal)
-        .child(
+    // 配对链接与二维码：链接完整展示，复制按钮独立放在链接下方。
+    let qr_available = !s.qr_path.is_empty();
+    let mut pair_card = card(&pal).child(
+        div()
+            .w_full()
+            .flex()
+            .flex_row()
+            .items_center()
+            .justify_between()
+            .child(card_title(&pal, "key", ail_core::i18n::tr("配对链接"), vec![]))
+            .child(rotate_btn),
+    );
+    if !s.running {
+        pair_card = pair_card.child(
             div()
-                .w_full()
-                .flex()
-                .flex_row()
-                .items_center()
-                .justify_between()
-                .gap(px(10.0))
-                .child(card_title(
-                    &pal,
-                    "key",
-                    ail_core::i18n::tr("配对链接"),
-                    vec![widgets::pill(&pal, "AILancher 自有协议", pal.on_surface_var, pal.surface_3, 11.0).into_any_element()],
-                ))
-                .child(rotate_btn),
-        )
-        .child(
-            div()
-                .w_full()
-                .px(px(14.0))
-                .py(px(12.0))
-                .radius(tokens::R_S)
-                .bg(pal.surface_2)
-                .border_1()
-                .border_color(pal.outline_var)
-                .child(mono_wrap(&link_txt, 11.5, pal.on_surface, 48)),
-        )
-        .child(
-            div()
-                .flex()
-                .flex_row()
-                .flex_wrap()
-                .gap(px(8.0))
-                .child(widgets::pill(
-                    &pal,
-                    if s.prev_code_pending { "旧链接保护生效中：旧链接来连会被拒绝" } else { "链接本身就是访问凭证" },
-                    if s.prev_code_pending { pal.warn } else { pal.on_surface_dim },
-                    pal.surface_2,
-                    11.0,
-                )),
-        )
-        .child(
-            div()
-                .w_full()
-                .flex()
-                .flex_row()
-                .items_center()
-                .justify_between()
-                .gap(px(10.0))
-                .child(
-                    div()
-                        .flex_1()
-                        .text_size(px(12.0))
-                        .text_color(pal.on_surface_dim)
-                        .child(ail_core::i18n::tr("把这整条链接发给自己，手机 App 可直接粘贴配对；拿到链接的人即可查看屏幕并点击/打字，请勿外传。")),
-                )
-                .child(copy_link),
+                .text_size(px(12.5))
+                .text_color(pal.on_surface_var)
+                .child(ail_core::i18n::tr("先开启远程控制")),
         );
-    page = page.child(pair_card);
-
-    // ---------------- 扫码配对：任何情况下都出码
-    let mut qr_card = card(&pal).child(card_title(
-        &pal,
-        "external",
-        ail_core::i18n::tr("扫码配对"),
-        vec![widgets::pill(&pal, "离线生成 · 自动选端点", pal.on_surface_var, pal.surface_3, 11.0).into_any_element()],
-    ));
-    if s.qr_path.is_empty() {
-        qr_card = qr_card.child(uf::alert(
-            &pal,
-            "warn",
-            ail_core::i18n::tr("远程服务未开启"),
-            ail_core::i18n::tr("默认不启动任何远程服务。先打开上方「开启远程控制」，这里才会枚举地址并生成二维码。"),
-        ));
     } else {
-        let qr_link_short = s.qr_link.clone();
-        qr_card = qr_card.child(
-            div()
-                .w_full()
-                .flex()
-                .flex_row()
-                .items_center()
-                .gap(px(18.0))
-                .child(
-                    div()
-                        .flex_none()
-                        .radius(tokens::R_S)
-                        .overflow_hidden()
-                        .child(arc_gpui::gpui_kit::img(std::path::PathBuf::from(&s.qr_path)).w(px(184.0)).h(px(184.0))),
-                )
-                .child(
-                    div()
-                        .flex_1()
-                        .min_w(px(0.0))
-                        .flex()
-                        .flex_col()
-                        .gap(px(8.0))
-                        .child(
-                            div()
-                                .text_size(px(13.0))
-                                .text_color(pal.on_surface)
-                                .child(ail_core::i18n::tr("用 AILancher 安卓 App 的「扫一扫」扫描左侧二维码，扫到即配对。")),
-                        )
-                        .child(
-                            div()
-                                .text_size(px(12.0))
-                                .text_color(pal.on_surface_dim)
-                                .child(ail_core::i18n::tr("二维码里保存了当前全部内网地址（含 EasyTier、Tailscale 虚拟网卡）；手机自动挑同网段、延迟最低的端点，断线重试会重新选择。")),
-                        )
-                        .child(
-                            div()
-                                .w_full()
-                                .px(px(12.0))
-                                .py(px(8.0))
-                                .radius(tokens::R_S)
-                                .bg(pal.surface_2)
-                                .child(mono_wrap(&qr_link_short, 10.5, pal.on_surface_var, 48)),
-                        )
-                        .child(
-                            div()
-                                .flex()
-                                .flex_row()
-                                .flex_wrap()
-                                .gap(px(6.0))
-                                .child(widgets::pill(&pal, "换码/换网卡后自动更新", pal.on_surface_dim, pal.surface_2, 11.0)),
-                        ),
-                ),
-        );
+        let left = div()
+            .flex_1()
+            .min_w(px(0.0))
+            .flex()
+            .flex_col()
+            .gap(px(10.0))
+            .child(
+                div()
+                    .w_full()
+                    .px(px(14.0))
+                    .py(px(12.0))
+                    .radius(tokens::R_S)
+                    .bg(pal.surface_2)
+                    .border_1()
+                    .border_color(pal.outline_var)
+                    .child(mono_wrap(&link_txt, 12.0, pal.on_surface, 46)),
+            )
+            .child(div().flex().flex_row().child(copy_link));
+        if qr_available {
+            pair_card = pair_card.child(
+                div()
+                    .w_full()
+                    .flex()
+                    .flex_row()
+                    .items_start()
+                    .gap(px(18.0))
+                    .child(left)
+                    .child(
+                        div()
+                            .flex_none()
+                            .radius(tokens::R_S)
+                            .overflow_hidden()
+                            .child(arc_gpui::gpui_kit::img(std::path::PathBuf::from(&s.qr_path)).w(px(184.0)).h(px(184.0))),
+                    ),
+            );
+        } else {
+            pair_card = pair_card.child(left);
+        }
         if s.lan_ips.is_empty() {
-            qr_card = qr_card.child(uf::alert(
+            pair_card = pair_card.child(uf::alert(
                 &pal,
                 "warn",
                 ail_core::i18n::tr("没有发现可用内网地址"),
-                ail_core::i18n::tr("二维码里暂时只有 127.0.0.1 占位，手机无法连到这台电脑。请检查网络或启动 EasyTier / Tailscale 后等待地址自动刷新。"),
+                ail_core::i18n::tr("检查网络或启动 EasyTier / Tailscale，地址会自动刷新。"),
             ));
         }
     }
-    page = page.child(qr_card);
-
-    // ---------------- 内网地址（实时）
-    let addr_pill_text = format!("{} 个地址", s.lan_ips.len());
-    let addr_pill = widgets::pill(
-        &pal,
-        &addr_pill_text,
-        if s.lan_ips.is_empty() { pal.warn } else { pal.ok },
-        pal.surface_2,
-        11.0,
-    );
-    let mut addr_card = card(&pal).child(card_title(
-        &pal,
-        "wifi",
-        ail_core::i18n::tr("内网地址（实时）"),
-        vec![addr_pill.into_any_element()],
-    ));
-    if s.lan_ips.is_empty() {
-        addr_card = addr_card.child(
-            div()
-                .text_size(px(12.0))
-                .text_color(pal.on_surface_dim)
-                .child(if s.running {
-                    ail_core::i18n::tr("暂未发现可用 IPv4 地址。二维码会保留 127.0.0.1 占位，等网卡上线后自动刷新。")
-                } else {
-                    ail_core::i18n::tr("远程服务未开启，不枚举网卡。开启后这里会实时显示全部 IPv4 地址。")
-                }),
-        );
-    } else {
-        for ip in &s.lan_ips {
-            addr_card = addr_card.child(kv_row(&pal, "IPv4", format!("{ip}:{}", s.port), pal.on_surface));
-        }
-    }
-    addr_card = addr_card.child(
-        div()
-            .text_size(px(11.5))
-            .text_color(pal.on_surface_dim)
-            .child(if s.running {
-                ail_core::i18n::tr("包含 Wi-Fi、有线、EasyTier、Tailscale 等全部已启用网卡；地址变化后每秒刷新并自动重生成二维码。")
-            } else {
-                ail_core::i18n::tr("默认关闭：启动远程控制后才枚举网卡、生成二维码并同步地址。")
-            }),
-    );
-    page = page.child(addr_card);
-
-    // ---------------- 跨网指引
+    page = page.child(pair_card);
+    // ---------------- 连接地址（内网地址 + 跨网指引合并）
     let ow_easy = owner.clone();
     let easy_btn = widgets::btn_id(
         &pal,
         "remote-open-easytier",
         BtnKind::Outlined,
         Some("external"),
-        "打开 EasyTier 官网",
+        "EasyTier",
         true,
         true,
         move |_ev, _w, cx| {
@@ -441,7 +326,7 @@ pub fn render(
         "remote-open-tailscale",
         BtnKind::Outlined,
         Some("external"),
-        "打开 Tailscale 官网",
+        "Tailscale",
         true,
         true,
         move |_ev, _w, cx| {
@@ -452,36 +337,75 @@ pub fn render(
                 .ok();
         },
     );
-    let guide_card = card(&pal)
-        .child(card_title(
-            &pal,
-            "cloud",
-            ail_core::i18n::tr("不在同一网络？用 EasyTier / Tailscale"),
-            vec![widgets::pill(&pal, "仅直连", pal.on_surface_dim, pal.surface_3, 11.0).into_any_element()],
-        ))
-        .child(
+    let addr_pill_text = if s.running {
+        format!("{} 个地址", s.lan_ips.len())
+    } else {
+        "未开启".to_string()
+    };
+    let addr_pill = widgets::pill(
+        &pal,
+        &addr_pill_text,
+        if !s.running { pal.on_surface_dim } else if s.lan_ips.is_empty() { pal.warn } else { pal.ok },
+        pal.surface_2,
+        11.0,
+    );
+    let mut addr_card = card(&pal).child(card_title(
+        &pal,
+        "wifi",
+        ail_core::i18n::tr("连接地址"),
+        vec![addr_pill.into_any_element()],
+    ));
+    if !s.running {
+        addr_card = addr_card.child(
             div()
                 .text_size(px(12.0))
                 .text_color(pal.on_surface_dim)
-                .child(ail_core::i18n::tr("AILancher 不内置、不连接中继。电脑和手机不在同一 Wi-Fi 时，先用 EasyTier 或 Tailscale 把两端组进同一个虚拟网络；虚拟网卡地址会自动出现在上面的列表和二维码里，手机仍按网段/延迟自动选路。")),
-        )
+                .child(ail_core::i18n::tr("开启后显示本机可用地址")),
+        );
+    } else if s.lan_ips.is_empty() {
+        addr_card = addr_card.child(
+            div()
+                .text_size(px(12.0))
+                .text_color(pal.on_surface_dim)
+                .child(ail_core::i18n::tr("暂无可用地址")),
+        );
+    } else {
+        for ip in &s.lan_ips {
+            addr_card = addr_card.child(
+                div()
+                    .w_full()
+                    .font_family(tokens::MONO)
+                    .text_size(px(12.5))
+                    .text_color(pal.on_surface)
+                    .child(format!("{ip}:{}", s.port)),
+            );
+        }
+    }
+    addr_card = addr_card
+        .child(div().w_full().h(px(1.0)).bg(pal.outline_var))
         .child(
             div()
                 .w_full()
                 .flex()
                 .flex_row()
                 .flex_wrap()
+                .items_center()
+                .justify_between()
                 .gap(px(8.0))
-                .child(easy_btn)
-                .child(tail_btn),
+                .child(
+                    div()
+                        .text_size(px(12.5))
+                        .text_color(pal.on_surface_var)
+                        .child(ail_core::i18n::tr("跨网先用 EasyTier / Tailscale 组网")),
+                )
+                .child(div().flex().flex_row().gap(px(8.0)).child(easy_btn).child(tail_btn)),
         );
-    page = page.child(guide_card);
-
+    page = page.child(addr_card);
     // ---------------- 画面参数（由手机端设置，PC 只回显）
     let stream_mode = if s.stream_adaptive { "自适应" } else { "固定" };
     let stream_w = ail_core::remote::server::stream_width_for(s.stream_height);
     let screen_card = card(&pal)
-        .child(card_title(&pal, "gauge", ail_core::i18n::tr("画面参数（由手机端设置）"), vec![]))
+        .child(card_title(&pal, "gauge", ail_core::i18n::tr("画面参数（手机端设置）"), vec![]))
         .child(kv_row(
             &pal,
             "模式",
@@ -494,12 +418,6 @@ pub fn render(
             format!("{stream_w}×{}（16:9）· JPEG {}", s.stream_height, s.quality),
             pal.on_surface_var,
         ))
-        .child(
-            div()
-                .text_size(px(12.0))
-                .text_color(pal.on_surface_dim)
-                .child(ail_core::i18n::tr("分辨率与帧率由手机端自主配置：360p / 540p / 720p / 1080p（16:9）与 15 / 30 / 45 / 60 fps，支持自适应，默认自适应。电脑端不设画质档位，手机连上后按手机下发的参数抓屏推流。")),
-        )
         .into_any_element();
 
     let conn_text = if s.link_count == 0 {
@@ -548,13 +466,6 @@ pub fn render(
             .child(div().flex_1().min_w(px(0.0)).child(status_card)),
     );
 
-    page.child(
-        div()
-            .w_full()
-            .text_size(px(11.5))
-            .text_color(pal.on_surface_dim)
-            .px(px(4.0))
-            .child(ail_core::i18n::tr("手机端：安装随包附带的 AILancher 安卓 App（Android 7.0+），扫码或粘贴配对链接；AILancher 不提供官方服务器。关闭主窗口或退出 AILancher 后远程服务随之停止。")),
-    )
-    .into_any_element()
+    page.into_any_element()
+
 }

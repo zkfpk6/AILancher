@@ -103,7 +103,7 @@ Download the latest Windows release zip from **[Releases](https://github.com/zkf
 
 | Asset | Contents |
 |---|---|
-| `AILancher-v2.0.0-win64.zip` | The only Windows release asset: `ailauncher.exe`, bilingual README, `LICENSE`, `config/release-notes.json`, `config/hardware-db.json`; templates and icons are fetched from GitHub on first run |
+| `AILancher-v2.2.0-win64.zip` | The only Windows release asset: `ailauncher.exe`, bilingual README, `LICENSE`, `config/release-notes.json`, `config/hardware-db.json`; templates and icons are fetched from GitHub on first run |
 
 1. Extract and run `ailauncher.exe` (or place the exe in any folder; config, logs and cache stay in the same directory).
 2. First launch requests administrator privileges (for hardware sensors and local service ports/processes) and fetches templates and icons from GitHub; it never starts any service automatically.
@@ -154,7 +154,7 @@ AILancher/
 
 - [Documentation index](docs/00_索引.md) — functional IDs and stage documents
 - [Rust architecture](docs/架构设计-Rust版.md)
-- [Changelog](docs/CHANGELOG.md) · [v2.0.0 release notes](docs/versions/v2.0.0.md)
+- [Changelog](docs/CHANGELOG.md) · [v2.2.0 release notes](docs/versions/v2.2.0.md)
 - [Requirements and design](docs/02_要件定义/F-00_非功能与约束.md)
 
 ## Notes

@@ -134,7 +134,7 @@ pub fn render_input(
         .appearance(false)
         .bordered(false)
         .focus_bordered(false)
-        
+        .disabled(!enabled)
         .w_full()
         .text_color(pal.on_surface)
         .text_size(px(12.5));

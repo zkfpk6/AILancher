@@ -97,6 +97,9 @@ pub struct View<'a> {
     pub logo_paths: &'a HashMap<String, String>,
     pub accents: &'a HashMap<String, String>,
     pub update_states: &'a HashMap<String, ail_core::updates::UpdateStateDto>,
+    /// 进程页搜索框（输入实体，由 Root 缓存）与小写查询串。
+    pub proc_search: Option<arc_gpui::gpui_kit::Entity<arc_gpui::gpui_kit::component::input::InputState>>,
+    pub proc_query: String,
 }
 
 impl View<'_> {

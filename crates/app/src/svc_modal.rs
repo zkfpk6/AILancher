@@ -151,6 +151,7 @@ fn populate_form(root: &mut Root, def: &ServiceDef, path_hint: &str, window: &mu
     put_input(root, &ik("accent"), def.accent.as_deref().unwrap_or(""), window, cx);
     put_input(root, &ik("web"), def.web.as_deref().unwrap_or(""), window, cx);
     put_input(root, &ik("order"), &format!("{}", def.order as i64), window, cx);
+    put_input(root, &ik("templateMinor"), def.template_minor.as_deref().unwrap_or("1"), window, cx);
     put_input(root, &ik("logoUrl"), def.logo_url.as_deref().unwrap_or(""), window, cx);
     put_input(root, &ik("cwd"), def.cwd.as_deref().or(p0.cwd.as_deref()).unwrap_or(""), window, cx);
     put_input(root, &ik("exe"), &p0.exe, window, cx);
@@ -218,12 +219,17 @@ fn build_def(st: &SvcModalState, get: &dyn Fn(&str) -> String, area: &dyn Fn(&st
         if n.is_empty() { def.id.clone() } else { n }
     };
     def.subtitle = non_empty(get(&ik("subtitle")));
-    let ico = get(&ik("icon")).trim().to_string();
-    def.icon = if ico.is_empty() { "cube".into() } else { ico };
-    def.accent = non_empty(get(&ik("accent")));
-    def.accent_mode = if def.accent.is_some() { Some("manual".into()) } else { Some("auto".into()) };
+    // 主题色 / 图标 / 在线图标 / 模板小版本属于模板层：官方模板只读，自定义模板在「编辑模板」里修改；
+    // 服务实例的参数编辑（schema_mode=false）一律保留模板决定的外观与版本，避免覆盖模板默认值。
+    if st.schema_mode {
+        let ico = get(&ik("icon")).trim().to_string();
+        def.icon = if ico.is_empty() { "cube".into() } else { ico };
+        def.accent = non_empty(get(&ik("accent")));
+        def.accent_mode = if def.accent.is_some() { Some("manual".into()) } else { Some("auto".into()) };
+        def.logo_url = non_empty(get(&ik("logoUrl")));
+        def.template_minor = non_empty(get(&ik("templateMinor"))).or(Some("1".into()));
+    }
     def.web = non_empty(get(&ik("web")));
-    def.logo_url = non_empty(get(&ik("logoUrl")));
     def.order = get(&ik("order")).trim().parse::<f64>().ok().filter(|o| *o > 0.0).unwrap_or(def.order);
     def.notes = non_empty(area(&ik("notes")));
 
@@ -378,10 +384,18 @@ impl Root {
             return;
         };
         let st = if let Some(sid) = def.schema.clone() {
+            if schemas::is_official_schema_id(&sid) {
+                self.toast(
+                    ail_core::i18n::tr("官方模板受保护，不能编辑或覆盖；请用「编辑参数」调整当前服务，或新建自定义模板"),
+                    ToastLevel::Info,
+                    cx,
+                );
+                return;
+            }
             match schemas::load_schema(&self.paths, &sid) {
                 Some(schema) => SvcModalState::for_edit_schema(&schema),
                 None => {
-                    self.toast(ail_core::tf!("找不到服务引用的模板：{sid}"), ToastLevel::Error, cx);
+                    self.toast(ail_core::tf!("找不到服务引用的模板：{sid}（模板可能正在同步）"), ToastLevel::Error, cx);
                     return;
                 }
             }
@@ -1067,6 +1081,10 @@ pub fn render_pick_schema(
             .gap(px(8.0))
             .child(div().flex_none().child(icons::icon("search", 16.0, pal.on_surface_dim)))
             .child(div().flex_1().min_w(px(0.0)).child(uf::render_input(pal, &search_ent, false, 36.0, true)))
+            .child(widgets::btn_id(pal, "pick-refresh-templates", BtnKind::Outlined, Some("refresh"), if root.syncing_templates { ail_core::i18n::tr("拉取中…") } else { ail_core::i18n::tr("刷新模板与图标") }, true, !root.syncing_templates, {
+                let ow = owner.clone();
+                move |_ev, _w, cx| { ow.update(cx, |r, rcx| r.start_template_sync(true, false, rcx)).ok(); }
+            }))
             .child(
                 div()
                     .flex_none()
@@ -1199,7 +1217,7 @@ pub fn render_pick_schema(
                     .items_center()
                     .justify_between()
                     .gap(px(8.0))
-                    .child(div().font_family(tokens::MONO).text_size(px(10.5)).text_color(pal.on_surface_dim).child(format!("schema: {}", s.id)))
+                    .child(div().flex().items_center().gap(px(6.0)).child(div().flex_none().px(px(6.0)).py(px(1.0)).radius(99.0).bg(tokens::mix(pal.p, pal.surface_1, 12.0)).text_size(px(9.5)).text_color(pal.p).font_weight(FontWeight::SEMIBOLD).child(if schemas::is_official_schema_id(&sid) { ail_core::i18n::tr("官方") } else { ail_core::i18n::tr("自定义") })).child(div().font_family(tokens::MONO).text_size(px(10.5)).text_color(pal.on_surface_dim).child(format!("{} · {}", sid, { let u = root.update_mgr.get(&sid); s.template_version(u.current.as_deref().or(u.latest.as_deref())) }))))
                     .child(div().flex().items_center().gap(px(4.0)).text_size(px(12.0)).font_weight(FontWeight::SEMIBOLD).text_color(pal.p).child(ail_core::i18n::tr("使用此模板")).child(icons::icon("chevron", 13.0, pal.p))),
             );
             grid = grid.child(card);
@@ -1212,10 +1230,6 @@ pub fn render_pick_schema(
             .flex()
             .items_center()
             .gap(px(8.0))
-            .child(widgets::btn_id(pal, "pick-refresh-templates", BtnKind::Outlined, Some("refresh"), if root.syncing_templates { ail_core::i18n::tr("拉取中…") } else { ail_core::i18n::tr("刷新模板与图标") }, true, !root.syncing_templates, {
-                let ow = owner.clone();
-                move |_ev, _w, cx| { ow.update(cx, |r, rcx| r.start_template_sync(true, rcx)).ok(); }
-            }))
             .child(widgets::btn_id(pal, "pick-new-template", BtnKind::Outlined, Some("plus"), ail_core::i18n::tr("新建空白模板"), true, true, {
                 let ow = owner.clone();
                 move |_ev, _w, cx| { ow.update(cx, |r, rcx| r.open_new_schema_modal(rcx)).ok(); }
@@ -1333,6 +1347,14 @@ fn render_form(
     let icon_ent = uf::input_ent(root, &ik("icon"), window, cx, "cube", "cube", false);
     let accent_ent = uf::input_ent(root, &ik("accent"), window, cx, "", ail_core::i18n::tr("留空 = 自动取图标色；#6750A4"), false);
     let order_ent = uf::input_ent(root, &ik("order"), window, cx, "", ail_core::i18n::tr("排序权重"), false);
+    let minor_ent = uf::input_ent(root, &ik("templateMinor"), window, cx, "1", "1", false);
+    let template_ver_preview = {
+        let base_ver = st.edit_id.as_deref().map(|eid| {
+            let u = root.update_mgr.get(eid);
+            u.current.clone().or(u.latest.clone())
+        }).flatten();
+        st.raw_def.as_ref().map(|d| d.template_version(base_ver.as_deref())).unwrap_or_else(|| "v1.0.0.1".into())
+    };
     let logo_ent = uf::input_ent(root, &ik("logoUrl"), window, cx, "", ail_core::i18n::tr("https://…/logo.png，留空自动获取"), false);
     let web_ent = uf::input_ent(root, &ik("web"), window, cx, "", "http://127.0.0.1:8080", false);
 
@@ -1347,14 +1369,19 @@ fn render_form(
     ));
     sec_b = sec_b.child(grid2(
         field_shell(pal, ail_core::i18n::tr("副标题"), "subtitle", false, uf::render_input(pal, &sub_ent, false, 36.0, true), Some(ail_core::i18n::tr("一句话说明，例如「本地 LLM 推理服务」。"))),
-        field_shell(pal, ail_core::i18n::tr("图标名称"), "icon", false, uf::render_input(pal, &icon_ent, true, 36.0, true), Some(ail_core::i18n::tr("无在线图标时使用的内置图标，如 cube / bolt / chat / cloud。"))),
+        field_shell(pal, ail_core::i18n::tr("图标名称"), "icon", false, uf::render_input(pal, &icon_ent, st.schema_mode, 36.0, true), Some(if st.schema_mode { ail_core::i18n::tr("无在线图标时使用的内置图标，如 cube / bolt / chat / cloud。") } else { ail_core::i18n::tr("由模板决定；如需修改请在自定义模板的「编辑模板」中调整。") })),
     ));
     sec_b = sec_b.child(grid2(
-        field_shell(pal, ail_core::i18n::tr("主题色"), "accent", false, uf::render_input(pal, &accent_ent, true, 36.0, true), Some(ail_core::i18n::tr("十六进制颜色（如 #6750A4）；留空自动从图标提取。"))),
+        field_shell(pal, ail_core::i18n::tr("主题色"), "accent", false, uf::render_input(pal, &accent_ent, st.schema_mode, 36.0, true), Some(if st.schema_mode { ail_core::i18n::tr("十六进制颜色（如 #6750A4）；留空自动从图标提取。") } else { ail_core::i18n::tr("由模板决定；如需修改请在自定义模板的「编辑模板」中调整。") })),
         field_shell(pal, if st.schema_mode { ail_core::i18n::tr("模板排序") } else { ail_core::i18n::tr("排序权重") }, "order", false, uf::render_input(pal, &order_ent, true, 36.0, true), Some(if st.schema_mode { ail_core::i18n::tr("模板列表里的展示顺序，数字越小越靠前。") } else { ail_core::i18n::tr("数字越小越靠前；留空保持当前顺序。") })),
     ));
+    let minor_hint = ail_core::tf!("模板版本 = 映射服务版本 + 小版本，例如 {}；官方模板随仓库更新，自定义模板可自行调整小版本。", template_ver_preview.as_str());
     sec_b = sec_b.child(grid2(
-        field_shell(pal, ail_core::i18n::tr("在线图标地址"), "logoUrl", false, uf::render_input(pal, &logo_ent, true, 36.0, true), Some(ail_core::i18n::tr("图片 URL，留空时自动从仓库读取。"))),
+        field_shell(pal, ail_core::i18n::tr("模板小版本"), "templateMinor", false, uf::render_input(pal, &minor_ent, st.schema_mode, 36.0, true), Some(minor_hint.as_str())),
+        field_shell(pal, ail_core::i18n::tr("当前模板版本"), "templateVersion", false, div().w_full().h(px(36.0)).flex().items_center().px(px(11.0)).radius(tokens::R_S).bg(pal.surface_2).border_1().border_color(pal.outline_var).text_size(px(12.5)).text_color(pal.p).child(template_ver_preview).into_any_element(), Some(ail_core::i18n::tr("只读：由服务版本 + 模板小版本自动生成。"))),
+    ));
+    sec_b = sec_b.child(grid2(
+        field_shell(pal, ail_core::i18n::tr("在线图标地址"), "logoUrl", false, uf::render_input(pal, &logo_ent, st.schema_mode, 36.0, true), Some(if st.schema_mode { ail_core::i18n::tr("图片 URL，留空时自动从仓库读取。") } else { ail_core::i18n::tr("由模板决定；如需修改请在自定义模板的「编辑模板」中调整。") })),
         field_shell(pal, ail_core::i18n::tr("网页地址"), "web", false, uf::render_input(pal, &web_ent, true, 36.0, true), Some(ail_core::i18n::tr("服务启动后「打开」按钮跳转的地址，可留空。"))),
     ));
     col = col.child(sec_b);
