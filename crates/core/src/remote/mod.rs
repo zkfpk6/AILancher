@@ -1,0 +1,630 @@
+//! v2.0.0 手机远程控制（参考 Alma 的远程/端到端加密思路，产品本体仍是 AILancher）。
+//!
+//! 宿主与配对全部在 AILancher 内：
+//! - AILancher 在 `0.0.0.0:51820` 上同时托管手机控制台与 `/ws` 加密通道；
+//! - 配对链接使用 AILancher 自己的短协议 `ailauncher://p/<base64url>`（二进制打包，
+//!   不出现地址明文），二维码/链接里携带当前全部内网地址和一台电脑的访问密钥；
+//! - 仅直连（不经过中继）：跨网由用户自行用 EasyTier / Tailscale 组网；
+//! - 传输全程端到端加密（P-256 ECDH + HKDF-SHA256 + AES-256-GCM）。
+
+pub mod capture;
+pub mod crypto;
+pub mod input;
+pub mod qr;
+pub mod server;
+pub mod ws;
+
+use std::fs;
+use std::net::{IpAddr, Ipv4Addr, ToSocketAddrs, UdpSocket};
+use std::path::PathBuf;
+use std::sync::atomic::Ordering;
+use std::sync::{Arc, Mutex};
+
+#[cfg(windows)]
+use windows::Win32::NetworkManagement::IpHelper::{
+    GetAdaptersAddresses, GAA_FLAG_SKIP_ANYCAST, GAA_FLAG_SKIP_DNS_SERVER, GAA_FLAG_SKIP_MULTICAST,
+};
+#[cfg(windows)]
+use windows::Win32::NetworkManagement::Ndis::IfOperStatusUp;
+#[cfg(windows)]
+use windows::Win32::Networking::WinSock::{AF_INET, SOCKADDR_IN};
+
+use serde::{Deserialize, Serialize};
+
+use crate::paths::AppPaths;
+use server::{Runtime, APP_VERSION};
+
+pub const DEFAULT_PORT: u16 = 51820;
+
+/// `data/remote.json` 持久化的配置。
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct RemoteConfig {
+    /// 是否开启远程控制（开启后 AILancher 才监听端口、抓屏、生成二维码）。
+    pub enabled: bool,
+    /// 局域网监听端口。
+    pub port: u16,
+    /// 128-bit 配对码（base64url 22 字符）。短链接按 16 字节二进制打包。
+    pub code: String,
+    /// 上一个配对码（换码后保留到新码首次握手成功：旧码来客会被回复 pairing-replaced）。
+    pub prev_code: String,
+}
+
+impl Default for RemoteConfig {
+    fn default() -> Self {
+        Self {
+            enabled: false,
+            port: DEFAULT_PORT,
+            code: String::new(),
+            prev_code: String::new(),
+        }
+    }
+}
+
+static CONFIG_IO_LOCK: Mutex<()> = Mutex::new(());
+
+pub fn config_file(paths: &AppPaths) -> PathBuf {
+    paths.data_dir().join("remote.json")
+}
+
+pub fn load_config(paths: &AppPaths) -> RemoteConfig {
+    let p = config_file(paths);
+    let mut cfg: RemoteConfig = fs::read(&p)
+        .ok()
+        .and_then(|b| serde_json::from_slice(&b).ok())
+        .unwrap_or_default();
+    if cfg.port == 0 {
+        cfg.port = DEFAULT_PORT;
+    }
+    cfg
+}
+
+/// 写盘（与调用方持有的 cfg 锁分离，内部用全局 IO 锁串行化）。
+pub fn save_config(paths: &AppPaths, cfg: &RemoteConfig) {
+    let _g = CONFIG_IO_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    let p = config_file(paths);
+    if let Some(dir) = p.parent() {
+        let _ = fs::create_dir_all(dir);
+    }
+    if let Ok(s) = serde_json::to_vec_pretty(cfg) {
+        let _ = fs::write(&p, s);
+    }
+}
+
+/// 界面显示用的状态快照（每秒 tick 拉取一次）。
+#[derive(Clone, Debug, Default)]
+pub struct RemoteSnapshot {
+    pub enabled: bool,
+    pub running: bool,
+    pub port: u16,
+    pub code: String,
+    pub capture_error: String,
+    pub start_error: String,
+    pub link_count: usize,
+    /// 当前连接类型："lan"；无连接为空串。
+    pub link_kind: String,
+    pub connected_ms: u64,
+    pub observed_fps: f64,
+    /// 手机侧下发的画面参数：自适应标记、16:9 高度、目标帧率。
+    pub stream_adaptive: bool,
+    pub stream_height: u32,
+    pub target_fps: u32,
+    pub frame_width: u32,
+    pub frame_height: u32,
+    pub quality: u8,
+    pub lan_ips: Vec<String>,
+    pub frames_sent: u64,
+    pub inputs: u64,
+    pub prev_code_pending: bool,
+    /// 二维码里编码的 AILancher 短配对链接（`ailauncher://p/<base64url>`）。
+    /// 仅在远程服务启动后生成；包含当前全部内网地址，地址不出现明文。
+    pub qr_link: String,
+    /// 二维码 PNG 的绝对路径（界面直接用图片控件显示）。
+    pub qr_path: String,
+}
+
+/// AILancher 手机控制台的数据/动作桥。由 `ail-app` 实现（服务运行器、资源监控、
+/// 设置都在 app 层），`remote::server` 只负责把手机发来的 `ctl` 请求转给这里。
+/// 所有方法都在持有 E2E 会话的读线程上调用，实现方必须自行保证线程安全。
+pub trait MobileHost: Send + Sync {
+    /// 首页/资源/服务列表的一次性快照（JSON 由手机端直接消费）。
+    fn snapshot(&self) -> serde_json::Value;
+    /// 服务动作：`start` / `stop` / `restart`。
+    fn service_action(&self, id: &str, action: &str) -> Result<serde_json::Value, String>;
+    /// 增量日志：`from` 是上次返回的 `next`，返回 `{next, lines}`。
+    fn service_logs(&self, id: &str, from: usize) -> Result<serde_json::Value, String>;
+    /// 一键释放内存：`mode=trim|full`。
+    fn release_memory(&self, mode: &str) -> Result<serde_json::Value, String>;
+    /// 结束进程（资源页长按/详情）。
+    fn kill_process(&self, pid: u32) -> Result<serde_json::Value, String>;
+}
+
+/// 枚举本机全部可用 IPv4 地址（含 EasyTier、Tailscale、ZeroTier 等虚拟网卡）。
+///
+/// 顺序：默认路由出口 IP 优先，其余按系统适配器顺序；回环、链路本地和重复地址排除。
+/// 这一份列表既用于 PC 页面展示，也直接编码进配对二维码和断线后的地址同步帧。
+#[cfg(windows)]
+fn adapters_ipv4() -> Vec<String> {
+    let mut out: Vec<String> = Vec::new();
+    let flags = GAA_FLAG_SKIP_ANYCAST | GAA_FLAG_SKIP_MULTICAST | GAA_FLAG_SKIP_DNS_SERVER;
+    let mut size: u32 = 16 * 1024;
+    for _ in 0..4 {
+        let mut buf = vec![0u8; size as usize];
+        let base = buf.as_mut_ptr() as *mut windows::Win32::NetworkManagement::IpHelper::IP_ADAPTER_ADDRESSES_LH;
+        let rc = unsafe { GetAdaptersAddresses(AF_INET.0 as u32, flags, None, Some(base), &mut size) };
+        if rc == 0 {
+            let mut cur = base;
+            while !cur.is_null() {
+                let aa = unsafe { &*cur };
+                if aa.OperStatus == IfOperStatusUp {
+                    let mut ua = aa.FirstUnicastAddress;
+                    while !ua.is_null() {
+                        let u = unsafe { &*ua };
+                        let sa = u.Address.lpSockaddr;
+                        if !sa.is_null() && unsafe { (*sa).sa_family } == AF_INET {
+                            let sin = unsafe { &*(sa as *const SOCKADDR_IN) };
+                            let ip = Ipv4Addr::from(unsafe { sin.sin_addr.S_un.S_addr }.to_ne_bytes());
+                            if !ip.is_loopback() && !ip.is_link_local() && !ip.is_unspecified() {
+                                let s = ip.to_string();
+                                if !out.contains(&s) {
+                                    out.push(s);
+                                }
+                            }
+                        }
+                        ua = u.Next;
+                    }
+                }
+                cur = aa.Next;
+            }
+            break;
+        }
+        // ERROR_BUFFER_OVERFLOW = 111：按系统回填的 size 重试。
+        if rc != 111 || size == 0 {
+            break;
+        }
+    }
+    out
+}
+
+#[cfg(not(windows))]
+fn adapters_ipv4() -> Vec<String> {
+    Vec::new()
+}
+
+pub(crate) fn lan_ips() -> Vec<String> {
+    let mut out: Vec<String> = Vec::new();
+    // 默认路由出口 IP 放最前（UDP connect 不发包，只做路由查找）
+    if let Ok(sock) = UdpSocket::bind("0.0.0.0:0") {
+        if sock.connect("8.8.8.8:80").is_ok() {
+            if let Ok(a) = sock.local_addr() {
+                if let IpAddr::V4(ip) = a.ip() {
+                    if !ip.is_loopback() && !ip.is_link_local() && !out.contains(&ip.to_string()) {
+                        out.push(ip.to_string());
+                    }
+                }
+            }
+        }
+    }
+    for ip in adapters_ipv4() {
+        if !out.contains(&ip) {
+            out.push(ip);
+        }
+    }
+    if out.is_empty() {
+        if let Ok(addrs) = (server::host_name().as_str(), 0u16).to_socket_addrs() {
+            for a in addrs {
+                if let IpAddr::V4(ip) = a.ip() {
+                    if !ip.is_loopback() && !ip.is_link_local() && !out.contains(&ip.to_string()) {
+                        out.push(ip.to_string());
+                    }
+                }
+            }
+        }
+    }
+    out
+}
+
+fn now_ms() -> u64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_millis() as u64)
+        .unwrap_or(0)
+}
+
+/// AILancher 自有短配对协议：二维码/链接本身就是完整凭证，不再单独展示配对码。
+///
+/// `ailauncher://p/<base64url>` 的二进制包体：
+/// - version 1：`[0x01][key:16][IPv4:4]...`，端口固定 51820；
+/// - version 2（自定义端口）：`[0x02][port:u16 BE][key:16][IPv4:4]...`。
+///
+/// 3 个默认端口地址正好 54 个字符，地址不会以明文出现在链接里。
+/// 手机扫到后会把所有端点保存下来，按自身网段筛选并测量延迟，自动选最低延迟的那一个。
+fn preferred_link(s: &RemoteSnapshot) -> String {
+    if s.code.is_empty() {
+        return String::new();
+    }
+    let mut ips = s.lan_ips.clone();
+    if ips.is_empty() {
+        // 没有任何网卡时仍要能出码；回环地址只作为占位，手机侧会明确提示不可达。
+        ips.push("127.0.0.1".into());
+    }
+    let mut seen: Vec<String> = Vec::new();
+    let mut endpoints: Vec<String> = Vec::new();
+    for ip in ips {
+        if ip.trim().is_empty() || seen.contains(&ip) {
+            continue;
+        }
+        // 短链接仍保留 8 个地址上限，避免极端多网卡场景撑爆二维码。
+        // PC 页面和已连接手机的 `addrs` 同步帧仍使用完整地址列表。
+        if endpoints.len() >= 8 {
+            break;
+        }
+        seen.push(ip.clone());
+        endpoints.push(ip);
+    }
+    packed_link(&s.code, s.port.max(1), &endpoints).unwrap_or_default()
+}
+
+/// 把访问密钥、端口和全部 IPv4 地址打包成一个短链接。密钥必须是 16 字节；
+/// 旧版 32 字节配置在启动时会被迁移成 16 字节（旧手机需要重新配对一次）。
+fn packed_link(code: &str, port: u16, ips: &[String]) -> Option<String> {
+    let key = crypto::b64u_decode(code).ok()?;
+    if key.len() != 16 {
+        return None;
+    }
+    let mut body = Vec::with_capacity(1 + 2 + key.len() + ips.len() * 4);
+    if port == DEFAULT_PORT {
+        body.push(1);
+    } else {
+        body.push(2);
+        body.extend_from_slice(&port.to_be_bytes());
+    }
+    body.extend_from_slice(&key);
+    for raw in ips {
+        if let Ok(ip) = raw.trim().parse::<Ipv4Addr>() {
+            body.extend_from_slice(&ip.octets());
+        }
+    }
+    let header_len = 1 + if port == DEFAULT_PORT { 0 } else { 2 };
+    if body.len() <= header_len + key.len() {
+        return None;
+    }
+    Some(format!("ailauncher://p/{}", crypto::b64u_encode(&body)))
+}
+
+/// 按链接内容生成（或复用）二维码 PNG，返回绝对路径。文件名用内容的 FNV-1a 摘要，
+/// 链接或配对码变了自然换成新文件，未变则复用已生成的图片。
+fn qr_png_path(paths: &AppPaths, link: &str) -> Option<String> {
+    if link.is_empty() {
+        return None;
+    }
+    let mut hash: u64 = 0xcbf2_9ce4_8422_2325;
+    for b in link.as_bytes() {
+        hash ^= *b as u64;
+        hash = hash.wrapping_mul(0x0000_0100_0000_01B3);
+    }
+    let path = paths.data_dir().join(format!("qr-{hash:016x}.png"));
+    if !path.exists() {
+        let png = qr::encode_png(link, 8, 3).ok()?;
+        if let Some(dir) = path.parent() {
+            let _ = fs::create_dir_all(dir);
+        }
+        let tmp = path.with_extension("png.tmp");
+        fs::write(&tmp, png).ok()?;
+        fs::rename(&tmp, &path).ok()?;
+        // 顺手清掉更早生成的二维码，只保留最近 4 张，避免 data 目录越积越多。
+        if let Ok(rd) = fs::read_dir(paths.data_dir()) {
+            let mut olds: Vec<(std::time::SystemTime, PathBuf)> = rd
+                .filter_map(|e| e.ok())
+                .filter(|e| {
+                    let n = e.file_name().to_string_lossy().to_string();
+                    n.starts_with("qr-") && n.ends_with(".png") && e.path() != path
+                })
+                .filter_map(|e| e.metadata().ok().and_then(|m| m.modified().ok()).map(|t| (t, e.path())))
+                .collect();
+            olds.sort_by(|a, b| b.0.cmp(&a.0));
+            for (_, p) in olds.into_iter().skip(3) {
+                let _ = fs::remove_file(p);
+            }
+        }
+    }
+    Some(path.to_string_lossy().to_string())
+}
+
+pub struct RemoteManager {
+    paths: AppPaths,
+    cfg: Arc<Mutex<RemoteConfig>>,
+    rt: Mutex<Option<Arc<Runtime>>>,
+    start_error: Mutex<String>,
+    /// 手机控制台桥；未注入时 `ctl` 请求返回 `host-unavailable`（仅远程画面仍可用）。
+    host: Mutex<Option<Arc<dyn MobileHost>>>,
+}
+
+impl RemoteManager {
+    pub fn new(paths: AppPaths) -> Arc<Self> {
+        let mut cfg = load_config(&paths);
+        let mut dirty = false;
+        // 短链接只能携带 16 字节密钥。旧版 43 字符配置在第一次启动时迁移，
+        // 旧码放进 prev_code，旧手机第一次来连会收到 pairing-replaced，提示重新配对。
+        let code_ok = crypto::b64u_decode(&cfg.code)
+            .map(|b| b.len() == 16)
+            .unwrap_or(false);
+        if !code_ok {
+            cfg.prev_code = cfg.code.clone();
+            if let Ok(code) = crypto::generate_code() {
+                cfg.code = code;
+                dirty = true;
+            }
+        }
+        if cfg.prev_code == cfg.code {
+            cfg.prev_code.clear();
+            dirty = true;
+        }
+        // 远程宿主不再随 AILancher 启动而自动监听：每次启动默认关闭，
+        // 只有用户在远程页点「开启远程控制」才创建监听、抓屏和地址同步线程。
+        if cfg.enabled {
+            cfg.enabled = false;
+            dirty = true;
+        }
+        // 测试钩子：AIL_REMOTE_ON=1 强制开启（不写盘）；AIL_REMOTE_PORT 覆盖端口（不写盘）
+        let mut forced = false;
+        if std::env::var("AIL_REMOTE_ON").map(|v| v == "1").unwrap_or(false) {
+            cfg.enabled = true;
+            forced = true;
+        }
+        if let Ok(p) = std::env::var("AIL_REMOTE_PORT") {
+            if let Ok(port) = p.trim().parse::<u16>() {
+                if port > 0 {
+                    cfg.port = port;
+                }
+            }
+        }
+        if dirty {
+            save_config(&paths, &cfg);
+        }
+        let mgr = Arc::new(Self {
+            paths,
+            cfg: Arc::new(Mutex::new(cfg)),
+            rt: Mutex::new(None),
+            start_error: Mutex::new(String::new()),
+            host: Mutex::new(None),
+        });
+        // 只有测试钩子才会在构造阶段启动；正常启动永远等用户手动开启。
+        if forced {
+            if let Err(e) = mgr.start_runtime() {
+                if let Ok(mut g) = mgr.start_error.lock() {
+                    *g = e;
+                }
+            }
+        }
+        mgr
+    }
+
+    pub fn paths(&self) -> &AppPaths {
+        &self.paths
+    }
+
+    /// 注入 AILancher 手机控制台桥。可在 remote 已启动后调用：运行中的
+    /// `Runtime` 会立即拿到同一个桥；之后启动的 Runtime 也会继承。
+    pub fn set_host(self: &Arc<Self>, host: Arc<dyn MobileHost>) {
+        if let Ok(mut g) = self.host.lock() {
+            *g = Some(host.clone());
+        }
+        if let Ok(rt) = self.rt.lock() {
+            if let Some(rt) = rt.as_ref() {
+                rt.set_host(host);
+            }
+        }
+    }
+
+    fn start_runtime(self: &Arc<Self>) -> Result<(), String> {
+        if self.rt.lock().map(|g| g.is_some()).unwrap_or(false) {
+            return Ok(());
+        }
+        let port = self.cfg.lock().map(|c| c.port.max(1)).unwrap_or(DEFAULT_PORT);
+        let listener = std::net::TcpListener::bind(("0.0.0.0", port))
+            .map_err(|e| format!("端口 {port} 监听失败（可能被其它程序占用）：{e}"))?;
+        listener.set_nonblocking(true).map_err(|e| format!("监听端口设置失败：{e}"))?;
+        let rt = Runtime::new(self.paths.clone(), self.cfg.clone(), port);
+        if let Some(host) = self.host.lock().ok().and_then(|g| g.clone()) {
+            rt.set_host(host);
+        }
+        rt.spawn(listener);
+        if let Ok(mut g) = self.rt.lock() {
+            *g = Some(rt);
+        }
+        if let Ok(mut g) = self.start_error.lock() {
+            g.clear();
+        }
+        crate::applog::info(&format!("[remote] 远程控制已启动，监听 0.0.0.0:{port}"));
+        Ok(())
+    }
+
+    pub fn is_running(&self) -> bool {
+        self.rt.lock().map(|g| g.is_some()).unwrap_or(false)
+    }
+
+    pub fn set_enabled(self: &Arc<Self>, on: bool) -> Result<(), String> {
+        if on {
+            if let Ok(mut c) = self.cfg.lock() {
+                c.enabled = true;
+                save_config(&self.paths, &c);
+            }
+            if let Err(e) = self.start_runtime() {
+                if let Ok(mut c) = self.cfg.lock() {
+                    c.enabled = false;
+                    save_config(&self.paths, &c);
+                }
+                if let Ok(mut g) = self.start_error.lock() {
+                    *g = e.clone();
+                }
+                return Err(e);
+            }
+            Ok(())
+        } else {
+            if let Ok(mut c) = self.cfg.lock() {
+                c.enabled = false;
+                save_config(&self.paths, &c);
+            }
+            let rt = self.rt.lock().ok().and_then(|mut g| g.take());
+            if let Some(rt) = rt {
+                rt.shutdown();
+            }
+            if let Ok(mut g) = self.start_error.lock() {
+                g.clear();
+            }
+            crate::applog::info("[remote] 远程控制已停止，监听/抓屏/地址同步线程已释放");
+            Ok(())
+        }
+    }
+
+    /// 换一个配对码：旧码进入 prev_code（旧链接收到 pairing-replaced），现有连接全部断开。
+    pub fn rotate_code(&self) {
+        let Ok(new_code) = crypto::generate_code() else {
+            return;
+        };
+        {
+            let Ok(mut c) = self.cfg.lock() else { return };
+            c.prev_code = c.code.clone();
+            c.code = new_code;
+            save_config(&self.paths, &c);
+        }
+        let rt = self.rt.lock().ok().and_then(|g| g.clone());
+        if let Some(rt) = rt {
+            let links: Vec<Arc<server::PhoneLink>> = rt.links.lock().map(|l| l.clone()).unwrap_or_default();
+            for l in links {
+                l.destroy();
+            }
+        }
+        crate::applog::info("[remote] 已更换配对码");
+    }
+
+    pub fn snapshot(&self) -> RemoteSnapshot {
+        let (enabled, port, code, prev_pending) = {
+            let c = self.cfg.lock().unwrap_or_else(|e| e.into_inner());
+            (c.enabled, c.port, c.code.clone(), !c.prev_code.is_empty())
+        };
+        let height = server::STREAM_DEFAULT_HEIGHT;
+        let fps = server::STREAM_DEFAULT_FPS;
+        let mut s = RemoteSnapshot {
+            enabled,
+            running: false,
+            port,
+            code,
+            stream_adaptive: true,
+            stream_height: height,
+            target_fps: fps,
+            frame_width: server::stream_width_for(height),
+            frame_height: 0,
+            quality: server::stream_jpeg_quality(height),
+            prev_code_pending: prev_pending,
+            ..Default::default()
+        };
+        s.start_error = self.start_error.lock().map(|g| g.clone()).unwrap_or_default();
+        let rt = self.rt.lock().ok().and_then(|g| g.clone());
+        if let Some(rt) = rt {
+            s.running = true;
+            // 只有远程服务真正启动后才枚举网卡、生成二维码；关闭状态下
+            // 不执行 GetAdaptersAddresses，也不生成/刷新 QR 文件。
+            s.lan_ips = lan_ips();
+            s.qr_link = preferred_link(&s);
+            s.qr_path = qr_png_path(&self.paths, &s.qr_link).unwrap_or_default();
+            s.capture_error = rt.capture_error.lock().map(|g| g.clone()).unwrap_or_default();
+            s.observed_fps = rt.measured_fps_x10.load(Ordering::Relaxed) as f64 / 10.0;
+            s.stream_adaptive = rt.stream_adaptive.load(Ordering::Relaxed);
+            s.stream_height = rt.stream_height.load(Ordering::Relaxed);
+            s.target_fps = rt.stream_fps.load(Ordering::Relaxed);
+            s.frame_width = server::stream_width_for(s.stream_height);
+            s.quality = server::stream_jpeg_quality(s.stream_height);
+            s.frames_sent = rt.frames_sent.load(Ordering::Relaxed);
+            s.inputs = rt.inputs.load(Ordering::Relaxed);
+            let links: Vec<Arc<server::PhoneLink>> = rt
+                .links
+                .lock()
+                .map(|l| l.iter().filter(|x| x.is_alive()).cloned().collect())
+                .unwrap_or_default();
+            s.link_count = links.len();
+            if let Some(first) = links.first() {
+                s.link_kind = first.kind.as_str().to_string();
+                s.connected_ms = now_ms().saturating_sub(first.since_ms);
+            }
+            if let Some(f) = rt.latest.lock().ok().and_then(|g| g.clone()) {
+                s.frame_width = f.w;
+                s.frame_height = f.h;
+            }
+        }
+        s
+    }
+
+    /// 版本号（供界面/状态展示）。
+    pub fn version() -> &'static str {
+        APP_VERSION
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{RemoteSnapshot, crypto, preferred_link, server};
+
+    // 16 字节测试密钥（00..0f），base64url 22 字符。
+    const TEST_CODE: &str = "AAECAwQFBgcICQoLDA0ODw";
+
+    fn snapshot(ips: Vec<&str>, port: u16) -> RemoteSnapshot {
+        RemoteSnapshot {
+            code: TEST_CODE.into(),
+            port,
+            lan_ips: ips.into_iter().map(str::to_string).collect(),
+            ..Default::default()
+        }
+    }
+
+    #[test]
+    fn pairing_qr_is_compact_and_hides_addresses() {
+        let s = snapshot(vec!["192.168.1.10", "10.0.0.8", "172.30.160.1"], 51820);
+        let link = preferred_link(&s);
+        assert!(link.starts_with("ailauncher://p/"));
+        assert_eq!(link.len(), 54);
+        assert!(!link.contains("192.168"));
+        assert!(!link.contains("10.0.0.8"));
+        let body = crypto::b64u_decode(link.trim_start_matches("ailauncher://p/")).unwrap();
+        assert_eq!(body.len(), 29);
+        assert_eq!(body[0], 1);
+        assert_eq!(&body[1..17], &[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15]);
+        assert_eq!(&body[17..21], &[192, 168, 1, 10]);
+        assert_eq!(&body[21..25], &[10, 0, 0, 8]);
+        assert_eq!(&body[25..29], &[172, 30, 160, 1]);
+    }
+
+    #[test]
+    fn pairing_qr_uses_custom_port_version() {
+        let s = snapshot(vec!["192.168.1.10"], 51999);
+        let link = preferred_link(&s);
+        assert!(link.starts_with("ailauncher://p/"));
+        let body = crypto::b64u_decode(link.trim_start_matches("ailauncher://p/")).unwrap();
+        assert_eq!(body[0], 2);
+        assert_eq!(&body[1..3], &51999u16.to_be_bytes());
+    }
+
+    #[test]
+    fn stream_presets_are_16_by_9() {
+        for (h, w) in [(360u32, 640u32), (540, 960), (720, 1280), (1080, 1920)] {
+            assert_eq!(server::stream_width_for(h), w);
+        }
+        assert_eq!(server::STREAM_FPS_OPTIONS, [15, 30, 45, 60]);
+        assert_eq!(server::STREAM_HEIGHT_OPTIONS, [360, 540, 720, 1080]);
+    }
+
+    #[test]
+    fn pairing_qr_has_placeholder_when_no_lan_ips() {
+        let link = preferred_link(&snapshot(vec![], 51820));
+        let body = crypto::b64u_decode(link.trim_start_matches("ailauncher://p/")).unwrap();
+        assert_eq!(&body[17..21], &[127, 0, 0, 1]);
+    }
+
+    #[test]
+    fn invalid_code_does_not_fall_back_to_plaintext() {
+        let mut s = snapshot(vec!["192.168.1.10"], 51820);
+        s.code = "not-a-16-byte-key".into();
+        assert!(preferred_link(&s).is_empty());
+    }
+}

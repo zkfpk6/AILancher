@@ -49,3 +49,4 @@ pub mod cache;
 pub mod mirror;
 pub mod templates;
 pub mod applog;
+pub mod remote;

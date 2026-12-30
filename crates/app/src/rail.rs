@@ -27,7 +27,7 @@ pub struct ResItem {
     pub sub: &'static str,
 }
 
-pub const RES_ITEMS: [ResItem; 4] = [
+pub const RES_ITEMS: [ResItem; 5] = [
     ResItem {
         id: "__overview",
         icon: "gauge",
@@ -51,6 +51,12 @@ pub const RES_ITEMS: [ResItem; 4] = [
         icon: "chip",
         name: "硬件信息",
         sub: "整机配置 · 外设规格",
+    },
+    ResItem {
+        id: "__remote",
+        icon: "external",
+        name: "远程控制",
+        sub: "手机操控 · 端到端加密",
     },
 ];
 

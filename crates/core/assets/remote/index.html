@@ -1,0 +1,332 @@
+<!doctype html>
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<title>远程 PC</title>
+<style>
+  :root { color-scheme: dark; }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; height: 100%; background: #0b0c0f; color: #e7e9ee;
+    font: 13px/1.4 -apple-system, "PingFang SC", "Microsoft YaHei", system-ui, sans-serif; overflow: hidden; }
+  #stage { position: fixed; inset: 0 0 52px 0; display: flex; align-items: center; justify-content: center; }
+  canvas { max-width: 100%; max-height: 100%; background: #000; touch-action: none; }
+  #bar { position: fixed; left: 0; right: 0; bottom: 0; height: 52px; display: flex; gap: 4px;
+    align-items: center; padding: 0 6px env(safe-area-inset-bottom); background: #14161b; border-top: 1px solid #22252d;
+    overflow-x: auto; scrollbar-width: none; }
+  button { background: #22252d; color: #e7e9ee; border: 1px solid #2c303a; border-radius: 8px;
+    padding: 7px 8px; font-size: 12px; flex: 0 0 auto; }
+  button:active { background: #2f3440; }
+  #stat { position: fixed; right: 8px; top: 8px; max-width: 70vw; overflow: hidden; text-overflow: ellipsis;
+    font-size: 11px; color: #9aa3b8; white-space: nowrap; background: rgba(18,20,26,.82);
+    border: 1px solid #262a34; border-radius: 999px; padding: 3px 10px; pointer-events: auto; z-index: 5; }
+  #toast { position: fixed; left: 50%; top: 12px; transform: translateX(-50%); background: #23262e;
+    border: 1px solid #33384a; padding: 6px 12px; border-radius: 8px; font-size: 12px; opacity: 0;
+    transition: opacity .2s; pointer-events: none; z-index: 6; }
+  #kb { position: fixed; left: -1000px; top: 0; }
+  .dot { width: 8px; height: 8px; border-radius: 50%; background: #f2555a; margin-right: 4px; flex: 0 0 auto; }
+  .dot.ok { background: #46c98b; }
+</style>
+</head>
+<body>
+<div id="stage"><canvas id="cv"></canvas></div>
+<input id="kb" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false">
+<div id="toast"></div>
+<div id="bar">
+  <span class="dot" id="dot"></span>
+  <button data-key="esc">Esc</button>
+  <button data-key="tab">Tab</button>
+  <button data-key="enter">⏎</button>
+  <button data-key="ctrl">Ctrl</button>
+  <button id="kbbtn">键盘</button>
+  <button id="qual">画质·标准</button>
+  <span id="stat">连接中…</span>
+</div>
+
+<!-- 非安全上下文（http://局域网IP）没有 crypto.subtle，用这份纯 JS 加密库做 P-256/HKDF/AES-GCM -->
+<script src="vendor/noble.js"></script>
+<script type="module">
+/* 打开方式（链接都一样：http(s)://<host>/#<配对码>）：
+   - 局域网直连：http://<PC-IP>:51820/#<配对码>     → 页面探测 /api/info 判定为「直连模式」，ws 走 /ws
+   - 自建中继：  https://<中继域名>/#<配对码>       → 「中继模式」，ws 走 /c/<routingToken>/ws
+   两种模式都由同一套 E2E 握手加密：P-256 ECDH + HKDF-SHA256(salt=配对码) + AES-256-GCM。 */
+import { E2ESession, deriveRoutingToken, cryptoBackendName, PAIRING_REPLACED_ERROR } from './e2e.js';
+
+const rawHash = (location.hash || '').slice(1);
+const HS = new URLSearchParams(rawHash);
+const code = (rawHash && !rawHash.includes('=')) ? rawHash
+  : (HS.get('code') || HS.get('t') || new URLSearchParams(location.search).get('code') || '');
+const cv = document.getElementById('cv'), ctx = cv.getContext('2d');
+const dot = document.getElementById('dot'), statEl = document.getElementById('stat');
+const kb = document.getElementById('kb'), toastEl = document.getElementById('toast');
+const qualBtn = document.getElementById('qual');
+
+const QUALITY_NAMES = ['省流', '标准', '高清'];
+let hostInfo = null, imgW = 0, imgH = 0, frames = 0, lastStat = performance.now(), rtt = 0, pingAt = 0;
+let ctrlLatch = false, qualityLevel = 1;
+
+let ws = null, session = null, mode = 'lan', retryTimer = null, retryDelay = 800, stopped = false, pingTimer = null;
+
+function toast(s){ toastEl.textContent = s; toastEl.style.opacity = 1; clearTimeout(toast._t); toast._t = setTimeout(()=>toastEl.style.opacity=0, 1600); }
+function setDot(on){ dot.classList.toggle('ok', !!on); }
+function wsProto(){ return location.protocol === 'https:' ? 'wss' : 'ws'; }
+function send(o){ if (session && session.isReady()) session.sendFrame(o); else session?.sendFrame(o); }
+
+/* ---------------- 模式探测 + 连接 ---------------- */
+async function detectMode(){
+  mode = 'lan';
+  try {
+    const r = await fetch('/api/info', { cache: 'no-store' });
+    if (r.ok) { const j = await r.json(); if (j && j.app === 'pcremote') { mode = 'lan'; return; } }
+  } catch {}
+  mode = 'relay';
+}
+
+function fatal(text){ stopped = true; clearTimeout(retryTimer); retryTimer = null; setDot(false); statEl.textContent = text; toast(text); }
+
+function scheduleRetry(){
+  if (stopped) return;
+  setDot(false);
+  statEl.textContent = hostInfo ? '连接中断，重连中…' : '重连中…';
+  if (retryTimer) return;
+  retryTimer = setTimeout(() => { retryTimer = null; connect(); }, retryDelay);
+  retryDelay = Math.min(Math.round(retryDelay * 1.6), 5000);
+}
+
+async function connect(){
+  if (stopped) return;
+  clearTimeout(retryTimer); retryTimer = null;
+  try { ws?.close(); } catch {}
+  ws = null; session = null;
+  if (mode === 'relay') statEl.textContent = '连接中（中继）…';
+  else statEl.textContent = '连接中…';
+
+  let url;
+  if (mode === 'lan') {
+    url = `${wsProto()}://${location.host}/ws`;
+  } else {
+    const th = await deriveRoutingToken(code);
+    url = `${wsProto()}://${location.host}/c/${encodeURIComponent(th)}/ws`;
+  }
+
+  const sock = new WebSocket(url);
+  ws = sock; sock.binaryType = 'arraybuffer';
+
+  const armRetry = () => { if (ws === sock) { ws = null; scheduleRetry(); } };
+
+  sock.onopen = () => {
+    if (ws !== sock) return;
+    session = new E2ESession({
+      role: 'initiator',
+      code,
+      send: d => { if (sock.readyState === 1) sock.send(d); },
+      onReady: () => {
+        if (ws !== sock) return;
+        retryDelay = 800;
+        setDot(true);
+        statEl.textContent = '已建立端到端加密连接';
+        toast('端到端加密已就绪 🔒');
+        if (!pingTimer) pingTimer = setInterval(() => { if (session?.isReady()) { pingAt = performance.now(); session.sendFrame({ t: 'ping', ts: Date.now() }); } }, 5000);
+      },
+      onFrame: f => onFrame(f),
+      onError: msg => {
+        if (ws !== sock) return;
+        if (msg === PAIRING_REPLACED_ERROR) { setDot(false); try { sock.close(); } catch {} ws = null; fatal('配对码已更换，请用电脑端的新链接'); return; }
+        if (/配对码不对/.test(msg)) { setDot(false); try { sock.close(); } catch {} ws = null; fatal('配对码不对，链接已失效'); return; }
+        armRetry();
+      },
+    });
+    session.start().catch(() => armRetry());
+  };
+
+  sock.onmessage = ev => {
+    if (ws !== sock) return;
+    if (typeof ev.data === 'string') {
+      let m = null; try { m = JSON.parse(ev.data); } catch {}
+      if (m && m.t === 'relay') { onRelay(m); return; }
+      session?.onMessage(ev.data);
+      return;
+    }
+    session?.onMessage(new Uint8Array(ev.data));
+  };
+  sock.onclose = () => { if (ws !== sock) return; ws = null; session = null; setDot(false); scheduleRetry(); };
+  sock.onerror = () => {};
+}
+
+function onRelay(m){
+  if (m.ev === 'agent-offline') {
+    setDot(false);
+    statEl.textContent = 'PC 不在线，等待重连…';
+  }
+}
+
+/* ---------------- 加密后的内层帧 ---------------- */
+function onFrame(f){
+  if (!f || typeof f !== 'object') return;
+  if (f.t === 'screen') return onScreen(f);
+  if (f.t === 'status') {
+    hostInfo = f;
+    if (typeof f.level === 'number') { qualityLevel = f.level; qualBtn.textContent = '画质·' + (QUALITY_NAMES[f.level] || '标准'); }
+    return;
+  }
+  if (f.t === 'pong') { rtt = performance.now() - pingAt; return; }
+}
+
+async function onScreen(f){
+  if (!f.b || !f.w || !f.h) return;
+  const jpg = new Blob([f.b], { type: 'image/jpeg' });
+  let bmp; try { bmp = await createImageBitmap(jpg); } catch { return; }
+  if (imgW !== f.w || imgH !== f.h) { imgW = f.w; imgH = f.h; cv.width = f.w; cv.height = f.h; layout(); }
+  ctx.drawImage(bmp, 0, 0, cv.width, cv.height);
+  bmp.close?.();
+  frames++;
+  const now = performance.now();
+  if (now - lastStat > 1000) {
+    const fps = frames * 1000 / (now - lastStat);
+    frames = 0; lastStat = now;
+    statEl.textContent = `${Math.round(fps)} fps · ${rtt ? Math.round(rtt) + 'ms' : '—'} · ${imgW}×${imgH} · 🔒`;
+  }
+}
+
+/* ---------------- 布局 ---------------- */
+function layout(){
+  if (!imgW) return;
+  const stage = document.getElementById('stage').getBoundingClientRect();
+  const s = Math.min(stage.width / imgW, stage.height / imgH);
+  cv.style.width = (imgW * s) + 'px';
+  cv.style.height = (imgH * s) + 'px';
+}
+addEventListener('resize', layout);
+
+/* ---------------- 坐标 ---------------- */
+function norm(ev){
+  const r = cv.getBoundingClientRect();
+  return { x: Math.min(1, Math.max(0, (ev.clientX - r.left) / r.width)),
+           y: Math.min(1, Math.max(0, (ev.clientY - r.top) / r.height)) };
+}
+
+/* ---------------- 触摸手势 ---------------- */
+const touches = new Map();
+let gesture = null;
+
+function startGesture(p){
+  gesture = { x: p.x, y: p.y, t: performance.now(), moved: false, dragging: false, lastMove: 0 };
+  gesture.holdTimer = setTimeout(() => {           // 长按 -> 右键
+    if (gesture && !gesture.moved) { send({ t:'pointer', x: gesture.x, y: gesture.y, b:2, down:true }); send({ t:'pointer', x: gesture.x, y: gesture.y, b:2, down:false }); gesture.done = true; vibe(); }
+  }, 550);
+}
+function moveGesture(p){
+  if (!gesture) return;
+  if (!gesture.moved && Math.hypot(p.x - gesture.x, p.y - gesture.y) > 0.012) gesture.moved = true;
+  if (!gesture.moved) return;
+  const now = performance.now();
+  if (now - gesture.lastMove < 50) return;
+  gesture.lastMove = now;
+  if (!gesture.dragging && now - gesture.t > 250 && !gesture.done) {   // 按住再拖 = 拖拽
+    gesture.dragging = true; send({ t:'pointer', x: gesture.x, y: gesture.y, b:1, down:true });
+  }
+  send({ t:'pointer', x: p.x, y: p.y });
+}
+function endGesture(){
+  if (!gesture) return;
+  clearTimeout(gesture.holdTimer);
+  if (gesture.dragging) send({ t:'pointer', x: gesture.x, y: gesture.y, b:1, down:false });
+  else if (!gesture.moved && !gesture.done) {          // 轻点 = 左键单击
+    send({ t:'pointer', x: gesture.x, y: gesture.y, b:1, down:true });
+    send({ t:'pointer', x: gesture.x, y: gesture.y, b:1, down:false });
+  }
+  gesture = null;
+}
+
+let pinch = null;
+cv.addEventListener('touchstart', ev => {
+  ev.preventDefault();
+  for (const t of ev.changedTouches) touches.set(t.identifier, norm(t));
+  if (touches.size === 1) startGesture(norm(ev.touches[0]));
+  else if (touches.size === 2) { clearTimeout(gesture?.holdTimer); gesture = null; pinch = { d: pinchDist(ev) }; }
+}, { passive: false });
+
+cv.addEventListener('touchmove', ev => {
+  ev.preventDefault();
+  if (touches.size === 2 && pinch) {
+    const d = pinchDist(ev), dy = (d - pinch.d);
+    if (Math.abs(dy) > 6) { send({ t:'wheel', dy: dy > 0 ? 120 : -120 }); pinch.d = d; }
+    return;
+  }
+  const t = ev.touches[0]; if (!t) return;
+  const p = norm(t);
+  touches.set(t.identifier, p);
+  moveGesture(p);
+}, { passive: false });
+
+cv.addEventListener('touchend', ev => {
+  ev.preventDefault();
+  for (const t of ev.changedTouches) touches.delete(t.identifier);
+  if (touches.size === 0) { pinch = null; endGesture(); }
+}, { passive: false });
+
+/* 桌面鼠标也能用 */
+cv.addEventListener('mousedown', ev => { const p = norm(ev); send({ t:'pointer', x:p.x, y:p.y, b: ev.button===2?2:1, down:true }); });
+cv.addEventListener('mouseup',   ev => { const p = norm(ev); send({ t:'pointer', x:p.x, y:p.y, b: ev.button===2?2:1, down:false }); });
+cv.addEventListener('contextmenu', e => e.preventDefault());
+cv.addEventListener('mousemove', ev => { if (!ev.buttons) { const p = norm(ev); send({ t:'pointer', x:p.x, y:p.y }); } });
+
+function pinchDist(ev){
+  const a = ev.touches[0], b = ev.touches[1];
+  return Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY);
+}
+function vibe(){ navigator.vibrate?.(12); }
+
+/* ---------------- 键盘 ---------------- */
+const VK = { esc:27, tab:9, enter:13, ctrl:17, alt:18, shift:16 };
+document.querySelectorAll('button[data-key]').forEach(b => {
+  const name = b.dataset.key;
+  b.addEventListener('click', () => {
+    if (name === 'ctrl') { ctrlLatch = !ctrlLatch; b.style.background = ctrlLatch ? '#3b6ea5' : ''; return; }
+    const code2 = VK[name];
+    const mods = ctrlLatch ? 2 : 0;
+    send({ t:'key', code: code2, mods, down:true }); send({ t:'key', code: code2, mods, down:false });
+    if (ctrlLatch) { ctrlLatch = false; b.style.background = ''; }
+  });
+});
+
+document.getElementById('kbbtn').onclick = () => { kb.value=''; kb.focus(); };
+kb.addEventListener('input', () => {
+  const s = kb.value; if (!s) return;
+  send({ t:'text', s });
+  kb.value = '';
+});
+kb.addEventListener('keydown', ev => {
+  if (['Backspace','Enter','Escape','Tab','ArrowLeft','ArrowRight','ArrowUp','ArrowDown'].includes(ev.key)) {
+    ev.preventDefault();
+    const map = { Backspace:8, Enter:13, Escape:27, Tab:9, ArrowLeft:37, ArrowUp:38, ArrowRight:39, ArrowDown:40 };
+    const code2 = map[ev.key];
+    send({ t:'key', code: code2, mods:0, down:true }); send({ t:'key', code: code2, mods:0, down:false });
+    if (ev.key === 'Enter') kb.value = '';
+  }
+});
+
+/* 画质：省流(1024/45) → 标准(1600/60) → 高清(1920/75)，通知 PC 重启采集 */
+qualBtn.onclick = () => {
+  qualityLevel = (qualityLevel + 1) % 3;
+  qualBtn.textContent = '画质·' + QUALITY_NAMES[qualityLevel];
+  send({ t: 'quality', level: qualityLevel });
+  toast('请求切换画质：' + QUALITY_NAMES[qualityLevel]);
+};
+
+/* 点状态胶囊：卡死时手动重连 */
+statEl.onclick = () => { if (stopped) { stopped = false; retryDelay = 800; connect(); } };
+
+/* ---------------- 启动 ---------------- */
+if (!code) {
+  fatal('缺少配对码：请用电脑端打印的完整链接打开');
+} else {
+  (async () => {
+    await detectMode();
+    console.info('[pcremote] mode=' + mode + ' crypto=' + cryptoBackendName());
+    connect();
+  })();
+}
+</script>
+</body>
+</html>

@@ -13,4 +13,15 @@ serde_json = { workspace = true }
 windows = { workspace = true }
 image = { version = "0.25", default-features = false, features = ["png", "jpeg", "ico", "bmp", "webp", "gif"] }
 regex = "1"
+# ---- v2.0.0 手机远程控制（remote 模块）：端到端加密 + 自建中继 TLS 客户端
+p256 = { version = "0.13", features = ["ecdh"] }
+aes-gcm = "0.10"
+sha2 = "0.10"
+sha1 = "0.10"
+hmac = "0.12"
+hkdf = "0.12"
+base64 = "0.22"
+getrandom = "0.2"
+rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
+rustls-native-certs = "0.8"
 

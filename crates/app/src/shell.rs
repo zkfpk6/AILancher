@@ -194,6 +194,9 @@ pub struct Root {
     pub deploying: Option<String>,
     /// 应用自更新安装任务是否正在独立下载窗口中进行（避免重复触发）。
     pub self_update_running: bool,
+    /// v2.0.0 手机远程控制：管理器（宿主 + 配对）与每秒刷新的状态快照。
+    pub remote_mgr: Arc<ail_core::remote::RemoteManager>,
+    pub remote_snap: ail_core::remote::RemoteSnapshot,
 }
 
 
@@ -231,6 +234,17 @@ impl Root {
         // 把 settings_lock 挂到全局托盘 flag：关闭窗口行为实时读 settings.minimize_to_tray（tick 同步）
         let minimize_flag = Arc::new(std::sync::atomic::AtomicBool::new(settings.minimize_to_tray));
         let force_quit = Arc::new(std::sync::atomic::AtomicBool::new(false));
+        // v2.0.0：远程控制宿主默认关闭，只有用户在远程页手动开启才监听；
+        // 测试钩子 AIL_REMOTE_ON=1 可在构造阶段强制开启。
+        let remote_mgr = ail_core::remote::RemoteManager::new(paths.clone());
+        // F-26：手机控制台桥必须在任何 Runtime 启动前注入；运行中再注入也会即时生效。
+        let mobile_host = Arc::new(crate::mobile_host::MobileHostImpl::new(
+            runner.clone(),
+            monitor.clone(),
+            settings_lock.clone(),
+        ));
+        remote_mgr.set_host(mobile_host);
+        let remote_snap = remote_mgr.snapshot();
 
         let mut this = Self {
             paths,
@@ -309,6 +323,8 @@ impl Root {
             pick_fresh: true,
             self_update_running: false,
             deploying: None,
+            remote_mgr,
+            remote_snap,
         };
         this.statuses = this.runner.statuses();
         this.start_ticker(cx);
@@ -410,7 +426,7 @@ impl Root {
         let id = self.selected.clone().unwrap_or_default();
         let on_res = rail::is_res_id(&id);
         self.monitor
-            .set_view(on_res && id != "__hardware", id == "__procs");
+            .set_view(on_res && id != "__hardware" && id != "__remote", id == "__procs");
         let has_running = self
             .statuses
             .iter()
@@ -435,6 +451,19 @@ impl Root {
             *g = crate::float_net::build_hover_data(self.palette().dark, snap.net_up, snap.net_down, &snap.procs);
         }
         self.snap = snap;
+        // v2.0.0：远程控制状态快照（连接数/帧率/中继状态等）
+        self.remote_snap = self.remote_mgr.snapshot();
+
+        // 自动化测试钩子：AIL_REMOTE_TEST_ROTATE=1 时第 6 拍自动换配对码（验证旧链接失效 / 旧码被拒流程）
+        static REMOTE_UI_STEP: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+        if std::env::var("AIL_REMOTE_TEST_ROTATE").map(|v| v == "1").unwrap_or(false) {
+            let step = REMOTE_UI_STEP.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+            if step == 6 {
+                self.remote_mgr.rotate_code();
+                self.remote_snap = self.remote_mgr.snapshot();
+                ail_core::applog::info("[remote] [test] 自动换码钩子已触发");
+            }
+        }
 
         // 流量悬浮窗：共享速率与近 30 点下载历史，并同步开关状态
         self.monitor.set_overlay(self.settings.traffic_overlay);
@@ -1406,6 +1435,8 @@ impl Render for Root {
         // ---- 主区内容
         let main_el = if self.settings_open {
             crate::settings_page::render(self, &pal, &entity, window, cx)
+        } else if self.selected.as_deref() == Some("__remote") {
+            crate::page_remote::render(self, &pal, &entity, window, cx)
         } else {
             let view = View {
                 pal: &pal,

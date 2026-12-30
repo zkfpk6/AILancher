@@ -1,5 +1,6 @@
 # Build output
 /target/
+/.cargo/
 
 # Runtime deployment (contains personal config, data logs and secrets — never commit)
 /app/

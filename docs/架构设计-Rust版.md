@@ -62,10 +62,11 @@
 - Windows 调试遵循 `unobtrusive-debugging` 技能：先探测前台全屏，不弹出可见窗口、不移动鼠标、不做打扰式截图；隐藏态 GPUI 的 PrintWindow 约 20KB 空图不能用于布局判断。
 - 全屏媒体时不得显示可见窗口；部署与验证使用隐藏启动（`--tray` / `AIL_START_HIDDEN=1`）。
 
-## 8. 文档维护
+## 8. 文档与本地目录维护
 
-- 每次发版必须：更新 `Cargo.toml` 版本、`config/release-notes.json`（与 `app/config/release-notes.json` 同步）、`docs/CHANGELOG.md`、新增 `docs/versions/v1.6.N.md`，并同步发布 Release 资产与 zip 包。
-- `docs/` 中既有历史文档（C#/Web 存档）只增不删；Rust 版内容以 `CHANGELOG.md`、`versions/`、`架构设计-Rust版.md` 为主。
+- 每次发版必须：更新 `Cargo.toml` 版本、`config/release-notes.json`、`docs/CHANGELOG.md`、`docs/versions/v<最新版本>.md`，并生成本地唯一的 Windows 发布件 `build\win\release\AILancher-v<版本>-win64.zip`；Windows Release 只发布该 zip（Android 在独立仓库 `AILancher-Android` 发布 APK）。
+- **只保留最新版本（2026-12-30 起）**：本地磁盘仅保留当前最新版本的发布件、证据与版本文档；旧版本发布包、旧备份 exe、旧 `target` / 编译缓存、旧测试结果与旧版本文档一律清理，不保留 archive/old。
+- 本地目录：`E:\AILancher\app` 是用户自用目录不得改动；Windows 源码在 `E:\AILancher\win-source`，Android 源码在 `E:\AILancher\android-source`，构建产物/工具链/测试证据/笔记统一放 `E:\AILancher\build`（详见 `build\README.md` 与 ADR-031/032）。
 - README 以英文 `README.md` 为默认入口，`README.zh-CN.md` 为简体中文版本，顶部互相链接；GitHub Release 说明默认英文，并在文末附简体中文折叠区。
 
 ## 9. 本地化（i18n）

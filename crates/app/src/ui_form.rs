@@ -400,7 +400,8 @@ pub fn seg_row(
                 .bg(if active { pal.surface } else { tokens::transparent() })
                 .text_color(if active { pal.p } else { pal.on_surface_var })
                 .when(!active, |e| e.hover(move |s| s.bg(pal.surface_3)))
-                .on_click(make_cb(i, val)),
+                .on_click(make_cb(i, val))
+                .child(label.clone()),
         );
     }
     row.into_any_element()
