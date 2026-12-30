@@ -1,21 +1,14 @@
 {
   "id": "deepseek-harness",
   "name": "DeepSeek Harness",
-  "subtitle": "DeepSeek 官方智能体运行框架（dsh Web 服务）",
-  "icon": "terminal",
-  "accent": "#2563EB",
+  "subtitle": "DeepSeek 官方 Agent 桌面客户端（dsh desktop）",
+  "icon": "chat",
+  "accent": "#4D6BFE",
   "cwd": null,
   "processes": [
     {
-      "exe": "dsh.cmd",
-      "args": [
-        "web",
-        "--host",
-        "{host}",
-        "--port",
-        "{port}",
-        "--no-open"
-      ],
+      "exe": "",
+      "args": [],
       "env": {},
       "elevated": false,
       "shell": false,
@@ -23,63 +16,13 @@
     }
   ],
   "status": {
-    "type": "port",
-    "port": 3080,
-    "processName": null,
-    "cmdMatch": "dsh"
+    "type": "process",
+    "port": 0,
+    "processName": "DeepSeek Harness",
+    "cmdMatch": null
   },
-  "web": "http://127.0.0.1:3080",
+  "web": null,
   "fields": [
-    {
-      "key": "host",
-      "label": "监听地址",
-      "arg": "{host}",
-      "env": null,
-      "group": "basic",
-      "type": "text",
-      "desc": "dsh web 的 --host 参数，默认 127.0.0.1（仅本机）。官方服务端会校验合法主机名，不建议直接填 0.0.0.0 通配地址；需要局域网访问请使用可信反向代理或启动器隧道。",
-      "flagOnly": false,
-      "invert": false,
-      "multi": false,
-      "default": "127.0.0.1"
-    },
-    {
-      "key": "port",
-      "label": "端口",
-      "arg": "{port}",
-      "env": null,
-      "group": "basic",
-      "type": "number",
-      "desc": "dsh web 的 --port 参数，默认 3080。",
-      "flagOnly": false,
-      "invert": false,
-      "multi": false,
-      "default": "3080"
-    },
-    {
-      "key": "apiKey",
-      "label": "DeepSeek API 密钥",
-      "arg": null,
-      "env": "DEEPSEEK_API_KEY",
-      "group": "basic",
-      "type": "password",
-      "desc": "运行智能体时使用的 DeepSeek API Key（DEEPSEEK_API_KEY）；也可启动后在 Web 界面中配置。",
-      "flagOnly": false,
-      "invert": false,
-      "multi": false
-    },
-    {
-      "key": "baseUrl",
-      "label": "自定义模型接口地址",
-      "arg": null,
-      "env": "DEEPSEEK_BASE_URL",
-      "group": "advanced",
-      "type": "text",
-      "desc": "覆盖默认模型 API 地址（DEEPSEEK_BASE_URL），用于代理或兼容端点；留空使用官方地址。",
-      "flagOnly": false,
-      "invert": false,
-      "multi": false
-    },
     {
       "key": "dshHome",
       "label": "Harness 数据目录",
@@ -87,84 +30,37 @@
       "env": "DSH_HOME",
       "group": "advanced",
       "type": "folder",
-      "desc": "dsh 的会话与配置数据目录（DSH_HOME）；留空使用默认位置。",
-      "flagOnly": false,
-      "invert": false,
-      "multi": false
-    },
-    {
-      "key": "publicUrl",
-      "label": "对外公告地址",
-      "arg": "--public-url",
-      "env": null,
-      "group": "advanced",
-      "type": "text",
-      "desc": "dsh web 的 --public-url 参数；通过反向代理暴露时填写外部可访问 URL。",
-      "flagOnly": false,
-      "invert": false,
-      "multi": false
-    },
-    {
-      "key": "trustedHost",
-      "label": "信任的主机",
-      "arg": "--trusted-host",
-      "env": null,
-      "group": "advanced",
-      "type": "text",
-      "desc": "dsh web 的 --trusted-host 参数，指定允许访问的主机名（可多次配置时用逗号分隔）。",
-      "flagOnly": false,
-      "invert": false,
-      "multi": false
-    },
-    {
-      "key": "tlsCert",
-      "label": "TLS 证书",
-      "arg": "--tls-cert",
-      "env": null,
-      "group": "advanced",
-      "type": "path",
-      "desc": "启用 HTTPS 时的证书文件路径（--tls-cert）；需与私钥同时配置。",
-      "flagOnly": false,
-      "invert": false,
-      "multi": false
-    },
-    {
-      "key": "tlsKey",
-      "label": "TLS 私钥",
-      "arg": "--tls-key",
-      "env": null,
-      "group": "advanced",
-      "type": "path",
-      "desc": "启用 HTTPS 时的私钥文件路径（--tls-key）；需与证书同时配置。",
+      "desc": "dsh 运行时的会话与配置数据目录（DSH_HOME）；留空使用官方默认位置。",
       "flagOnly": false,
       "invert": false,
       "multi": false
     }
   ],
-  "notes": "DeepSeek Harness（dsh）官方 npm 包 @deepseek-ai/dsh，运行 dsh web 提供 Web UI/服务，默认 http://127.0.0.1:3080。官方要求 Node.js ^24.22.3 或 >=26.13.1（本项目本机 Node 22 可能无法运行，请按官方要求升级）。模板通过 npm 全局安装/更新 @deepseek-ai/dsh；首次使用请先到「检查更新」点「检查更新」并安装，或手动执行 npm install -g @deepseek-ai/dsh。",
+  "notes": "dsh（DeepSeek Harness）是 Electron 桌面 GUI 应用，没有固定网页入口和需要配置的监听端口，因此模板按进程名「DeepSeek Harness」判断运行，不再写死地址/端口。模板从官方桌面版更新通道（download.deepseek.com 的 dsh-desk/feeds/win-x64/stable.yml）下载 Windows x64 安装包（约 300 MB），使用 NSIS 静默参数 /S 安装到 data\\apps\\dsh（/D 覆盖默认的 %LOCALAPPDATA%\\Programs\\DeepSeek Harness），随后启动 DeepSeek Harness.exe。安装器会在 HKCU 写入卸载信息并创建开始菜单快捷方式，卸载请走系统「应用」列表或服务目录内的 Uninstall 程序。模型与会话在应用内配置；桌面版自带应用内更新，启动器「检查更新」读取同一条官方 stable 通道。",
   "order": 12,
-  "logoUrl": "https://avatars.githubusercontent.com/deepseek-ai?size=160",
+  "logoUrl": "https://raw.githubusercontent.com/deepseek-ai/deepseek-harness/master/apps/desktop/resources/icon.png",
   "accentMode": "auto",
   "update": {
-    "kind": "npm",
-    "repo": "deepseek-ai/deepseek-harness",
-    "package": "@deepseek-ai/dsh",
+    "kind": "feed",
+    "feedUrl": "https://download.deepseek.com/dsh-desk/feeds/win-x64/stable.yml",
     "prerelease": false,
-    "currentType": "npm",
+    "currentType": "exe",
+    "currentPath": null,
     "installType": "command",
-    "commandExe": "cmd.exe",
+    "commandExe": "{asset}",
     "commandArgs": [
-      "/D",
-      "/C",
-      "npm install -g @deepseek-ai/dsh@{version}"
+      "/S",
+      "/D={DIR}"
     ],
-    "stopBefore": true
+    "stopBefore": true,
+    "note": "读取官方桌面版 stable 通道的 electron-updater 清单（stable.yml，与安装目录内 resources\\app-update.yml 的 generic 源一致），安装包约 300 MB，静默更新到同一目录。注意：Electron 安装包在 Windows 文件版本里只保留数值段（实测 0.4.0-rc.2 读出来是 0.4.0），启动器显示的当前版本可能与官方预发布号不完全一致。"
   },
-  "webAccess": {
-    "hostField": "host",
-    "portField": "port",
-    "hostDefault": "127.0.0.1",
-    "portDefault": "3080",
-    "scheme": "http"
+  "webAccess": null,
+  "deploy": {
+    "repo": null,
+    "dir": "dsh",
+    "exe": "DeepSeek Harness.exe",
+    "steps": [],
+    "note": "下载官方 Windows x64 安装包并静默安装到本目录，不改系统级配置。"
   }
 }
