@@ -1569,6 +1569,13 @@ fn strata_and_ollama_templates_build_full_parameter_commands() {
     let schemas = ail_core::schemas::load_schemas(&tmp.paths);
     let strata = schemas.iter().find(|d| d.id == "strata").expect("strata schema");
     assert!(strata.fields.len() >= 50, "strata should expose all launch options");
+    let sfield = |k: &str| strata.fields.iter().find(|f| f.key == k).unwrap_or_else(|| panic!("strata field {k}"));
+    let opts = |k: &str| -> Vec<String> { sfield(k).options.clone().unwrap_or_default().into_iter().map(|o| o.value).collect() };
+    assert!(opts("family").iter().any(|v| v == "glimmer"), "family choices must include Muse-Glimmer");
+    assert!(opts("kv").iter().any(|v| v == "auto"), "kv choices must include Muse-Glimmer auto");
+    assert!(sfield("residentExperts").default.is_none(), "hy4-only --resident-experts must not be sent by default");
+    assert!(sfield("model").default.is_none() && sfield("family").default.is_none(), "model/family must stay unset so --model-path and hardware recommendation work");
+    assert_eq!(sfield("dataDir").env.as_deref(), None, "STRATA_DATA_DIR is not the launch data folder selector");
     let mut ovs = ail_core::models::OverridesFile::default();
     let mut so = ail_core::models::ServiceOverride::default();
     so.fields.insert("access".into(), Some("lan".into()));

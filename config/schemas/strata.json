@@ -51,11 +51,10 @@
       "env": null,
       "group": "basic",
       "type": "text",
-      "desc": "--model：模型规格或量化包，如 iq3_xxs、q2_0、ud-q4_k_xl；大小写不敏感。",
+      "desc": "--model：模型规格或量化包，如 iq3_xxs、ud-q4_k_xl、chips-ud-q3_k_xl；大小写不敏感。留空由 Strata 按本机硬件推荐；使用已有模型（--model-path）时保持留空。",
       "flagOnly": false,
       "invert": false,
-      "multi": false,
-      "default": "q2_0"
+      "multi": false
     },
     {
       "key": "family",
@@ -64,11 +63,10 @@
       "env": null,
       "group": "basic",
       "type": "select",
-      "desc": "--family：模型家族（qwen、swift、coder、gyro、nvfp4、qwen36、unsloth 等），切换后需选对应模型规格。",
+      "desc": "--family：模型家族，如 qwen、swift、coder、unsloth、gyro、nvfp4、qwen36、ornith、inkling-2-mini、hy4-flash、ling-3.2-air、nemochonk、qwen4-35b-a3b、glimmer；留空由 Strata 推荐，使用 --model-path 时保持留空。",
       "flagOnly": false,
       "invert": false,
       "multi": false,
-      "default": "qwen",
       "options": [
         {
           "value": "qwen",
@@ -97,6 +95,34 @@
         {
           "value": "unsloth",
           "label": "unsloth"
+        },
+        {
+          "value": "ornith",
+          "label": "ornith"
+        },
+        {
+          "value": "inkling-2-mini",
+          "label": "inkling-2-mini"
+        },
+        {
+          "value": "hy4-flash",
+          "label": "hy4-flash"
+        },
+        {
+          "value": "ling-3.2-air",
+          "label": "ling-3.2-air"
+        },
+        {
+          "value": "nemochonk",
+          "label": "nemochonk"
+        },
+        {
+          "value": "qwen4-35b-a3b",
+          "label": "qwen4-35b-a3b"
+        },
+        {
+          "value": "glimmer",
+          "label": "glimmer"
         }
       ]
     },
@@ -107,7 +133,7 @@
       "env": null,
       "group": "basic",
       "type": "path",
-      "desc": "--model-path：使用已下载的模型目录（分片目录）或单个 .gguf / .strata 文件，跳过自动下载。",
+      "desc": "--model-path：使用已有模型文件（分片目录，或单个 .gguf / .strata 文件），跳过自动下载；自己的微调、合并或其他量化（如 CHiPS-Abliterated GGUF）就地使用、不复制，并在列表中作为自定义构建出现。使用时保持 --model 与 --family 留空；--custom-label 可给它起显示名称。",
       "flagOnly": false,
       "invert": false,
       "multi": false
@@ -119,7 +145,7 @@
       "env": null,
       "group": "advanced",
       "type": "text",
-      "desc": "--custom-label：配合 --model-path 给自有模型/微调/合并包起一个显示名称。",
+      "desc": "--custom-label：配合 --model-path 给自有模型、微调或量化包起一个显示名称（默认用文件名）。",
       "flagOnly": false,
       "invert": false,
       "multi": false
@@ -128,11 +154,23 @@
       "key": "dataDir",
       "label": "数据/模型目录",
       "arg": "--data-dir",
-      "env": "STRATA_DATA_DIR",
+      "env": null,
       "group": "basic",
       "type": "folder",
-      "desc": "--data-dir / STRATA_DATA_DIR：下载的模型权重与运行数据保存目录；留空用 Strata 默认数据目录。",
+      "desc": "--data-dir：新下载的模型权重与运行数据保存目录；留空用 Strata 的默认数据目录（或 settings.json 里的 data_dir）。已有模型可用 --move-data 一并迁入。",
       "flagOnly": false,
+      "invert": false,
+      "multi": false
+    },
+    {
+      "key": "moveData",
+      "label": "迁移已有模型到数据目录",
+      "arg": "--move-data",
+      "env": null,
+      "group": "advanced",
+      "type": "bool",
+      "desc": "--move-data：配合 --data-dir，把已有模型一并迁入新数据目录（一次性迁移）；不加时只让新下载走新目录。",
+      "flagOnly": true,
       "invert": false,
       "multi": false
     },
@@ -156,7 +194,7 @@
       "env": null,
       "group": "basic",
       "type": "select",
-      "desc": "--kv：对话记忆精度。int8 默认；q4_0 省一半显存；k8v4、fp16 以及 CUDA 下的 k8v8/k8v4（部分模型支持 fp8）。",
+      "desc": "--kv：对话记忆格式。默认值随模型而定（Qwen3.8 默认 int8；Muse-Glimmer 默认 auto；NemoChonk 支持 bf16/q8_0；Qwen3.6/Ornith 引擎默认 fp32）。int8 省显存，q4_0 再省一半，k8v4、fp16、fp8、CUDA 下另有 k8v8；部分模型还支持 auto、q5_0、q4_1、nvfp4。",
       "flagOnly": false,
       "invert": false,
       "multi": false,
@@ -184,6 +222,30 @@
         {
           "value": "k8v8",
           "label": "k8v8"
+        },
+        {
+          "value": "auto",
+          "label": "auto"
+        },
+        {
+          "value": "q5_0",
+          "label": "q5_0"
+        },
+        {
+          "value": "q4_1",
+          "label": "q4_1"
+        },
+        {
+          "value": "nvfp4",
+          "label": "nvfp4"
+        },
+        {
+          "value": "bf16",
+          "label": "bf16"
+        },
+        {
+          "value": "q8_0",
+          "label": "q8_0"
         }
       ]
     },
@@ -238,6 +300,18 @@
           "label": "gpu"
         }
       ]
+    },
+    {
+      "key": "visionTokens",
+      "label": "每图最大视觉 Token",
+      "arg": "--vision-tokens",
+      "env": null,
+      "group": "advanced",
+      "type": "number",
+      "desc": "--vision-tokens N：独立视觉编码器开启时，每张图片允许的最大图像 token 数（如 1024 适合看清小字）；留空沿用读取器的默认预算。",
+      "flagOnly": false,
+      "invert": false,
+      "multi": false
     },
     {
       "key": "parallel",
@@ -366,11 +440,10 @@
       "env": null,
       "group": "advanced",
       "type": "bool",
-      "desc": "--resident-experts / --no-resident-experts：hy4-flash 专用，是否把主干专家拆分驻留在 GPU 与内存；默认开启，关闭等价 --no-resident-experts。",
+      "desc": "--resident-experts / --no-resident-experts：仅 hy4-flash 使用的专家驻留选项；其它模型保持留空，不要传。",
       "flagOnly": true,
       "invert": false,
       "multi": false,
-      "default": "true",
       "argFalse": "--no-resident-experts"
     },
     {
@@ -396,6 +469,40 @@
       "flagOnly": false,
       "invert": false,
       "multi": false
+    },
+    {
+      "key": "engram",
+      "label": "Engram 文件",
+      "arg": "--engram",
+      "env": null,
+      "group": "advanced",
+      "type": "path",
+      "desc": "--engram GGUF：仅 hy4-flash 使用，单独的 Engram GGUF 文件（如 ngram.gguf；单文件主干旁的 Engram 会自动发现）。",
+      "flagOnly": false,
+      "invert": false,
+      "multi": false
+    },
+    {
+      "key": "engramQuant",
+      "label": "Engram 精度",
+      "arg": "--engram-quant",
+      "env": null,
+      "group": "advanced",
+      "type": "select",
+      "desc": "--engram-quant bf16|iq4_nl：仅 hy4-flash GSQ-RCO 使用，Engram 精度；bf16 默认约 126.7 GB，iq4_nl 约 35.6 GB、省约 91 GB。",
+      "flagOnly": false,
+      "invert": false,
+      "multi": false,
+      "options": [
+        {
+          "value": "bf16",
+          "label": "bf16"
+        },
+        {
+          "value": "iq4_nl",
+          "label": "iq4_nl"
+        }
+      ]
     },
     {
       "key": "expertVram",
@@ -946,6 +1053,31 @@
       "multi": false
     },
     {
+      "key": "kvResident",
+      "label": "常驻显存 KV Token 数",
+      "arg": "--kv-resident",
+      "env": null,
+      "group": "advanced",
+      "type": "text",
+      "desc": "--kv-resident CELLS：常驻显存的 KV 缓存 token 数，例如 16k、32k；0 关闭；128K+ 且显存紧张时会自动启用（Hy4-Flash 流式场景）。",
+      "flagOnly": false,
+      "invert": false,
+      "multi": false
+    },
+    {
+      "key": "kvGrow",
+      "label": "弹性 KV 缓存增长",
+      "arg": "--kv-grow",
+      "env": null,
+      "group": "advanced",
+      "type": "bool",
+      "desc": "--kv-grow / --no-kv-grow：Qwen4 与 NemoChonk 的弹性 VMM KV 缓存增长开关；留空用引擎默认。",
+      "flagOnly": true,
+      "invert": false,
+      "multi": false,
+      "argFalse": "--no-kv-grow"
+    },
+    {
       "key": "set",
       "label": "高级引擎设置（--set）",
       "arg": "--set",
@@ -1007,7 +1139,7 @@
       "multi": false
     }
   ],
-  "notes": "Strata Terminal 以无终端界面启动本地推理服务（launch --no-tui --yes），默认端口 8082（官方默认 8080，模板避开 PanSou 网关）。首启/切换模型时 Strata 会自行下载引擎与权重；模板清空了 HTTP(S)_PROXY 并设置 NO_PROXY，让 Strata 直连 GitHub 读取签名更新源。字段覆盖 launch 全部运行配置项；--plan、--output、--status、--stop、--list-presets、--delete-preset、--show-key 属于一次性管理命令，未做成字段。",
+  "notes": "Strata Terminal 以无终端界面启动本地推理服务（launch --no-tui --yes），默认端口 8082（官方默认 8080，模板避开 PanSou 网关）。首启/切换模型时 Strata 会自行下载引擎与权重；模板清空了 HTTP(S)_PROXY 并设置 NO_PROXY，让 Strata 直连 GitHub 读取签名更新源。字段覆盖 launch 的运行配置项与 --move-data；--plan、--output、--status、--stop、--list-presets、--delete-preset、--show-key、--url、--key 属于一次性管理/连接命令，未做成字段。--engine-path、--pack-path、--engram、--engram-quant、--expert-vram、--dfly-model、--resident-experts、--kv-resident 仅面向 hy4-flash，其它模型请保持留空。",
   "order": 9,
   "logoUrl": "https://raw.githubusercontent.com/Niko1221/Strata/main/app/host/public/icon-512.png",
   "accentMode": "auto",
