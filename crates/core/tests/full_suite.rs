@@ -353,6 +353,11 @@ fn schemas_builtins_are_valid_and_have_web_and_deploy_invariants() {
         .fields
         .iter()
         .any(|f| f.key == "idleUnload" && f.arg.as_deref() == Some("--idle-unload")));
+    // Strata：settings.json / run-defaults.json 两款可直接编辑的配置文件
+    let st = list.iter().find(|s| s.id == "strata").unwrap();
+    let cf = svcgen::merged_config_files(st, None);
+    assert!(cf.iter().any(|c| c.key == "settings" && c.path.to_lowercase().contains("%appdata%")));
+    assert!(cf.iter().any(|c| c.key == "runDefaults" && c.path.ends_with("run-defaults.json")));
 }
 
 #[test]

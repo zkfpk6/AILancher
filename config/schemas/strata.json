@@ -1139,7 +1139,21 @@
       "multi": false
     }
   ],
-  "notes": "Strata Terminal 以无终端界面启动本地推理服务（launch --no-tui --yes），默认端口 8082（官方默认 8080，模板避开 PanSou 网关）。首启/切换模型时 Strata 会自行下载引擎与权重；模板清空了 HTTP(S)_PROXY 并设置 NO_PROXY，让 Strata 直连 GitHub 读取签名更新源。字段覆盖 launch 的运行配置项与 --move-data；--plan、--output、--status、--stop、--list-presets、--delete-preset、--show-key、--url、--key 属于一次性管理/连接命令，未做成字段。--engine-path、--pack-path、--engram、--engram-quant、--expert-vram、--dfly-model、--resident-experts、--kv-resident 仅面向 hy4-flash，其它模型请保持留空。",
+  "configFiles": [
+    {
+      "key": "settings",
+      "label": "Strata 设置",
+      "path": "%APPDATA%\\Strata\\settings.json",
+      "desc": "Terminal 的用户设置（data_dir 模型目录、data_dir_at、历史安装位置等），Strata 自己也会写这个文件；改前先停服务，改错会让模型目录找不到。"
+    },
+    {
+      "key": "runDefaults",
+      "label": "启动默认参数",
+      "path": "%APPDATA%\\Strata\\run-defaults.json",
+      "desc": "每次 strata launch 的默认服务端参数（sampling 里的 temperature/top_p/top_k/min_p、lazy_load、idle_unload_s、aliases、undeclared_tool_calls 等），优先级低于模型自己的配置和页面里的改动，页面不读它；文件不存在时新建并写入即生效。"
+    }
+  ],
+  "notes": "Strata Terminal 以无终端界面启动本地推理服务（launch --no-tui --yes），默认端口 8082（官方默认 8080，模板避开 PanSou 网关）。首启/切换模型时 Strata 会自行下载引擎与权重；模板清空了 HTTP(S)_PROXY 并设置 NO_PROXY，让 Strata 直连 GitHub 读取签名更新源。字段覆盖 launch 的运行配置项与 --move-data；--plan、--output、--status、--stop、--list-presets、--delete-preset、--show-key、--url、--key 属于一次性管理/连接命令，未做成字段。--engine-path、--pack-path、--engram、--engram-quant、--expert-vram、--dfly-model、--resident-experts、--kv-resident 仅面向 hy4-flash，其它模型请保持留空。配置文件页可编辑 Strata 自己的 settings.json 与 run-defaults.json；每次 launch 生成的 launch/<name>.json 和模型旁的 strata-<tag>.json 由 Strata 自动重建，不放进模板。",
   "order": 9,
   "logoUrl": "https://raw.githubusercontent.com/Niko1221/Strata/main/app/host/public/icon-512.png",
   "accentMode": "auto",
