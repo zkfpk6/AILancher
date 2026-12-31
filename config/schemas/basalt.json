@@ -32,7 +32,7 @@
       "group": "basic",
       "type": "text",
       "default": "0.0.0.0",
-      "desc": "监听地址；保存或启动时自动写入当前引擎配置文件的 server.host（0.0.0.0 显示为 127.0.0.1）。",
+      "desc": "监听地址；保存或启动时自动写入当前引擎配置文件的 server.host（0.0.0.0 显示为 127.0.0.1）。127.0.0.1 只给本机，是 Basalt 文档的默认值；0.0.0.0 让同网段设备也能访问，文档要求此时必须配 API 密钥——v0.11 起页面能改配置，无密钥时同网段任何人都能改。",
       "flagOnly": false,
       "invert": false,
       "multi": false
@@ -45,7 +45,7 @@
       "group": "basic",
       "type": "number",
       "default": "5000",
-      "desc": "Web 访问端口；保存或启动时自动写入当前引擎配置文件的 server.port。",
+      "desc": "Web 访问端口；保存或启动时自动写入当前引擎配置文件的 server.port。Basalt 文档默认 8080，这里沿用 5000 与设置页「AI 接口」默认的 http://127.0.0.1:5000/v1 对齐，改端口时请一并改设置页接口地址。",
       "flagOnly": false,
       "invert": false,
       "multi": false
@@ -57,7 +57,7 @@
       "type": "path",
       "arg": "--config",
       "default": null,
-      "desc": "当前使用的引擎配置文件（--config 指向的 JSON）；server.host / server.port 由上方地址与端口自动维护，不在配置表单里重复编辑。"
+      "desc": "当前使用的引擎配置 JSON（v0.12 为 version 2：models / engine / server 三块）；server.host 与 server.port 由上方地址与端口自动维护，不在配置表单里重复编辑。改完配置可用 `basalt config check <文件>` 校验，启动前也可 `bin\\basalt.exe doctor` 自检环境。"
     },
     {
       "key": "apiKey",
@@ -66,7 +66,7 @@
       "type": "password",
       "arg": "--api-key",
       "default": null,
-      "desc": "客户端调用 /v1 接口时放在 Authorization: Bearer 后面。Basalt 规定它只能写在命令行（--api-key 或 --api-key-file），不能写进 config 文件。"
+      "desc": "Basalt 规定密钥只能写在命令行（--api-key 或 --api-key-file），不能写进 config 文件。它保护 /v1/*（Authorization: Bearer 或 x-api-key），页面与接口同端口时控制台也用同一密钥；留空等于不校验，此时不要用 0.0.0.0。"
     },
     {
       "key": "python",
@@ -74,7 +74,7 @@
       "group": "advanced",
       "type": "text",
       "arg": "--python",
-      "desc": "运行引擎的 Python 解释器 / venv 路径。留空使用 Basalt 自带的 .venv；一般不需要改。",
+      "desc": "运行引擎的 Python 解释器 / venv 路径。留空使用发布包自带的 .venv（部署时由 uv sync 创建）；一般不需要改。",
       "default": null
     },
     {
@@ -83,7 +83,7 @@
       "group": "advanced",
       "type": "path",
       "arg": "--api-key-file",
-      "desc": "从文件首行读取 API 密钥；填了它就不要同时填上面的「API 密钥」。",
+      "desc": "从文件首行读取 API 密钥（--api-key-file），密钥不进进程命令行；与上面的「API 密钥」二选一。",
       "default": null
     },
     {
@@ -95,9 +95,28 @@
       "flagOnly": true,
       "default": "false",
       "desc": "模型就绪后自动用系统浏览器打开服务地址。"
+    },
+    {
+      "key": "lazy",
+      "label": "启动不加载模型",
+      "group": "advanced",
+      "type": "bool",
+      "arg": "--lazy",
+      "flagOnly": true,
+      "default": "false",
+      "desc": "先起接口、不加载权重（--lazy），收到第一个请求再加载；等同于在配置的 server.lazy 写 true，适合不想一启动就占显存的机器。"
+    },
+    {
+      "key": "idleUnload",
+      "label": "闲置卸载（秒）",
+      "group": "advanced",
+      "type": "number",
+      "arg": "--idle-unload",
+      "default": null,
+      "desc": "这么多秒没有请求就卸载模型、释放显存（--idle-unload），下次请求再加载；留空则一直常驻。与游戏、绘图抢显存时有用。"
     }
   ],
-  "notes": "Basalt 本地 LLM 推理服务。通过 --config 指向引擎配置 JSON，模型、显存、采样等参数都在该 JSON 中；接口密钥、配置路径与启动参数可在「编辑参数」里设置。",
+  "notes": "Basalt 本地 LLM 推理服务（文档当前版本 0.12.0，配置为 version 2：models / engine / server）。模型、显存、上下文、采样等参数都在 --config 指向的 JSON 里；接口密钥、配置路径与启动参数可在「编辑参数」里设置。启动前可 `basalt config check <配置文件>` 校验配置、`bin\\basalt.exe doctor` 自检环境；调试时可以加 --debug 让每条请求各打一行日志。页面与接口默认共用同一端口，若在配置里给页面单独开 web-port，网页地址要改用页面端口。",
   "order": 1,
   "logoUrl": "https://raw.githubusercontent.com/jesdga95/basalt/main/serve/web/apple-touch-icon.png",
   "accentMode": "auto",

@@ -345,6 +345,14 @@ fn schemas_builtins_are_valid_and_have_web_and_deploy_invariants() {
     assert_eq!(bs.fields[1].key, "port");
     assert_eq!(bs.web_access.as_ref().unwrap().host_path.as_deref(), Some("server.host"));
     assert_eq!(bs.web_access.as_ref().unwrap().port_path.as_deref(), Some("server.port"));
+    // Basalt 0.12.0：密钥只能走命令行，启动参数里补上 --lazy / --idle-unload
+    assert_eq!(bs.fields[3].key, "apiKey");
+    assert!(bs.fields[3].default.is_none());
+    assert!(bs.fields.iter().any(|f| f.key == "lazy" && f.arg.as_deref() == Some("--lazy") && f.flag_only));
+    assert!(bs
+        .fields
+        .iter()
+        .any(|f| f.key == "idleUnload" && f.arg.as_deref() == Some("--idle-unload")));
 }
 
 #[test]
