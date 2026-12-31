@@ -348,6 +348,23 @@ impl ServiceRunner {
             }
 
             entry.reset_log(&self.paths, &def.id);
+            // 端口占着但占用者不是本服务（命令行不匹配）→ 立刻点名，别再拉起来等 15 秒。
+            if let Some(st) = def.status.as_ref() {
+                if st.kind == "port" && st.port > 0 && !proc::is_port_bindable(st.port as u16) {
+                    let owner = proc::port_owner_label(st.port as u16)
+                        .unwrap_or_else(|| crate::i18n::tr("其它进程").to_string());
+                    let msg = crate::tf!(
+                        "端口 {} 已被占用：{}。请先关闭该程序，或在「编辑参数」里换一个端口再启动。",
+                        st.port,
+                        owner
+                    );
+                    entry.state = SvcState::Error;
+                    entry.message = Some(msg.clone());
+                    entry.log(&crate::tf!("[端口冲突] {}", msg));
+                    entry.close_log();
+                    return Err(msg);
+                }
+            }
             entry.state = SvcState::Starting;
             entry.message = None;
             entry.adopted = false;

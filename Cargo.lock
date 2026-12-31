@@ -159,7 +159,7 @@ dependencies = [
 
 [[package]]
 name = "ail-app"
-version = "2.2.0"
+version = "2.3.0"
 dependencies = [
  "ail-core",
  "arc-gpui",
@@ -173,7 +173,7 @@ dependencies = [
 
 [[package]]
 name = "ail-core"
-version = "2.2.0"
+version = "2.3.0"
 dependencies = [
  "aes-gcm",
  "base64 0.22.1",

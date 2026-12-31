@@ -18,6 +18,10 @@ English | [简体中文](README.zh-CN.md)
   Service control and configuration · CPU / memory / GPU monitoring · phone remote control
 </p>
 
+<p align="center">
+  📱 Phone side: <a href="https://github.com/zkfpk6/AILancher-Android">AILancher-Android</a> — download the APK there, or scan the QR code on this app's Remote Control page.
+</p>
+
 ---
 
 ## What problem does it solve?
@@ -108,13 +112,13 @@ Download the latest Windows release zip from **[Releases](https://github.com/zkf
 1. Extract and run `ailauncher.exe` (or place the exe in any folder; config, logs and cache stay in the same directory).
 2. First launch requests administrator privileges (for hardware sensors and local service ports/processes) and fetches templates and icons from GitHub; it never starts any service automatically.
 3. Click **+** next to Services in the left rail, pick a template or add a custom service, fill in the executable path and arguments, save and click Start.
-4. For phone control, turn on Remote Control in the left rail and scan the QR code or paste the pairing link into the Android client.
+4. For phone control, turn on Remote Control in the left rail. The same page carries an **Android** card: scan its QR code to download the phone app, then scan the pairing QR code above it.
 
 > Closing the main window minimizes it to the tray by default. To exit completely, use the tray menu or the exit button at the bottom of Settings. The executable is not code-signed yet, so Windows SmartScreen may warn about an unknown publisher — choose **More info → Run anyway**.
 
 ## Android client
 
-The Android app lives in the separate repository **[AILancher-Android](https://github.com/zkfpk6/AILancher-Android)** and is distributed as an APK there, not inside Windows releases. First launch is a pairing gate (scan QR / paste short link / decode from an image), followed by the devices list and the five-page console. See the Android README for gestures and remote-screen controls.
+The Android app lives in the separate repository **[AILancher-Android](https://github.com/zkfpk6/AILancher-Android)** and is distributed as an APK there ([latest release](https://github.com/zkfpk6/AILancher-Android/releases/latest)), not inside Windows releases. The Remote Control page also shows a QR code that opens that download page, so the phone can install the app without typing a URL. First launch is a pairing gate (scan QR / paste short link / decode from an image), followed by the devices list and the five-page console. See the Android README for gestures and remote-screen controls.
 
 ## Build from source
 

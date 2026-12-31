@@ -1443,7 +1443,14 @@ impl Root {
                 BgMsg::SelfUpdateAutoDone(res) => {
                     if self.settings.auto_check_self_update {
                         if let Ok(info) = res {
-                            if info.has_update {
+                            // 同一个版本只弹一次：自动检查可能重跑，用户关掉后不该再被拦一次。
+                            let already = self
+                                .self_update_notified
+                                .as_deref()
+                                .map(|v| v == info.latest)
+                                .unwrap_or(false);
+                            if info.has_update && !already {
+                                self.self_update_notified = Some(info.latest.clone());
                                 if self.modal.is_none() && !self.settings_open {
                                     self.modal = Some(Modal::SelfUpdate(crate::modals::SelfUpdateModalState {
                                         checking: false,

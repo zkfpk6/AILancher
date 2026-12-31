@@ -883,6 +883,28 @@ impl UpdateManager {
                 std::thread::sleep(Duration::from_millis(900));
                 self.log_line(id, &crate::i18n::tr("服务已停止"));
             }
+            // 停完不一定真松口：进程可能还在收尾，或端口被外部程序占着。
+            // 这时覆盖文件＝装到一半再也起不来，宁可提前退出并把占用者点名。
+            if let Some(st) = def.status.as_ref().filter(|s| s.kind == "port" && s.port > 0) {
+                let port = st.port as u16;
+                let mut waited = 0u32;
+                while waited < 10_000 && !crate::proc::is_port_bindable(port) {
+                    std::thread::sleep(Duration::from_millis(200));
+                    waited += 200;
+                }
+                if !crate::proc::is_port_bindable(port) {
+                    let owner = crate::proc::port_owner_label(port)
+                        .unwrap_or_else(|| crate::i18n::tr("其它进程").to_string());
+                    let msg = crate::tf!(
+                        "端口 {} 仍被占用（{}），已中止更新：先停止该程序再更新，避免覆盖正在运行的文件",
+                        port,
+                        owner
+                    );
+                    self.log_line(id, &msg);
+                    let _ = std::fs::remove_dir_all(&tmp_dir);
+                    return (false, msg);
+                }
+            }
         }
 
         let inst_l = inst_type.to_lowercase();
@@ -2316,20 +2338,29 @@ fn find_extracted_root(extract_dir: &Path) -> PathBuf {
     extract_dir.to_path_buf()
 }
 
-fn update_backup_path(target: &Path, current: &str) -> PathBuf {
+fn update_swap_path(target: &Path) -> PathBuf {
     let fname = target
         .file_name()
         .map(|s| s.to_string_lossy().to_string())
         .unwrap_or_else(|| "ailauncher.exe".into());
-    let base = target.with_file_name(format!("{fname}.old-{current}"));
-    if !base.exists() {
-        return base;
+    target.with_file_name(format!("{fname}.swap-{}", std::process::id()))
+}
+
+/// 启动时清理上一轮自更新留下的交换文件与历史备份（`.swap-*` / `.old-*`）。
+/// 升级不再保留旧版本，删不掉的残留在下次启动补删。
+pub fn clean_update_leftovers(exe_dir: &Path) {
+    let Ok(rd) = std::fs::read_dir(exe_dir) else { return };
+    for e in rd.flatten() {
+        let name = e.file_name().to_string_lossy().to_ascii_lowercase();
+        let is_leftover = name.starts_with("ailauncher.exe.swap-")
+            || name.starts_with("ailauncher.exe.old-");
+        if is_leftover {
+            let p = e.path();
+            if std::fs::remove_file(&p).is_ok() {
+                crate::applog::info(&format!("[update] 已清理旧版本残留 {}", p.display()));
+            }
+        }
     }
-    let _ = std::fs::remove_file(&base);
-    if !base.exists() {
-        return base;
-    }
-    target.with_file_name(format!("{fname}.old-{current}-{}", now_unix_ms()))
 }
 
 /// 下载并就地安装启动器自身的更新：替换当前 exe，并把发布包里的内置模板与更新记录同步到程序目录。
@@ -2446,21 +2477,25 @@ pub fn install_self_update(
 
     stage("install");
     // 替换当前正在运行的 exe：Windows 允许把正在运行的 exe 改名，再把新文件写到原路径。
-    let backup = update_backup_path(current_exe, &info.current);
-    log(&crate::tf!(
-        "替换程序：{}（备份 {}）",
-        current_exe.display(),
-        backup.display()
-    ));
-    if let Err(e) = std::fs::rename(current_exe, &backup) {
+    // 不留旧版本备份：改成一个临时交换名，新文件就位后立刻删除；进程仍占用则下次启动补删。
+    let swap = update_swap_path(current_exe);
+    log(&crate::tf!("替换程序：{}", current_exe.display()));
+    if let Err(e) = std::fs::rename(current_exe, &swap) {
         cleanup(&tmp_root);
-        return Err(crate::tf!("备份当前程序失败（可能被其他进程占用）：{e}"));
+        return Err(crate::tf!("准备替换当前程序失败（可能被其他进程占用）：{e}"));
     }
     if let Err(e) = std::fs::copy(&new_exe, current_exe) {
-        let _ = std::fs::rename(&backup, current_exe);
+        let _ = std::fs::rename(&swap, current_exe);
         cleanup(&tmp_root);
         return Err(crate::tf!("写入新版本程序失败：{e}"));
     }
+    let swap_left = match std::fs::remove_file(&swap) {
+        Ok(()) => false,
+        Err(e) => {
+            log(&crate::tf!("旧版本文件暂时无法删除（{e}），下次启动自动清理"));
+            true
+        }
+    };
     log(crate::i18n::tr("新版本程序文件已写入"));
 
     let mut copied_files = Vec::new();
@@ -2498,7 +2533,7 @@ pub fn install_self_update(
     Ok(SelfUpdateInstallResult {
         version: info.latest.clone(),
         exe_path: current_exe.to_string_lossy().to_string(),
-        backup_path: backup.to_string_lossy().to_string(),
+        backup_path: if swap_left { swap.to_string_lossy().to_string() } else { String::new() },
         copied_files,
         warnings,
     })

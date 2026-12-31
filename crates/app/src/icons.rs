@@ -154,6 +154,10 @@ pub const ICONS: &[(&str, &str)] = &[
         r#"<rect x="3" y="4.4" width="18" height="12" rx="1.8"/><path d="M8.4 20h7.2M12 16.4V20"/>"#,
     ),
     (
+        "phone",
+        r#"<rect x="6.4" y="2.6" width="11.2" height="18.8" rx="2.8"/><path d="M10.2 18.6h3.6"/>"#,
+    ),
+    (
         "disk",
         r#"<rect x="4" y="5" width="16" height="14" rx="2.2"/><circle cx="12" cy="12" r="3.4"/><circle cx="12" cy="12" r=".8"/>"#,
     ),

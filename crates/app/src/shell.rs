@@ -170,6 +170,8 @@ pub struct Root {
     pub template_sync_total: usize,
     /// 启动自动检查到新版本但当时有其他弹窗/设置页打开，待界面空闲时弹出。
     pub pending_self_update: Option<ail_core::updates::SelfUpdateInfo>,
+    /// 本次运行已经为哪个版本弹过「发现新版本」：同一个版本不再重复弹。
+    pub self_update_notified: Option<String>,
     /// GitHub 未配置 Token 限流后，等当前弹窗关闭就自动跳到「设置 → 网络与启动」。
     pub pending_open_network: bool,
     pub basalt_busy: bool,
@@ -199,6 +201,8 @@ pub struct Root {
     /// v2.0.0 手机远程控制：管理器（宿主 + 配对）与每秒刷新的状态快照。
     pub remote_mgr: Arc<ail_core::remote::RemoteManager>,
     pub remote_snap: ail_core::remote::RemoteSnapshot,
+    /// 远程页「手机 App」卡片二维码（安卓客户端下载页）的 PNG 绝对路径。
+    pub app_qr: Option<String>,
 }
 
 
@@ -250,6 +254,14 @@ impl Root {
         ));
         remote_mgr.set_host(mobile_host);
         let remote_snap = remote_mgr.snapshot();
+        // 升级不留旧版本备份：上一轮自更新可能因为进程占用留下一份，这里补删。
+        if let Ok(exe) = std::env::current_exe() {
+            if let Some(dir) = exe.parent() {
+                ail_core::updates::clean_update_leftovers(dir);
+            }
+        }
+        // 远程页「手机 App」卡片的下载二维码，固定文件名，不随配对二维码轮换。
+        let app_qr = ail_core::remote::android_app_qr(&paths);
 
         let mut this = Self {
             paths,
@@ -307,6 +319,7 @@ impl Root {
             template_sync_done: 0,
             template_sync_total: 0,
             pending_self_update: None,
+            self_update_notified: None,
             pending_open_network: false,
             basalt_busy: false,
             basalt_msg: None,
@@ -331,6 +344,7 @@ impl Root {
             deploying: None,
             remote_mgr,
             remote_snap,
+            app_qr,
         };
         this.statuses = this.runner.statuses();
         this.start_ticker(cx);
@@ -419,6 +433,7 @@ impl Root {
         if self.modal.is_none() && !self.settings_open {
             if let Some(info) = self.pending_self_update.take() {
                 if self.settings.auto_check_self_update && info.has_update {
+                    self.self_update_notified = Some(info.latest.clone());
                     self.modal = Some(crate::modals::Modal::SelfUpdate(crate::modals::SelfUpdateModalState {
                         checking: false,
                         info: Some(info),

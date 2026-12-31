@@ -48,6 +48,8 @@ pub struct RemoteConfig {
     pub code: String,
     /// 上一个配对码（换码后保留到新码首次握手成功：旧码来客会被回复 pairing-replaced）。
     pub prev_code: String,
+    /// 手动追加的地址（原样保存：`192.168.1.20:51820`、`域名:端口`；没写端口时按当前端口补齐）。
+    pub extra_addrs: Vec<String>,
 }
 
 impl Default for RemoteConfig {
@@ -57,6 +59,7 @@ impl Default for RemoteConfig {
             port: DEFAULT_PORT,
             code: String::new(),
             prev_code: String::new(),
+            extra_addrs: Vec::new(),
         }
     }
 }
@@ -113,6 +116,8 @@ pub struct RemoteSnapshot {
     pub frame_height: u32,
     pub quality: u8,
     pub lan_ips: Vec<String>,
+    /// 手动追加的地址（界面按输入原样展示，不依赖网卡枚举）。
+    pub extra_addrs: Vec<String>,
     pub frames_sent: u64,
     pub inputs: u64,
     pub prev_code_pending: bool,
@@ -412,6 +417,25 @@ fn qr_png_path(paths: &AppPaths, link: &str) -> Option<String> {
     Some(path.to_string_lossy().to_string())
 }
 
+/// 安卓客户端下载页：远程页「手机 App」卡片上的二维码就是它。
+pub const ANDROID_APP_URL: &str = "https://github.com/zkfpk6/AILancher-Android/releases/latest";
+
+/// 生成（或复用）安卓客户端下载二维码，写入 `data/android-app-qr.png`。
+/// 固定文件名，不参与配对二维码（`qr-<hash>.png`）按内容轮换的清理，避免页面刷新后图片被删。
+pub fn android_app_qr(paths: &AppPaths) -> Option<String> {
+    let path = paths.data_dir().join("android-app-qr.png");
+    if !path.exists() {
+        let png = qr::encode_png(ANDROID_APP_URL, 8, 3).ok()?;
+        if let Some(dir) = path.parent() {
+            let _ = fs::create_dir_all(dir);
+        }
+        let tmp = path.with_extension("png.tmp");
+        fs::write(&tmp, png).ok()?;
+        fs::rename(&tmp, &path).ok()?;
+    }
+    Some(path.to_string_lossy().to_string())
+}
+
 pub struct RemoteManager {
     paths: AppPaths,
     cfg: Arc<Mutex<RemoteConfig>>,
@@ -580,10 +604,57 @@ impl RemoteManager {
         crate::applog::info("[remote] 已更换配对码");
     }
 
+    /// 手动追加一条连接地址：`host`、`host:port` 都行，没写端口按当前端口补齐。
+    /// 只做格式校验（不探测连通性），重复地址直接忽略。
+    pub fn add_extra_addr(&self, raw: &str) -> Result<String, String> {
+        let t = raw.trim();
+        if t.is_empty() {
+            return Err(crate::i18n::tr("请输入地址").into());
+        }
+        if t.len() > 128 || t.contains(char::is_whitespace) {
+            return Err(crate::i18n::tr("地址不合法（不能包含空格，长度不超过 128）").into());
+        }
+        let (host, port) = match t.rsplit_once(':') {
+            Some((h, p)) if p.chars().all(|c| c.is_ascii_digit()) => (h, p.parse::<u16>().ok()),
+            _ => (t, None),
+        };
+        if host.is_empty() || host.contains('/') || host.contains('\\') {
+            return Err(crate::i18n::tr("地址不合法（只要主机或 IP，不要带路径）").into());
+        }
+        let Ok(mut c) = self.cfg.lock() else {
+            return Err(crate::i18n::tr("配置忙，请重试").into());
+        };
+        let shown = match port {
+            Some(p) => format!("{host}:{p}"),
+            None => format!("{host}:{}", c.port),
+        };
+        if c.extra_addrs.iter().any(|a| a.eq_ignore_ascii_case(&shown)) {
+            return Ok(shown);
+        }
+        if c.extra_addrs.len() >= 8 {
+            return Err(crate::i18n::tr("手动地址最多 8 条").into());
+        }
+        c.extra_addrs.push(shown.clone());
+        save_config(&self.paths, &c);
+        crate::applog::info(&format!("[remote] 手动追加地址 {shown}"));
+        Ok(shown)
+    }
+
+    /// 删掉一条手动地址（按界面显示的字符串精确匹配）。
+    pub fn remove_extra_addr(&self, addr: &str) {
+        let Ok(mut c) = self.cfg.lock() else { return };
+        let before = c.extra_addrs.len();
+        c.extra_addrs.retain(|a| !a.eq_ignore_ascii_case(addr.trim()));
+        if c.extra_addrs.len() != before {
+            save_config(&self.paths, &c);
+            crate::applog::info(&format!("[remote] 已删除手动地址 {addr}"));
+        }
+    }
+
     pub fn snapshot(&self) -> RemoteSnapshot {
-        let (enabled, port, code, prev_pending) = {
+        let (enabled, port, code, prev_pending, extra_addrs) = {
             let c = self.cfg.lock().unwrap_or_else(|e| e.into_inner());
-            (c.enabled, c.port, c.code.clone(), !c.prev_code.is_empty())
+            (c.enabled, c.port, c.code.clone(), !c.prev_code.is_empty(), c.extra_addrs.clone())
         };
         let height = server::STREAM_DEFAULT_HEIGHT;
         let fps = server::STREAM_DEFAULT_FPS;
@@ -599,6 +670,7 @@ impl RemoteManager {
             frame_height: 0,
             quality: server::stream_jpeg_quality(height),
             prev_code_pending: prev_pending,
+            extra_addrs,
             ..Default::default()
         };
         s.start_error = self.start_error.lock().map(|g| g.clone()).unwrap_or_default();

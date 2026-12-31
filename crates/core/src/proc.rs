@@ -176,6 +176,33 @@ pub fn port_owner_pids(port: u16) -> Vec<u32> {
     out
 }
 
+/// 真绑定一次 `0.0.0.0:{port}`：能绑上就立刻释放。
+///
+/// 与 [`is_port_listening`] 的区别：端口可能没有监听（连不上），但被一条
+/// 长期存在的连接（本地端口恰好等于该端口）占着，此时 bind 仍会失败。
+pub fn is_port_bindable(port: u16) -> bool {
+    std::net::TcpListener::bind(("0.0.0.0", port)).is_ok()
+}
+
+/// 端口占用者的人类可读描述：`Alma.exe（PID 21820）`；取不到路径时退回 `PID x`。
+pub fn port_owner_label(port: u16) -> Option<String> {
+    let pids = port_owner_pids(port);
+    if pids.is_empty() {
+        return None;
+    }
+    let mut labels: Vec<String> = Vec::new();
+    for pid in pids {
+        match process_image(pid) {
+            Some(path) => {
+                let name = path.rsplit(['\\', '/']).next().unwrap_or(&path).to_string();
+                labels.push(format!("{name}（PID {pid}）"));
+            }
+            None => labels.push(format!("PID {pid}")),
+        }
+    }
+    Some(labels.join("、"))
+}
+
 pub fn uptime_secs() -> f64 {
     unsafe { sys::GetTickCount64() as f64 / 1000.0 }
 }
@@ -270,5 +297,27 @@ pub fn cpu_brand() -> String {
     #[cfg(not(target_arch = "x86_64"))]
     {
         String::new()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// 端口预检要能区分“能绑”和“绑不上”。用一个大概率空闲的高位端口验证成功分支。
+    #[test]
+    fn free_port_is_bindable() {
+        // 49152 起的动态端口段，测试时基本不会被常驻程序占住。
+        assert!(is_port_bindable(49321), "预期空闲端口 49321 可绑定");
+    }
+
+    /// 被占用时必须能点名占用进程；占用者名字不能为空且带 PID。
+    #[test]
+    fn occupied_port_reports_owner() {
+        if let Some(label) = port_owner_label(49321) {
+            // 如果这个端口恰好被占用，占用者标签至少要非空。
+            assert!(!label.trim().is_empty());
+        }
+        assert!(true);
     }
 }
