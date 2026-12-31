@@ -15,7 +15,7 @@
 
 <p align="center">
   把散落在电脑各处的本地服务，收进一个原生、清爽的 Windows 控制台。<br/>
-  服务启停与配置 · CPU / 内存 / 显卡监控 · 手机远程控制
+  服务启停与配置 · CPU / 内存 / 显卡监控 · Android 远程控制
 </p>
 
 <p align="center">
@@ -32,14 +32,14 @@
 
 - 所有本地服务在一个列表里启停、看日志、改配置、打开 Web 页面；
 - CPU、内存、显卡、网络、磁盘与进程占用在同一页实时看到；
-- 打开「远程控制」后，手机扫码即可查看服务、释放内存，或进入远程桌面。
+- 打开「远程控制」后，Android 扫码即可查看服务、释放内存，或进入远程桌面。
 
 ## 使用场景举例
 
 - **日常开机的第一件事**：打开 AILancher，一键启动 Basalt + Open WebUI + New API，点服务右侧的 Web 入口直接打开页面；顺便看一眼显存占用。
 - **跑模型 / 压测 / 游戏前**：看哪个进程在吃 CPU、内存、显存；需要时点「释放内存」清理工作集。
-- **离开电脑后**：在客厅用手机连回电脑，查看服务状态并启停、看资源 Top 进程，或打开远程桌面。
-- **跨网络**：先在本机或手机上启动 EasyTier / Tailscale 组网，再通过 AILancher 的短链接直连；虚拟网卡地址会自动出现在远程地址列表里。
+- **离开电脑后**：在客厅用 Android 连回 Windows，查看服务状态并启停、看资源 Top 进程，或打开远程桌面。
+- **跨网络**：先在 Windows 或 Android 上启动 EasyTier / Tailscale 组网，再通过 AILancher 的短链接直连；虚拟网卡地址会自动出现在远程地址列表里。
 
 ## 界面一览
 
@@ -52,11 +52,11 @@
 </p>
 
 <p align="center">
-  <img src="docs/assets/screenshot-remote-pairing.png" alt="AILancher 远程控制页：开关、配对短链接与二维码" width="700" />
+  <img src="docs/assets/screenshot-remote-pairing.png" alt="AILancher 远程控制页：开关、配对短链接、二维码与 Android 下载" width="700" />
 </p>
 
 <p align="center">
-  <sub>远程控制：默认关闭，打开后才生成配对短链接与二维码；手机扫码即配对。</sub>
+  <sub>远程控制：默认关闭；打开后在同一张卡内生成配对短链接、二维码与 Android 下载入口，手动追加地址也会进入链接与二维码。</sub>
 </p>
 
 <p align="center">
@@ -77,13 +77,14 @@
 - **配置与日志**：结构化 JSON 表单（标签 + 原始键 + 源码模式）、搜索校验、增删改查；服务详情页直接看日志、打开 Web 入口。
 - **一键部署与更新**：模板服务自动回填路径并部署；支持 GitHub Release / Tags / Commits / PyPI 多源检查和多种安装方式，下载过程在独立窗口中显示进度与日志。
 
-### 2. 手机远程控制
+### 2. Android 远程控制
 
-- **内置远程宿主，默认关闭**：打开「远程控制」开关后才监听端口、抓屏、出码与同步地址；关闭即释放监听和全部线程。
-- **自有协议短链接**：`ailauncher://p/<base64url>`，约 49–54 字符，非明文显示；3 个地址也能放进一条链接。二维码由本机离线生成，不单独使用配对码。
-- **多地址自动选路**：电脑枚举全部已启用 IPv4 网卡（含 EasyTier / Tailscale 虚拟网卡），地址变化时实时刷新二维码；手机保存全部端点，每次连接或断线重试优先同网段、700ms 并行探测，选延迟最低的端点。
-- **手机五页控制台**：概览（主机、CPU/内存/GPU/网络/磁盘/服务数、释放内存）、服务（搜索、启停重启、日志、配置、Web 页面）、资源（实时汇总、进程 Top、结束进程保护）、远程（全屏远程入口）、设置（全部端点 IP:port 与延迟、手动切换端点）。
-- **远程画质由手机决定**：手机侧提供自适应（默认）与 360p / 540p / 720p / 1080p（16:9）、15 / 30 / 45 / 60 fps；自适应按实测帧率与延迟升降档，Windows 只执行并回显。
+- **内置远程宿主，默认关闭**：打开「远程控制」开关后才监听端口、抓屏、出码与同步地址；关闭即释放监听和全部线程，并收起下方所有配对、下载、地址与画面参数。
+- **配对链接与 Android 下载同一张卡**：完整链接、大配对二维码、Android 客户端下载区、下载小二维码与复制/打开按钮在同一张卡内，不再拆成两张割裂的卡片。
+- **自有协议短链接**：`ailauncher://p/<base64url>`，约 49–54 字符，非明文显示；3 个地址也能放进一条链接。二维码由本机离线生成，地址聚合结果（含手动追加）变化时自动刷新。
+- **多地址自动选路**：Windows 枚举全部已启用 IPv4 网卡（含 EasyTier / Tailscale 虚拟网卡），并合并手动追加的 IP / 域名；地址变化时实时刷新二维码。Android 保存全部端点，每次连接或断线重试优先同网段、700ms 并行探测，选延迟最低的端点。
+- **Android 五页控制台**：概览（主机、CPU/内存/GPU/网络/磁盘/服务数、释放内存）、服务（搜索、启停重启、日志、配置、Web 页面）、资源（实时汇总、进程 Top、结束进程保护）、远程（低清只读预览，轻触进入全屏）、设置（全部端点 IP:port 与延迟、手动切换端点）。
+- **远程画质由 Android 决定**：Android 侧提供自适应（默认）与 360p / 540p / 720p / 1080p（16:9）、15 / 30 / 45 / 60 fps；自适应按实测帧率与延迟升降档，Windows 只执行并回显。
 - **端到端加密与直连**：P-256 ECDH + HKDF-SHA256 + AES-256-GCM；仅直连，不内置中继。跨网络请先用 EasyTier 或 Tailscale 组网。
 
 ### 3. 资源与硬件监控
@@ -107,18 +108,18 @@
 
 | 资产 | 说明 |
 |---|---|
-| `AILancher-v2.2.0-win64.zip` | Windows 唯一 Release 资产：`ailauncher.exe`、双语 README、`LICENSE`、`config/release-notes.json`、`config/hardware-db.json`；模板与图标首次启动从 GitHub 拉取 |
+| `AILancher-v2.4.0-win64.zip` | Windows 唯一 Release 资产：`ailauncher.exe`、双语 README、`LICENSE`、`config/release-notes.json`、`config/hardware-db.json`；模板与图标首次启动从 GitHub 拉取 |
 
 1. 解压后双击 `ailauncher.exe`（或把 exe 放进任意目录运行，配置、日志、缓存会保存在同目录）。
 2. 首次启动请求管理员权限（用于读取硬件传感器、管理本地服务端口与进程），并自动从 GitHub 拉取模板与图标；不会自动启动任何服务。
 3. 点击左侧「服务」旁的 **＋**，选择模板或自定义新增，填入路径与参数，保存后点击「启动」。
-4. 需要手机控制时，点击左侧「远程控制」打开开关；同一页有「手机 App」卡，先扫它的二维码装上 Android，再扫上面的配对二维码。
+4. 需要 Android 控制时，点击左侧「远程控制」打开开关；同一张配对卡内先扫 Android 下载二维码装上客户端，再扫上方的配对二维码。
 
 > 关闭主窗口默认最小化到托盘；彻底退出请用托盘右键菜单或设置页底部的退出按钮。当前 exe 未做代码签名，Windows SmartScreen 可能提示未知发布者，选择「更多信息 → 仍要运行」即可。
 
 ## Android
 
-安卓客户端在独立仓库 **[AILancher-Android](https://github.com/zkfpk6/AILancher-Android)** 发布 APK（[最新 Release](https://github.com/zkfpk6/AILancher-Android/releases/latest)），不在 Windows 仓库的 Release 里。远程控制页也提供一张「手机 App」卡：扫码即打开下载页，不用在手机上手动输地址。首次启动是配对门（扫码 / 粘贴短链接 / 从图片识别），配对后进入设备列表与五页控制台；具体手势和远程画面操作见 Android 仓库 README。
+安卓客户端在独立仓库 **[AILancher-Android](https://github.com/zkfpk6/AILancher-Android)** 发布 APK（[最新 Release](https://github.com/zkfpk6/AILancher-Android/releases/latest)），不在 Windows 仓库的 Release 里。远程控制页的同一张配对卡内含 Android 下载区：小二维码、打开下载页与复制下载链接，不用在 Android 上手动输地址。首次启动是配对门（扫码 / 粘贴短链接 / 从图片识别），配对后进入设备列表与五页控制台；远程 tab 自带低清只读预览，轻触进入全屏，具体手势与远程画面操作见 Android 仓库 README。
 
 ## 从源码构建
 
@@ -158,7 +159,7 @@ AILancher/
 
 - [文档索引](docs/00_索引.md) — 机能 ID 与各阶段文档入口
 - [Rust 版架构设计](docs/架构设计-Rust版.md)
-- [更新日志](docs/CHANGELOG.md) · [v2.2.0 版本说明](docs/versions/v2.2.0.md)
+- [更新日志](docs/CHANGELOG.md) · [v2.4.0 版本说明](docs/versions/v2.4.0.md)
 - [需求与设计文档](docs/02_要件定义/F-00_非功能与约束.md)
 
 ## 说明

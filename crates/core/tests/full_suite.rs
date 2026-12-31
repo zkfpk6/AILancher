@@ -1235,12 +1235,22 @@ fn runner_multiprocess_primary_exit_fails_fast_without_launching_secondary() {
 #[test]
 fn runner_bat_launcher_exit_keeps_port_service_running_and_stop_kills_listener() {
     let tmp = Tmp::new("runner-bat-port");
-    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
-    let port = listener.local_addr().unwrap().port();
-    drop(listener);
+    // 端口同时验证通配地址与回环地址可绑，避免拿到已被其它进程占用的端口。
+    // 这里不能再给 PowerShell 加 -WindowStyle Hidden：本机安全软件会拦截
+    // “隐藏窗口 + TcpListener”组合，导致监听器根本没执行，测试假失败。
+    let port = loop {
+        let listener = std::net::TcpListener::bind("0.0.0.0:0").unwrap();
+        let p = listener.local_addr().unwrap().port();
+        drop(listener);
+        let wildcard_ok = std::net::TcpListener::bind(("0.0.0.0", p)).is_ok();
+        let loopback_ok = std::net::TcpListener::bind(("127.0.0.1", p)).is_ok();
+        if wildcard_ok && loopback_ok {
+            break p;
+        }
+    };
     let bat = tmp.root.join("winstart.bat");
     let cmd = format!(
-        "@echo off\r\nstart \"\" /B powershell -NoProfile -WindowStyle Hidden -Command \"$l = New-Object System.Net.Sockets.TcpListener([System.Net.IPAddress]::Loopback, {port}); $l.Start(); Start-Sleep -Seconds 30\"\r\nexit /b 0\r\n"
+        "@echo off\r\nstart \"\" /B powershell -NoProfile -Command \"$l = New-Object System.Net.Sockets.TcpListener([System.Net.IPAddress]::Loopback, {port}); $l.Start(); Start-Sleep -Seconds 30\"\r\nexit /b 0\r\n"
     );
     // bat 以 OEM/ANSI 执行，这里内容纯 ASCII，直接写入即可。
     write(&bat, &cmd);

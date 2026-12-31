@@ -68,10 +68,51 @@ fn now_ms() -> u64 {
 }
 
 pub fn host_name() -> String {
-    std::env::var("COMPUTERNAME")
-        .ok()
-        .filter(|s| !s.trim().is_empty())
-        .unwrap_or_else(|| "Windows-PC".into())
+    // 启动环境里的 COMPUTERNAME 可能被包装器改写成产品名；只接受可信值，
+    // 并优先保留用户设置的原始大小写（DNS 主机名通常是全小写）。
+    let from_env = std::env::var("COMPUTERNAME").ok();
+    if let Some(name) = from_env.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
+        if !is_placeholder_host(name) {
+            return name.to_string();
+        }
+    }
+    #[cfg(windows)]
+    if let Some(name) = physical_computer_name() {
+        let name = name.trim();
+        if !name.is_empty() && !is_placeholder_host(name) {
+            return name.to_string();
+        }
+    }
+    "Windows-PC".into()
+}
+
+fn is_placeholder_host(name: &str) -> bool {
+    name.trim().eq_ignore_ascii_case("ailauncher")
+        || name.trim().eq_ignore_ascii_case("ailanucher")
+        || name.trim().eq_ignore_ascii_case("windows-pc")
+}
+
+/// 直接问 Windows 要本机名，避免启动环境里的 COMPUTERNAME 被改写后把产品名当成电脑名。
+#[cfg(windows)]
+fn physical_computer_name() -> Option<String> {
+    use windows::core::PWSTR;
+    use windows::Win32::System::SystemInformation::{
+        ComputerNamePhysicalDnsHostname, GetComputerNameExW,
+    };
+    let mut buf = [0u16; 256];
+    let mut len = buf.len() as u32;
+    unsafe {
+        GetComputerNameExW(
+            ComputerNamePhysicalDnsHostname,
+            PWSTR(buf.as_mut_ptr()).into(),
+            &mut len,
+        )
+        .ok()?;
+    }
+    if len == 0 {
+        return None;
+    }
+    Some(String::from_utf16_lossy(&buf[..len as usize]))
 }
 
 pub struct Runtime {

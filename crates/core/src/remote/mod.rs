@@ -128,6 +128,35 @@ pub struct RemoteSnapshot {
     pub qr_path: String,
 }
 
+impl RemoteSnapshot {
+    /// 页面标题用的地址总数：网卡地址 + 手动地址，按 host:port 去重。
+    pub fn address_count(&self) -> usize {
+        let mut keys: Vec<String> = self
+            .lan_ips
+            .iter()
+            .map(|ip| format!("{}:{}", ip.trim().to_ascii_lowercase(), self.port))
+            .collect();
+        for a in &self.extra_addrs {
+            let t = a.trim();
+            if t.is_empty() {
+                continue;
+            }
+            let has_port = t
+                .rsplit_once(':')
+                .map(|(_, p)| !p.is_empty() && p.chars().all(|c| c.is_ascii_digit()))
+                .unwrap_or(false);
+            keys.push(if has_port {
+                t.to_ascii_lowercase()
+            } else {
+                format!("{}:{}", t.to_ascii_lowercase(), self.port)
+            });
+        }
+        keys.sort();
+        keys.dedup();
+        keys.len()
+    }
+}
+
 /// AILancher 手机控制台的数据/动作桥。由 `ail-app` 实现（服务运行器、资源监控、
 /// 设置都在 app 层），`remote::server` 只负责把手机发来的 `ctl` 请求转给这里。
 /// 所有方法都在持有 E2E 会话的读线程上调用，实现方必须自行保证线程安全。
@@ -329,26 +358,67 @@ fn preferred_link(s: &RemoteSnapshot) -> String {
     if s.code.is_empty() {
         return String::new();
     }
-    let mut ips = s.lan_ips.clone();
-    if ips.is_empty() {
-        // 没有任何网卡时仍要能出码；回环地址只作为占位，手机侧会明确提示不可达。
-        ips.push("127.0.0.1".into());
+    // 内网网卡 + 手动追加地址一起进配对链接；手动地址支持域名/自定义端口，
+    // 全部是 IPv4 且同端口时走短协议，否则回退旧版 pair 链接把每个端点显式列出。
+    let mut eps: Vec<(String, u16)> = Vec::new();
+    for ip in &s.lan_ips {
+        let host = ip.trim();
+        if !host.is_empty() {
+            eps.push((host.to_string(), s.port.max(1)));
+        }
     }
-    let mut seen: Vec<String> = Vec::new();
-    let mut endpoints: Vec<String> = Vec::new();
-    for ip in ips {
-        if ip.trim().is_empty() || seen.contains(&ip) {
+    for addr in &s.extra_addrs {
+        let t = addr.trim();
+        if t.is_empty() {
             continue;
         }
-        // 短链接仍保留 8 个地址上限，避免极端多网卡场景撑爆二维码。
-        // PC 页面和已连接手机的 `addrs` 同步帧仍使用完整地址列表。
-        if endpoints.len() >= 8 {
-            break;
-        }
-        seen.push(ip.clone());
-        endpoints.push(ip);
+        let (host, port) = match t.rsplit_once(':') {
+            Some((h, p)) if !h.is_empty() && p.chars().all(|c| c.is_ascii_digit()) => {
+                (h.to_string(), p.parse::<u16>().unwrap_or(s.port.max(1)))
+            }
+            _ => (t.to_string(), s.port.max(1)),
+        };
+        eps.push((host, port));
     }
-    packed_link(&s.code, s.port.max(1), &endpoints).unwrap_or_default()
+    if eps.is_empty() {
+        // 没有任何网卡时仍要能出码；回环地址只作为占位，手机侧会明确提示不可达。
+        eps.push(("127.0.0.1".into(), s.port.max(1)));
+    }
+    let mut seen: Vec<String> = Vec::new();
+    eps.retain(|(h, p)| {
+        let key = format!("{}:{}", h.to_ascii_lowercase(), p);
+        if seen.contains(&key) || seen.len() >= 16 {
+            false
+        } else {
+            seen.push(key);
+            true
+        }
+    });
+    let all_v4_same_port = eps
+        .iter()
+        .all(|(h, p)| *p == s.port.max(1) && h.parse::<Ipv4Addr>().is_ok());
+    if all_v4_same_port {
+        let ips: Vec<String> = eps.into_iter().map(|(h, _)| h).collect();
+        packed_link(&s.code, s.port.max(1), &ips).unwrap_or_default()
+    } else {
+        let joined = eps
+            .iter()
+            .map(|(h, p)| {
+                if *p == DEFAULT_PORT {
+                    h.clone()
+                } else {
+                    format!("{h}:{p}")
+                }
+            })
+            .collect::<Vec<_>>()
+            .join(",");
+        format!(
+            "ailauncher://pair?k={}&p={}&e={}",
+            s.code,
+            s.port.max(1),
+            joined
+        )
+    }
 }
 
 /// 把访问密钥、端口和全部 IPv4 地址打包成一个短链接。密钥必须是 16 字节；
@@ -772,6 +842,35 @@ mod tests {
         let link = preferred_link(&snapshot(vec![], 51820));
         let body = crypto::b64u_decode(link.trim_start_matches("ailauncher://p/")).unwrap();
         assert_eq!(&body[17..21], &[127, 0, 0, 1]);
+    }
+
+    #[test]
+    fn address_count_includes_manual_addresses_without_double_counting() {
+        let mut s = snapshot(vec!["192.168.1.10", "10.0.0.8"], 51820);
+        assert_eq!(s.address_count(), 2);
+        s.extra_addrs = vec!["192.168.1.10:51820".into(), "10.10.80.34:51820".into()];
+        assert_eq!(s.address_count(), 3);
+    }
+
+    #[test]
+    fn pairing_qr_includes_manual_ipv4_addresses() {
+        let mut s = snapshot(vec!["192.168.1.10"], 51820);
+        s.extra_addrs = vec!["10.10.80.34:51820".into()];
+        let link = preferred_link(&s);
+        assert!(link.starts_with("ailauncher://p/"));
+        let body = crypto::b64u_decode(link.trim_start_matches("ailauncher://p/")).unwrap();
+        assert_eq!(body.len(), 1 + 16 + 4 + 4);
+        assert_eq!(&body[21..25], &[10, 10, 80, 34]);
+    }
+
+    #[test]
+    fn pairing_qr_keeps_domain_and_custom_port_extra_addresses() {
+        let mut s = snapshot(vec!["192.168.1.10"], 51820);
+        s.extra_addrs = vec!["demo.example.com:6000".into()];
+        let link = preferred_link(&s);
+        assert!(link.starts_with("ailauncher://pair?"));
+        assert!(link.contains("demo.example.com:6000"));
+        assert!(link.contains("192.168.1.10"));
     }
 
     #[test]

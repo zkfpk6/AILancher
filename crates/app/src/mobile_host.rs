@@ -141,7 +141,7 @@ impl MobileHost for MobileHostImpl {
                 "threeD": g.three_d, "temp": g.temp, "power": g.power,
             })
         });
-        let host = std::env::var("COMPUTERNAME").unwrap_or_else(|_| "Windows-PC".into());
+        let host = ail_core::remote::server::host_name();
         json!({
             "t": "snapshot",
             "host": host,

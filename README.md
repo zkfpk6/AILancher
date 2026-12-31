@@ -15,11 +15,11 @@ English | [简体中文](README.zh-CN.md)
 
 <p align="center">
   Bring scattered local services into one native, clean Windows console.<br/>
-  Service control and configuration · CPU / memory / GPU monitoring · phone remote control
+  Service control and configuration · CPU / memory / GPU monitoring · Android remote control
 </p>
 
 <p align="center">
-  📱 Phone side: <a href="https://github.com/zkfpk6/AILancher-Android">AILancher-Android</a> — download the APK there, or scan the QR code on this app's Remote Control page.
+  📱 Android: <a href="https://github.com/zkfpk6/AILancher-Android">AILancher-Android</a> — download the APK there, or scan the QR code on this app's Remote Control page.
 </p>
 
 ---
@@ -32,7 +32,7 @@ Running local AI and developer tools on Windows usually ends up like this: Basal
 
 - Start, stop, inspect logs, edit configuration and open web pages for every local service from one list.
 - See CPU, memory, GPU, network, disk and per-process usage on one live page.
-- Flip on **Remote Control**, scan a QR code from your phone, and check services, release memory or open a remote desktop.
+- Flip on **Remote Control**, scan a QR code from your Android device, and check services, release memory or open a remote desktop.
 
 ## Example scenarios
 
@@ -52,11 +52,11 @@ Running local AI and developer tools on Windows usually ends up like this: Basal
 </p>
 
 <p align="center">
-  <img src="docs/assets/screenshot-remote-pairing.png" alt="AILancher Remote Control page: toggle, short pairing link and QR code" width="700" />
+  <img src="docs/assets/screenshot-remote-pairing.png" alt="AILancher Remote Control page: toggle, short pairing link, QR code and Android download" width="700" />
 </p>
 
 <p align="center">
-  <sub>Remote Control: off by default; only enabling it creates the short pairing link and QR code. Scan with the phone to pair.</sub>
+  <sub>Remote Control: off by default; enabling it creates the pairing link, QR code and Android download block in one card, and manually added addresses are included in both the link and the QR code.</sub>
 </p>
 
 <p align="center">
@@ -77,13 +77,14 @@ Running local AI and developer tools on Windows usually ends up like this: Basal
 - **Configuration and logs**: structured JSON forms (labels + raw keys + source mode), search and validation, add/edit/delete; the service page shows live logs and opens its web entry.
 - **One-click deployment and updates**: template services fill in paths and deploy automatically; updates support GitHub Release / Tags / Commits / PyPI with multiple install methods, and progress is shown in a dedicated download window.
 
-### 2. Phone remote control
+### 2. Android remote control
 
-- **Built-in remote host, off by default**: only turning on **Remote Control** starts the listener, screen capture, QR generation and address sync; turning it off releases the port and all threads.
-- **Own short-link protocol**: `ailauncher://p/<base64url>`, about 49–54 characters, not displayed in plain text; three addresses still fit in one link. The QR code is generated locally, with no separate pairing code.
-- **Multi-endpoint selection**: the PC enumerates every enabled IPv4 adapter (including EasyTier / Tailscale virtual adapters) and refreshes the QR code live when addresses change. The phone stores all endpoints; on every connect or retry it prefers the same subnet, probes endpoints in parallel for 700 ms and picks the lowest latency.
-- **Five-page phone console**: Overview (host, CPU/memory/GPU/network/disk/service counts, release memory), Services (search, start/stop/restart, logs, config, Web page), Resources (live summary, top processes, guarded process kill), Remote (full-screen remote entry) and Settings (all `IP:port` endpoints with latency; manual switch applies to the current session only).
-- **Stream quality is chosen on the phone**: Adaptive (default) or fixed 360p / 540p / 720p / 1080p (16:9) at 15 / 30 / 45 / 60 fps; adaptive mode steps up or down from measured frame rate and latency, while the PC only executes and echoes the choice.
+- **Built-in remote host, off by default**: only turning on **Remote Control** starts the listener, screen capture, QR generation and address sync; turning it off releases the port and all threads and hides every pairing, download, address and stream detail below the switch.
+- **One pairing card with the Android download**: the full link, large pairing QR, Android download section, small download QR and both copy/open actions live in the same card instead of two disconnected cards.
+- **Own short-link protocol**: `ailauncher://p/<base64url>`, about 49–54 characters, not displayed in plain text; three addresses still fit in one link. The QR code is generated locally and refreshes whenever the aggregated address list changes, including manually added addresses.
+- **Multi-endpoint selection**: the PC enumerates every enabled IPv4 adapter (including EasyTier / Tailscale virtual adapters), merges manually added IP/domain entries and refreshes the QR code live when addresses change. The Android stores all endpoints; on every connect or retry it prefers the same subnet, probes endpoints in parallel for 700 ms and picks the lowest latency.
+- **Five-page Android console**: Overview (host, CPU/memory/GPU/network/disk/service counts, release memory), Services (search, start/stop/restart, logs, config, Web page), Resources (live summary, top processes, guarded process kill), Remote (low-resolution read-only preview with one-tap full screen) and Settings (all `IP:port` endpoints with latency; manual switch applies to the current session only).
+- **Stream quality is chosen on the Android**: Adaptive (default) or fixed 360p / 540p / 720p / 1080p (16:9) at 15 / 30 / 45 / 60 fps; adaptive mode steps up or down from measured frame rate and latency, while the PC only executes and echoes the choice.
 - **End-to-end encryption, direct only**: P-256 ECDH + HKDF-SHA256 + AES-256-GCM; no built-in relay. For cross-network access, use EasyTier or Tailscale first.
 
 ### 3. Resource and hardware monitoring
@@ -107,18 +108,18 @@ Download the latest Windows release zip from **[Releases](https://github.com/zkf
 
 | Asset | Contents |
 |---|---|
-| `AILancher-v2.2.0-win64.zip` | The only Windows release asset: `ailauncher.exe`, bilingual README, `LICENSE`, `config/release-notes.json`, `config/hardware-db.json`; templates and icons are fetched from GitHub on first run |
+| `AILancher-v2.4.0-win64.zip` | The only Windows release asset: `ailauncher.exe`, bilingual README, `LICENSE`, `config/release-notes.json`, `config/hardware-db.json`; templates and icons are fetched from GitHub on first run |
 
 1. Extract and run `ailauncher.exe` (or place the exe in any folder; config, logs and cache stay in the same directory).
 2. First launch requests administrator privileges (for hardware sensors and local service ports/processes) and fetches templates and icons from GitHub; it never starts any service automatically.
 3. Click **+** next to Services in the left rail, pick a template or add a custom service, fill in the executable path and arguments, save and click Start.
-4. For phone control, turn on Remote Control in the left rail. The same page carries an **Android** card: scan its QR code to download the phone app, then scan the pairing QR code above it.
+4. For Android control, turn on Remote Control in the left rail. The same pairing card carries an **Android client** block: scan its small QR to download the Android app, then scan the large pairing QR.
 
 > Closing the main window minimizes it to the tray by default. To exit completely, use the tray menu or the exit button at the bottom of Settings. The executable is not code-signed yet, so Windows SmartScreen may warn about an unknown publisher — choose **More info → Run anyway**.
 
 ## Android client
 
-The Android app lives in the separate repository **[AILancher-Android](https://github.com/zkfpk6/AILancher-Android)** and is distributed as an APK there ([latest release](https://github.com/zkfpk6/AILancher-Android/releases/latest)), not inside Windows releases. The Remote Control page also shows a QR code that opens that download page, so the phone can install the app without typing a URL. First launch is a pairing gate (scan QR / paste short link / decode from an image), followed by the devices list and the five-page console. See the Android README for gestures and remote-screen controls.
+The Android app lives in the separate repository **[AILancher-Android](https://github.com/zkfpk6/AILancher-Android)** and is distributed as an APK there ([latest release](https://github.com/zkfpk6/AILancher-Android/releases/latest)), not inside Windows releases. The same pairing card on the Remote Control page contains an Android download block with a QR code and copy/open actions, so the Android device can install the app without typing a URL. First launch is a pairing gate (scan QR / paste short link / decode from an image), followed by the devices list and the five-page console. See the Android README for gestures, the low-resolution preview and remote-screen controls.
 
 ## Build from source
 
@@ -158,7 +159,7 @@ AILancher/
 
 - [Documentation index](docs/00_索引.md) — functional IDs and stage documents
 - [Rust architecture](docs/架构设计-Rust版.md)
-- [Changelog](docs/CHANGELOG.md) · [v2.2.0 release notes](docs/versions/v2.2.0.md)
+- [Changelog](docs/CHANGELOG.md) · [v2.4.0 release notes](docs/versions/v2.4.0.md)
 - [Requirements and design](docs/02_要件定义/F-00_非功能与约束.md)
 
 ## Notes

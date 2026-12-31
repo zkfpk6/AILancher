@@ -203,6 +203,11 @@ pub fn render(
         ));
     }
 
+    // 关闭远程控制时只保留开关与错误提示，配对、下载、地址、参数、状态全部收起。
+    if !s.running {
+        return page.into_any_element();
+    }
+
     // ---------------- 配对链接（不再单独展示配对码）
     let ow_rot = owner.clone();
     let rotate_btn = widgets::btn_id(
@@ -254,7 +259,8 @@ pub fn render(
         },
     );
 
-    // 配对链接与二维码：链接完整展示，复制按钮独立放在链接下方。
+    // 配对链接与二维码：链接完整展示，复制按钮独立放在链接下方；
+    // Android 客户端下载作为同一张卡片的次级区块，不再单独挂一张卡。
     let qr_available = !s.qr_path.is_empty();
     let mut pair_card = card(&pal).child(
         div()
@@ -266,64 +272,56 @@ pub fn render(
             .child(card_title(&pal, "key", ail_core::i18n::tr("配对链接"), vec![]))
             .child(rotate_btn),
     );
-    if !s.running {
+    let left = div()
+        .flex_1()
+        .min_w(px(0.0))
+        .flex()
+        .flex_col()
+        .gap(px(10.0))
+        .child(
+            div()
+                .w_full()
+                .px(px(14.0))
+                .py(px(12.0))
+                .radius(tokens::R_S)
+                .bg(pal.surface_2)
+                .border_1()
+                .border_color(pal.outline_var)
+                .child(mono_wrap(&link_txt, 12.0, pal.on_surface, 46)),
+        )
+        .child(div().flex().flex_row().child(copy_link));
+    if qr_available {
         pair_card = pair_card.child(
             div()
-                .text_size(px(12.5))
-                .text_color(pal.on_surface_var)
-                .child(ail_core::i18n::tr("先开启远程控制")),
+                .w_full()
+                .flex()
+                .flex_row()
+                .items_start()
+                .gap(px(18.0))
+                .child(left)
+                .child(
+                    div()
+                        .flex_none()
+                        .radius(tokens::R_S)
+                        .overflow_hidden()
+                        .child(arc_gpui::gpui_kit::img(std::path::PathBuf::from(&s.qr_path)).w(px(184.0)).h(px(184.0))),
+                ),
         );
     } else {
-        let left = div()
-            .flex_1()
-            .min_w(px(0.0))
-            .flex()
-            .flex_col()
-            .gap(px(10.0))
-            .child(
-                div()
-                    .w_full()
-                    .px(px(14.0))
-                    .py(px(12.0))
-                    .radius(tokens::R_S)
-                    .bg(pal.surface_2)
-                    .border_1()
-                    .border_color(pal.outline_var)
-                    .child(mono_wrap(&link_txt, 12.0, pal.on_surface, 46)),
-            )
-            .child(div().flex().flex_row().child(copy_link));
-        if qr_available {
-            pair_card = pair_card.child(
-                div()
-                    .w_full()
-                    .flex()
-                    .flex_row()
-                    .items_start()
-                    .gap(px(18.0))
-                    .child(left)
-                    .child(
-                        div()
-                            .flex_none()
-                            .radius(tokens::R_S)
-                            .overflow_hidden()
-                            .child(arc_gpui::gpui_kit::img(std::path::PathBuf::from(&s.qr_path)).w(px(184.0)).h(px(184.0))),
-                    ),
-            );
-        } else {
-            pair_card = pair_card.child(left);
-        }
-        if s.lan_ips.is_empty() {
-            pair_card = pair_card.child(uf::alert(
-                &pal,
-                "warn",
-                ail_core::i18n::tr("没有发现可用内网地址"),
-                ail_core::i18n::tr("检查网络或启动 EasyTier / Tailscale，地址会自动刷新。"),
-            ));
-        }
+        pair_card = pair_card.child(left);
     }
-    page = page.child(pair_card);
+    if s.lan_ips.is_empty() && s.extra_addrs.is_empty() {
+        pair_card = pair_card.child(uf::alert(
+            &pal,
+            "warn",
+            ail_core::i18n::tr("没有发现可用内网地址"),
+            ail_core::i18n::tr("检查网络或启动 EasyTier / Tailscale，地址会自动刷新。"),
+        ));
+    }
 
-    // ---------------- Android App（扫码下载安卓客户端，与远程开关无关，始终可用）
+    // ---------------- Android 客户端：并入配对卡，扫码下载后就地回到上方配对
+
+    // ---------------- Android 客户端：并入配对卡，扫码下载后就地回到上方配对
     let ow_open_app = owner.clone();
     let open_app_btn = widgets::btn_id(
         &pal,
@@ -361,19 +359,20 @@ pub fn render(
                 .ok();
         },
     );
-    let app_body = div()
+    let mut app_body = div()
         .flex_1()
         .min_w(px(0.0))
         .flex()
         .flex_col()
-        .gap(px(10.0))
+        .gap(px(9.0))
         .child(
             div()
                 .text_size(px(12.5))
                 .text_color(pal.on_surface_var)
-                .child(ail_core::i18n::tr("手机还没装 AILancher？扫码打开下载页，装好后回来扫上面的配对二维码。")),
-        )
-        .child(
+                .child(ail_core::i18n::tr("还没装 Android 客户端？扫码下载安装，再回上方扫配对二维码。")),
+        );
+    if app_qr.is_none() {
+        app_body = app_body.child(
             div()
                 .w_full()
                 .px(px(14.0))
@@ -388,44 +387,60 @@ pub fn render(
                     pal.on_surface_var,
                     46,
                 )),
-        )
-        .child(
-            div()
-                .flex()
-                .flex_row()
-                .flex_wrap()
-                .gap(px(8.0))
-                .child(open_app_btn)
-                .child(copy_app_btn),
         );
+    }
+    app_body = app_body.child(
+        div()
+            .flex()
+            .flex_row()
+            .flex_wrap()
+            .gap(px(8.0))
+            .child(open_app_btn)
+            .child(copy_app_btn),
+    );
     let app_pill = widgets::pill(&pal, "Android", pal.p, tokens::mix(pal.p, pal.surface, 15.0), 11.0);
-    let mut app_card = card(&pal).child(card_title(
-        &pal,
-        "phone",
-        ail_core::i18n::tr("Android App"),
-        vec![app_pill.into_any_element()],
-    ));
-    if let Some(q) = app_qr {
-        app_card = app_card.child(
+    pair_card = pair_card
+        .child(div().w_full().h(px(1.0)).bg(pal.outline_var))
+        .child(
             div()
                 .w_full()
                 .flex()
                 .flex_row()
-                .items_start()
-                .gap(px(18.0))
+                .items_center()
+                .gap(px(8.0))
+                .child(icons::icon("phone", 16.0, pal.p))
+                .child(
+                    div()
+                        .text_size(px(13.5))
+                        .font_weight(FontWeight::SEMIBOLD)
+                        .text_color(pal.on_surface)
+                        .child(ail_core::i18n::tr("Android 客户端")),
+                )
+                .child(app_pill),
+        )
+        .child(if let Some(q) = app_qr {
+            div()
+                .w_full()
+                .flex()
+                .flex_row()
+                .items_center()
+                .gap(px(16.0))
                 .child(
                     div()
                         .flex_none()
                         .radius(tokens::R_S)
                         .overflow_hidden()
-                        .child(arc_gpui::gpui_kit::img(std::path::PathBuf::from(&q)).w(px(148.0)).h(px(148.0))),
+                        .child(
+                            arc_gpui::gpui_kit::img(std::path::PathBuf::from(&q))
+                                .w(px(112.0))
+                                .h(px(112.0)),
+                        ),
                 )
-                .child(app_body),
-        );
-    } else {
-        app_card = app_card.child(app_body);
-    }
-    page = page.child(app_card);
+                .child(app_body)
+        } else {
+            div().w_full().child(app_body)
+        });
+    page = page.child(pair_card);
 
     // ---------------- 连接地址（内网地址 + 跨网指引合并）
     let ow_easy = owner.clone();
@@ -462,15 +477,16 @@ pub fn render(
                 .ok();
         },
     );
+    let addr_count = s.address_count();
     let addr_pill_text = if s.running {
-        ail_core::tf!("{} 个地址", s.lan_ips.len())
+        ail_core::tf!("{} 个地址", addr_count)
     } else {
         ail_core::i18n::tr("未开启").to_string()
     };
     let addr_pill = widgets::pill(
         &pal,
         &addr_pill_text,
-        if !s.running { pal.on_surface_dim } else if s.lan_ips.is_empty() { pal.warn } else { pal.ok },
+        if !s.running { pal.on_surface_dim } else if s.lan_ips.is_empty() && s.extra_addrs.is_empty() { pal.warn } else { pal.ok },
         pal.surface_2,
         11.0,
     );
@@ -487,7 +503,7 @@ pub fn render(
                 .text_color(pal.on_surface_dim)
                 .child(ail_core::i18n::tr("开启后显示本机可用地址")),
         );
-    } else if s.lan_ips.is_empty() {
+    } else if s.lan_ips.is_empty() && s.extra_addrs.is_empty() {
         addr_card = addr_card.child(
             div()
                 .text_size(px(12.0))
