@@ -4,6 +4,7 @@
 //!
 //! 启动顺序：解析路径 → 读配置与服务定义 → 起运行器轮询与监控线程 → 建窗口 → 起托盘线程。
 
+mod app_update;
 mod config_form;
 mod download_win;
 mod drawer;

@@ -415,7 +415,7 @@ fn restart_after_update_script(exe: &str, dir: &str, old_pid: u32) -> String {
 /// 更新完成后延迟拉起新版本：用独立的隐藏 PowerShell 等待旧进程完全退出（停止服务可能耗时数秒），
 /// 再以原工作目录启动新 exe。不经过 cmd.exe 的引号转义（Rust Command 会转义参数内引号，导致
 /// `start "" "路径"` 解析失败/报错），也不固定 ping 延迟，避免旧进程尚未退出时新进程提前启动。
-fn spawn_restart_after_update(exe_path: &str) -> Result<(), String> {
+pub(crate) fn spawn_restart_after_update(exe_path: &str) -> Result<(), String> {
     use std::os::windows::process::CommandExt;
     const CREATE_NO_WINDOW: u32 = 0x08000000;
     let exe = exe_path.trim().replace('"', "");

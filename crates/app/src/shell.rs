@@ -243,6 +243,12 @@ impl Root {
         // v2.0.0：远程控制宿主默认关闭，只有用户在远程页手动开启才监听；
         // 测试钩子 AIL_REMOTE_ON=1 可在构造阶段强制开启。
         let remote_mgr = ail_core::remote::RemoteManager::new(paths.clone());
+        // 手机端「Windows 本体更新」控制器：与电脑端关于页共用同一套自更新实现，
+        // 但独立于 Root 生命周期，避免手机请求依赖当前打开的页面。
+        let app_update = crate::app_update::SelfUpdateController::new(
+            runner.clone(),
+            settings_lock.clone(),
+        );
         // F-26：手机控制台桥必须在任何 Runtime 启动前注入；运行中再注入也会即时生效。
         let mobile_host = Arc::new(crate::mobile_host::MobileHostImpl::new(
             runner.clone(),
@@ -251,6 +257,7 @@ impl Root {
             store.clone(),
             paths.clone(),
             update_mgr.clone(),
+            app_update.clone(),
         ));
         remote_mgr.set_host(mobile_host);
         let remote_snap = remote_mgr.snapshot();

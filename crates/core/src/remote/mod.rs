@@ -163,6 +163,22 @@ impl RemoteSnapshot {
 pub trait MobileHost: Send + Sync {
     /// 首页/资源/服务列表的一次性快照（JSON 由手机端直接消费）。
     fn snapshot(&self) -> serde_json::Value;
+    /// 轻量快照：`proc_limit` 只限制进程列表条数，服务/资源数据仍完整。
+    fn snapshot_limited(&self, _proc_limit: usize) -> serde_json::Value {
+        self.snapshot()
+    }
+    /// 发起检查 Windows 本体更新（不阻塞，结果由 `app_update_status` 轮询）。
+    fn app_update_check(&self) -> Result<serde_json::Value, String> {
+        Err("unsupported".into())
+    }
+    /// 安装已检查到的 Windows 本体更新；成功后 Windows 会重启。
+    fn app_update_install(&self) -> Result<serde_json::Value, String> {
+        Err("unsupported".into())
+    }
+    /// Windows 本体更新状态。
+    fn app_update_status(&self) -> Result<serde_json::Value, String> {
+        Err("unsupported".into())
+    }
     /// 服务动作：`start` / `stop` / `restart`。
     fn service_action(&self, id: &str, action: &str) -> Result<serde_json::Value, String>;
     /// 增量日志：`from` 是上次返回的 `next`，返回 `{next, lines}`。

@@ -531,7 +531,21 @@ impl HttpClient {
             if let Some(parent) = dest.parent() {
                 let _ = std::fs::create_dir_all(parent);
             }
-            let tmp = dest.with_extension("part");
+            // 不能直接用 dest.with_extension("part")：缓存层传进来的 dest 已经是
+            // `xxx.zip.<pid>.part`，with_extension 会得到同一个路径，随后 rename(tmp, dest)
+            // 变成“把文件改名成自己”，Windows 上会报系统找不到指定的文件。
+            // 这里始终生成一个独立的临时名，下载完成后再原子改名到 dest。
+            let tmp = {
+                let name = dest
+                    .file_name()
+                    .map(|s| s.to_string_lossy().to_string())
+                    .unwrap_or_else(|| "download.bin".into());
+                let stamp = std::time::SystemTime::now()
+                    .duration_since(std::time::UNIX_EPOCH)
+                    .map(|d| d.as_nanos())
+                    .unwrap_or(0);
+                dest.with_file_name(format!("{name}.http-{}-{stamp}", std::process::id()))
+            };
             let mut file = File::create(&tmp).map_err(|e| crate::tf!("创建临时文件失败：{e}"))?;
             let mut buf = vec![0u8; 64 * 1024];
             let mut received = 0u64;

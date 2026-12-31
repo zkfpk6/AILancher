@@ -16,6 +16,8 @@ use ail_core::updates::UpdateManager;
 use ail_core::history::SampleHistoryStore;
 use serde_json::{json, Value};
 
+use crate::app_update::SelfUpdateController;
+
 pub struct MobileHostImpl {
     runner: Arc<ServiceRunner>,
     monitor: Arc<Monitor>,
@@ -23,6 +25,7 @@ pub struct MobileHostImpl {
     store: ConfigStore,
     paths: AppPaths,
     update_mgr: Arc<UpdateManager>,
+    app_update: Arc<SelfUpdateController>,
 }
 
 impl MobileHostImpl {
@@ -33,8 +36,9 @@ impl MobileHostImpl {
         store: ConfigStore,
         paths: AppPaths,
         update_mgr: Arc<UpdateManager>,
+        app_update: Arc<SelfUpdateController>,
     ) -> Self {
-        Self { runner, monitor, settings, store, paths, update_mgr }
+        Self { runner, monitor, settings, store, paths, update_mgr, app_update }
     }
 
     fn svc_json(&self, id: &str) -> Option<Value> {
@@ -49,21 +53,14 @@ impl MobileHostImpl {
             "accent": def.accent.unwrap_or_default(),
             "web": def.web.unwrap_or_default(),
             "port": def.status.as_ref().map(|s| s.port).unwrap_or(0),
-            "fields": def.fields.iter().map(|f| json!({
-                "key": f.key, "label": f.label, "kind": f.kind,
-                "default": f.default.clone().unwrap_or_default(),
-                "group": f.group, "desc": f.desc.clone().unwrap_or_default(),
-            })).collect::<Vec<_>>(),
-            "notes": def.notes.unwrap_or_default(),
-            "configFiles": def.config_files.as_ref().map(|v| v.len()).unwrap_or(0),
             "updateKind": def.update.as_ref().map(|u| u.kind.clone()).unwrap_or_else(|| "none".into()),
             "templateVersion": template_version,
         }))
     }
 }
 
-impl MobileHost for MobileHostImpl {
-    fn snapshot(&self) -> Value {
+impl MobileHostImpl {
+    fn snapshot_with_limit(&self, proc_limit: usize) -> Value {
         let snap = self.monitor.snapshot();
         let statuses = self.runner.statuses();
         let svc_usage: std::collections::HashMap<&str, &ail_core::monitor::SvcSnap> =
@@ -118,9 +115,11 @@ impl MobileHost for MobileHostImpl {
             })
             .collect();
         // 手机端「进程」页与电脑端同源：全量候选进程（各维度 Top 40 去重），先按 CPU 降序，客户端可任意列排序/搜索。
+        // 快照带 procs 参数：概览 5 条、服务页 0 条、资源页 80 条，避免每 3 秒把无关进程列表全量传一遍。
         procs.sort_by(|a, b| {
             b["cpu"].as_f64().unwrap_or(0.0).partial_cmp(&a["cpu"].as_f64().unwrap_or(0.0)).unwrap()
         });
+        procs.truncate(proc_limit.min(200));
         let disks: Vec<Value> = snap
             .disks
             .iter()
@@ -161,6 +160,28 @@ impl MobileHost for MobileHostImpl {
             "services": services,
             "procs": procs,
         })
+    }
+}
+
+impl MobileHost for MobileHostImpl {
+    fn snapshot(&self) -> Value {
+        self.snapshot_with_limit(80)
+    }
+
+    fn snapshot_limited(&self, proc_limit: usize) -> Value {
+        self.snapshot_with_limit(proc_limit)
+    }
+
+    fn app_update_check(&self) -> Result<Value, String> {
+        self.app_update.check()
+    }
+
+    fn app_update_install(&self) -> Result<Value, String> {
+        self.app_update.install()
+    }
+
+    fn app_update_status(&self) -> Result<Value, String> {
+        Ok(self.app_update.status())
     }
 
     fn service_action(&self, id: &str, action: &str) -> Result<Value, String> {

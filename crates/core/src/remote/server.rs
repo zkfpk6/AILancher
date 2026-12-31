@@ -38,6 +38,18 @@ pub fn stream_jpeg_quality(height: u32) -> u8 {
     }
 }
 
+/// 低清预览专用质量：360p 预览只用于“看个大概”，不参与全屏远程。
+/// 360p q22 的桌面上限明显低于原来的 q50；静态画面还会被帧去重拦掉。
+pub fn stream_preview_jpeg_quality(height: u32) -> u8 {
+    match height {
+        // 低清预览只要看清布局，360p 用 q14：640x360 单帧约 8–14KB，
+        // 30fps 满帧约 0.3–0.4MB/s；全屏连接仍用 normal quality，不受影响。
+        0..=360 => 14,
+        361..=540 => 20,
+        _ => 28,
+    }
+}
+
 fn normalize_stream_height(h: u32) -> u32 {
     STREAM_HEIGHT_OPTIONS.iter().copied().min_by_key(|x| (*x as i64 - h as i64).abs()).unwrap_or(STREAM_DEFAULT_HEIGHT)
 }
@@ -242,10 +254,39 @@ impl Runtime {
         }
     }
 
+    /// 当前是否只有低清预览订阅者。只要存在一个全屏订阅者，就按全屏参数推流。
+    fn preview_only_mode(&self) -> bool {
+        let links = self.links.lock().map(|l| l.clone()).unwrap_or_default();
+        let mut has_preview = false;
+        let mut has_full = false;
+        for l in links {
+            if !l.is_screen_wanted() {
+                continue;
+            }
+            if l.is_preview() {
+                has_preview = true;
+            } else {
+                has_full = true;
+            }
+        }
+        has_preview && !has_full
+    }
+
     pub fn status_json(&self) -> serde_json::Value {
-        let adaptive = self.stream_adaptive.load(Ordering::Relaxed);
-        let height = self.stream_height.load(Ordering::Relaxed);
-        let fps = self.stream_fps.load(Ordering::Relaxed);
+        let preview_only = self.preview_only_mode();
+        let adaptive = if preview_only {
+            false
+        } else {
+            self.stream_adaptive.load(Ordering::Relaxed)
+        };
+        let (height, fps) = if preview_only {
+            (360, 30)
+        } else {
+            (
+                self.stream_height.load(Ordering::Relaxed),
+                self.stream_fps.load(Ordering::Relaxed),
+            )
+        };
         let width = stream_width_for(height);
         serde_json::json!({
             "t": "status",
@@ -290,9 +331,12 @@ impl Runtime {
     pub fn set_stream(&self, adaptive: bool, height: u32, fps: u32) -> bool {
         let h = normalize_stream_height(height);
         let f = normalize_stream_fps(fps);
-        let changed = self.stream_adaptive.swap(adaptive, Ordering::Relaxed) != adaptive
-            || self.stream_height.swap(h, Ordering::Relaxed) != h
-            || self.stream_fps.swap(f, Ordering::Relaxed) != f;
+        // 三个值必须都 swap 后再比较：用 || 串联会短路，导致「自适应开关变了但分辨率没变」时
+        // 后面的 height/fps 根本没写入（预览从 720p 切 360p 失效的根因）。
+        let prev_adaptive = self.stream_adaptive.swap(adaptive, Ordering::Relaxed);
+        let prev_height = self.stream_height.swap(h, Ordering::Relaxed);
+        let prev_fps = self.stream_fps.swap(f, Ordering::Relaxed);
+        let changed = prev_adaptive != adaptive || prev_height != h || prev_fps != f;
         if changed {
             self.broadcast_status();
         }
@@ -301,6 +345,16 @@ impl Runtime {
 }
 
 /* ------------------------------------------------------------------ 抓屏循环 */
+
+/// 轻量帧指纹：静态桌面同一张 JPEG 不再重复推给同一个连接。
+fn jpeg_fingerprint(bytes: &[u8]) -> u64 {
+    let mut h: u64 = 0xcbf29ce484222325;
+    for &b in bytes {
+        h ^= b as u64;
+        h = h.wrapping_mul(0x100000001b3);
+    }
+    h
+}
 
 fn capture_loop(rt: Arc<Runtime>) {
     let mut frames: u32 = 0;
@@ -312,7 +366,8 @@ fn capture_loop(rt: Arc<Runtime>) {
         if rt.stop.load(Ordering::SeqCst) {
             break;
         }
-        let active = rt.links.lock().map(|l| l.iter().any(|x| x.is_screen_wanted())).unwrap_or(false);
+        let links: Vec<Arc<PhoneLink>> = rt.links.lock().map(|l| l.clone()).unwrap_or_default();
+        let active = links.iter().any(|x| x.is_screen_wanted());
         if !active {
             if let Ok(mut g) = rt.latest.lock() {
                 *g = None;
@@ -324,11 +379,20 @@ fn capture_loop(rt: Arc<Runtime>) {
             thread::sleep(Duration::from_millis(80));
             continue;
         }
-        let height = rt.stream_height.load(Ordering::Relaxed);
-        let fps = rt.stream_fps.load(Ordering::Relaxed);
+        // 只有全部订阅者都是低清预览时才降 q；只要存在全屏连接，仍按正常画质编码。
+        let preview_only = rt.preview_only_mode();
+        let (height, fps) = if preview_only {
+            (360, 30)
+        } else {
+            (
+                rt.stream_height.load(Ordering::Relaxed),
+                rt.stream_fps.load(Ordering::Relaxed),
+            )
+        };
         let adaptive = rt.stream_adaptive.load(Ordering::Relaxed);
         let width = stream_width_for(height);
-        let quality = stream_jpeg_quality(height);
+        let normal_quality = stream_jpeg_quality(height);
+        let quality = if preview_only { stream_preview_jpeg_quality(height) } else { normal_quality };
         let t0 = Instant::now();
         match capture::capture_jpeg(width, height, quality) {
             Ok((jpeg, fw, fh)) => {
@@ -340,8 +404,7 @@ fn capture_loop(rt: Arc<Runtime>) {
                 if let Ok(mut g) = rt.latest.lock() {
                     *g = Some(frame.clone());
                 }
-                let links: Vec<Arc<PhoneLink>> = rt.links.lock().map(|l| l.clone()).unwrap_or_default();
-                for l in links {
+                for l in &links {
                     l.queue_screen(frame.clone());
                 }
                 frames += 1;
@@ -396,7 +459,10 @@ struct LinkCore {
     /// 是否订阅了屏幕帧：只有 RemoteClient / 网页远程页发送 `stream` / `quality`
     /// 后才置 true。手机控制台（ctl）连接默认 false，不接收任何屏幕帧。
     screen: bool,
+    /// 低清预览连接：服务端用较低 JPEG 质量，且静态画面去重后不再重复发送。
+    preview: bool,
     pending: Option<Arc<Frame>>,
+    last_hash: Option<u64>,
     frames_sent: u64,
 }
 
@@ -423,7 +489,15 @@ impl PhoneLink {
             remote,
             since_ms: now_ms(),
             alive: AtomicBool::new(true),
-            core: Mutex::new(LinkCore { session, ready: false, screen: false, pending: None, frames_sent: 0 }),
+            core: Mutex::new(LinkCore {
+                session,
+                ready: false,
+                screen: false,
+                preview: false,
+                pending: None,
+                last_hash: None,
+                frames_sent: 0,
+            }),
             wake_mu: Mutex::new(()),
             wake: Condvar::new(),
         })
@@ -443,10 +517,19 @@ impl PhoneLink {
             && self.core.lock().map(|c| c.ready && c.screen).unwrap_or(false)
     }
 
-    fn set_screen_subscribed(&self) {
+    fn set_screen_subscribed(&self, preview: bool) {
         if let Ok(mut c) = self.core.lock() {
+            if !c.screen || c.preview != preview {
+                c.last_hash = None;
+            }
             c.screen = true;
+            c.preview = preview;
         }
+    }
+
+    /// 该连接是否是低清预览（仅用于抓屏质量选择）。
+    pub fn is_preview(&self) -> bool {
+        self.core.lock().map(|c| c.ready && c.screen && c.preview).unwrap_or(false)
     }
 
     fn notify_sender(&self) {
@@ -520,6 +603,11 @@ impl PhoneLink {
         }
         if let Ok(mut c) = self.core.lock() {
             if c.ready && c.screen {
+                let h = jpeg_fingerprint(&frame.jpeg);
+                if c.last_hash == Some(h) {
+                    return;
+                }
+                c.last_hash = Some(h);
                 c.pending = Some(frame);
             }
         }
@@ -691,10 +779,22 @@ impl PhoneLink {
             }
             "stream" => {
                 // 订阅屏幕帧：控制台 ctl 连接不会发送 stream，因此不会收到任何画面数据。
-                self.set_screen_subscribed();
-                let adaptive = v.get("adaptive").and_then(|x| x.as_bool()).unwrap_or(false);
-                let h = v.get("height").and_then(|x| x.as_u64()).unwrap_or(STREAM_DEFAULT_HEIGHT as u64) as u32;
-                let f = v.get("fps").and_then(|x| x.as_u64()).unwrap_or(STREAM_DEFAULT_FPS as u64) as u32;
+                let preview = v.get("preview").and_then(|x| x.as_bool()).unwrap_or(false);
+                self.set_screen_subscribed(preview);
+                let mut adaptive = v.get("adaptive").and_then(|x| x.as_bool()).unwrap_or(false);
+                let mut h = v.get("height").and_then(|x| x.as_u64()).unwrap_or(STREAM_DEFAULT_HEIGHT as u64) as u32;
+                let mut f = v.get("fps").and_then(|x| x.as_u64()).unwrap_or(STREAM_DEFAULT_FPS as u64) as u32;
+                if std::env::var_os("AIL_REMOTE_PROFILE").is_some() {
+                    applog::info(&format!(
+                        "[remote] [profile] stream-msg preview={preview} adaptive={adaptive} h={h} f={f}"
+                    ));
+                }
+                // 预览订阅者永远固定 360p / 30fps，避免协议字段被旧客户端或竞态覆盖。
+                if preview {
+                    adaptive = false;
+                    h = 360;
+                    f = 30;
+                }
                 if self.rt.set_stream(adaptive, h, f) {
                     applog::info(&format!(
                         "[remote] 手机侧画面参数：{}p（{}×{}）· {} fps · {}",
@@ -708,7 +808,7 @@ impl PhoneLink {
             }
             // 兼容旧版浏览器页面的三个画质档位：映射成手机侧同一套参数。
             "quality" => {
-                self.set_screen_subscribed();
+                self.set_screen_subscribed(false);
                 if let Some(l) = v.get("level").and_then(|x| x.as_u64()) {
                     let (h, f) = match l {
                         0 => (360, 15),
@@ -739,7 +839,18 @@ impl PhoneLink {
             }
         };
         let result: Result<serde_json::Value, String> = match cmd {
-            "snapshot" => Ok(host.snapshot()),
+            "snapshot" => {
+                let limit = v.get("procs").and_then(|x| x.as_u64()).unwrap_or(80) as usize;
+                let data = host.snapshot_limited(limit);
+                if std::env::var_os("AIL_REMOTE_PROFILE").is_some() {
+                    let bytes = serde_json::to_string(&data).map(|s| s.len()).unwrap_or(0);
+                    applog::info(&format!("[remote] [profile] snapshot procs={limit} payload={}KB", bytes / 1024));
+                }
+                Ok(data)
+            }
+            "app-update-check" => host.app_update_check(),
+            "app-update-install" => host.app_update_install(),
+            "app-update-status" => host.app_update_status(),
             "service" => {
                 let sid = v.get("id2").and_then(|x| x.as_str()).unwrap_or("");
                 let action = v.get("action").and_then(|x| x.as_str()).unwrap_or("");
