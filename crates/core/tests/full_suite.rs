@@ -1616,3 +1616,78 @@ fn strata_and_ollama_templates_build_full_parameter_commands() {
     assert_eq!(cmd2.env.get("OLLAMA_FLASH_ATTENTION").map(String::as_str), Some("false"));
     assert!(cmd2.args.iter().any(|a| a == "serve"));
 }
+
+/// F-07 热刷新：目录指纹随内容/文件名变化，且只统计 *.json。
+#[test]
+fn defs_fingerprint_tracks_json_changes() {
+    let root = std::env::temp_dir().join("ail_fp_suite");
+    let _ = fs::remove_dir_all(&root);
+    fs::create_dir_all(root.join("config").join("schemas")).unwrap();
+    fs::create_dir_all(root.join("config").join("services")).unwrap();
+    let paths = ail_core::paths::AppPaths::with_dir(&root);
+    let schemas_dir = paths.schemas_dir();
+    let services_dir = paths.services_dir();
+
+    let fp0 = ail_core::schemas::defs_fingerprint(&paths);
+    assert_eq!(fp0, ail_core::schemas::defs_fingerprint(&paths), "空目录指纹必须稳定");
+
+    let demo = schemas_dir.join("demo.json");
+    fs::write(&demo, "{}").unwrap();
+    let fp1 = ail_core::schemas::defs_fingerprint(&paths);
+    assert_ne!(fp0, fp1, "新增模板必须改变指纹");
+
+    fs::write(&demo, "{\"id\":\"demo\"}").unwrap();
+    let fp2 = ail_core::schemas::defs_fingerprint(&paths);
+    assert_ne!(fp1, fp2, "模板内容长度变化必须改变指纹");
+
+    fs::write(services_dir.join("demo.json"), "{\"id\":\"demo\",\"schema\":\"demo\"}").unwrap();
+    let fp3 = ail_core::schemas::defs_fingerprint(&paths);
+    assert_ne!(fp2, fp3, "新增实例必须改变指纹");
+
+    fs::write(services_dir.join("demo.json.bak-20270101"), "ignored").unwrap();
+    fs::write(services_dir.join("notes.txt"), "ignored").unwrap();
+    assert_eq!(fp3, ail_core::schemas::defs_fingerprint(&paths), "非 .json 文件不得计入指纹");
+
+    let _ = fs::remove_dir_all(&root);
+}
+
+/// F-07 热刷新：外部改动后重载只同步定义，运行中的进程与 PID 必须不变。
+#[test]
+fn reload_defs_keeps_running_process_alive() {
+    let tmp = Tmp::new("runner-reload");
+    let runner = ServiceRunner::new(tmp.paths.clone(), None);
+    let mut def = ServiceDef { id: "long".into(), name: "Long".into(), ..Default::default() };
+    def.processes.push(proc("cmd.exe", &["/C", "ping -n 40 127.0.0.1 >nul"]));
+    def.status = Some(StatusSpec { kind: "none".into(), ..Default::default() });
+    runner.sync_defs(vec![def.clone()]);
+    runner.start("long").unwrap();
+    thread::sleep(Duration::from_millis(300));
+    runner.poll();
+    assert!(matches!(runner.state("long"), SvcState::Running | SvcState::Starting));
+    let before: Vec<u32> = runner
+        .service_pids()
+        .into_iter()
+        .filter(|(id, _)| id == "long")
+        .flat_map(|(_, pids)| pids)
+        .collect();
+    assert!(!before.is_empty(), "长进程应已拉起");
+
+    // 模拟外部改了模板：重载只做 sync_defs，不得 stop / 重启
+    let mut changed = def.clone();
+    changed.name = "Long 模板已更新".into();
+    changed.subtitle = Some("热刷新验证".into());
+    runner.sync_defs(vec![changed]);
+    runner.poll();
+    assert!(
+        matches!(runner.state("long"), SvcState::Running | SvcState::Starting),
+        "热刷新不得停止运行中的服务"
+    );
+    let after: Vec<u32> = runner
+        .service_pids()
+        .into_iter()
+        .filter(|(id, _)| id == "long")
+        .flat_map(|(_, pids)| pids)
+        .collect();
+    assert_eq!(before, after, "热刷新不得改变运行中进程的 PID");
+    runner.stop("long").unwrap();
+}

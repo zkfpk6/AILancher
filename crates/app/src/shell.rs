@@ -168,6 +168,8 @@ pub struct Root {
     /// 模板同步进度（已完成、总数；总数 0 表示仍在读取清单）。
     pub template_sync_done: usize,
     pub template_sync_total: usize,
+    /// 模板/实例目录的外部改动监听（F-07 热刷新）。
+    pub defs_watch: crate::defs_watch::DefsWatch,
     /// 启动自动检查到新版本但当时有其他弹窗/设置页打开，待界面空闲时弹出。
     pub pending_self_update: Option<ail_core::updates::SelfUpdateInfo>,
     /// 本次运行已经为哪个版本弹过「发现新版本」：同一个版本不再重复弹。
@@ -269,6 +271,8 @@ impl Root {
         }
         // 远程页「手机 App」卡片的下载二维码，固定文件名，不随配对二维码轮换。
         let app_qr = ail_core::remote::android_app_qr(&paths);
+        // F-07 热刷新：以启动时的模板/实例目录指纹作为基线。
+        let defs_watch = crate::defs_watch::DefsWatch::new(&paths);
 
         let mut this = Self {
             paths,
@@ -325,6 +329,7 @@ impl Root {
             template_sync_msg: (String::new(), String::new()),
             template_sync_done: 0,
             template_sync_total: 0,
+            defs_watch,
             pending_self_update: None,
             self_update_notified: None,
             pending_open_network: false,
@@ -586,6 +591,18 @@ impl Root {
             }
         }
         if need_reload { self.reload_services(cx); }
+
+        // F-07 热刷新：外部改了模板/实例文件（编辑器、脚本、手工替换）→ 两拍稳定后自动重载。
+        // 弹窗打开、正在同步模板、正在部署时先不打断，等空闲后再生效。
+        let watch_gate = self.modal.is_none() && !self.syncing_templates && self.deploying.is_none();
+        if self.defs_watch.poll(&self.paths, watch_gate) {
+            self.reload_services_soft(cx);
+            self.toast(
+                ail_core::i18n::tr("模板或实例文件已变化，已自动重载"),
+                ToastLevel::Info,
+                cx,
+            );
+        }
         if crate::take_close_pending() {
             self.request_window_close(cx);
         }

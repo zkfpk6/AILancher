@@ -561,6 +561,7 @@
   "内存释放": "Memory Release",
   "一键释放时保留的关键进程白名单": "Protected process whitelist",
   "服务模板、实例与热刷新": "Templates, instances & reload",
+  "模板或实例文件已变化，已自动重载": "Templates or instances changed on disk — reloaded automatically",
   "关于": "About",
   "版本与更新日志": "Version & release notes",
   "留空则自动查找 Microsoft Edge": "Leave blank to automatically search for Microsoft Edge",

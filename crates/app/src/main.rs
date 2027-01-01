@@ -6,6 +6,7 @@
 
 mod app_update;
 mod config_form;
+mod defs_watch;
 mod download_win;
 mod drawer;
 mod float_net;

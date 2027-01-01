@@ -556,7 +556,14 @@ impl Root {
         self.ctx = None;
         self.proc_ctx = None;
         self.statuses = self.runner.statuses();
+        // 自己写盘后的重载要把监听基线对齐，否则会被当成「外部改动」再触发一次。
+        self.defs_watch.resync(&self.paths);
         cx.notify();
+    }
+
+    /// 外部文件变化触发的重载：与普通重载同一条路径（不动 `selected` 页面与抽屉，只刷新定义与状态）。
+    pub fn reload_services_soft(&mut self, cx: &mut Context<Root>) {
+        self.reload_services(cx);
     }
 
     pub fn logo_path(&self, id: &str, _def: &models::ServiceDef) -> Option<String> {

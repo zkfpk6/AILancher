@@ -661,6 +661,62 @@ pub fn save_instance_runtime_settings(id: &str, exe: &str, cwd: &str, web: &str,
     write_atomic(&file, &json)
 }
 
+/// 目录指纹：把目录内 `*.json` 的「文件名 + 字节数 + 修改时间纳秒」排序后做 FNV-1a。
+///
+/// 只用于判断「外部是否改过模板/实例文件」：不读内容、不解析 JSON，因此开销极小（一次目录枚举）。
+/// 目录不存在或无 json 时返回同一个稳定值，不会因为目录缺失而反复抖动。
+pub fn dir_fingerprint(dir: &Path) -> u64 {
+    let mut rows: Vec<(String, u64, u128)> = Vec::new();
+    if let Ok(rd) = fs::read_dir(dir) {
+        for e in rd.flatten() {
+            let p = e.path();
+            let is_json = p
+                .extension()
+                .and_then(|s| s.to_str())
+                .map(|s| s.eq_ignore_ascii_case("json"))
+                .unwrap_or(false);
+            if !is_json {
+                continue;
+            }
+            let md = e.metadata().ok();
+            let len = md.as_ref().map(|m| m.len()).unwrap_or(0);
+            let ts = md
+                .as_ref()
+                .and_then(|m| m.modified().ok())
+                .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+                .map(|d| d.as_nanos())
+                .unwrap_or(0);
+            let name = p
+                .file_name()
+                .map(|n| n.to_string_lossy().to_lowercase())
+                .unwrap_or_default();
+            rows.push((name, len, ts));
+        }
+    }
+    rows.sort();
+    let mut h: u64 = 0xcbf2_9ce4_8422_2325;
+    for (name, len, ts) in rows {
+        for b in name.as_bytes() {
+            h ^= u64::from(*b);
+            h = h.wrapping_mul(0x0000_0100_0000_01b3);
+        }
+        for b in len.to_le_bytes() {
+            h ^= u64::from(b);
+            h = h.wrapping_mul(0x0000_0100_0000_01b3);
+        }
+        for b in ts.to_le_bytes() {
+            h ^= u64::from(b);
+            h = h.wrapping_mul(0x0000_0100_0000_01b3);
+        }
+    }
+    h
+}
+
+/// 模板目录 + 实例目录的合并指纹；任一目录里有外部改动都会变。
+pub fn defs_fingerprint(paths: &AppPaths) -> u64 {
+    dir_fingerprint(&paths.schemas_dir()) ^ dir_fingerprint(&paths.services_dir()).rotate_left(17)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
