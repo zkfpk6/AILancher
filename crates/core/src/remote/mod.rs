@@ -8,6 +8,7 @@
 //! - 传输全程端到端加密（P-256 ECDH + HKDF-SHA256 + AES-256-GCM）。
 
 pub mod capture;
+pub mod composite;
 pub mod crypto;
 pub mod input;
 pub mod qr;
@@ -48,7 +49,7 @@ pub struct RemoteConfig {
     pub code: String,
     /// 上一个配对码（换码后保留到新码首次握手成功：旧码来客会被回复 pairing-replaced）。
     pub prev_code: String,
-    /// 手动追加的地址（原样保存：`192.168.1.20:51820`、`域名:端口`；没写端口时按当前端口补齐）。
+    /// 手动追加的地址：只存 `IPv4:端口` 或纯 `IPv4`（入口校验只接受 IPv4 且端口等于远程端口）。
     pub extra_addrs: Vec<String>,
 }
 
@@ -112,6 +113,8 @@ pub struct RemoteSnapshot {
     pub stream_adaptive: bool,
     pub stream_height: u32,
     pub target_fps: u32,
+    /// 手机侧下发的目标码率（kbps，0=不限制）。
+    pub stream_kbps: u32,
     pub frame_width: u32,
     pub frame_height: u32,
     pub quality: u8,
@@ -145,11 +148,16 @@ impl RemoteSnapshot {
                 .rsplit_once(':')
                 .map(|(_, p)| !p.is_empty() && p.chars().all(|c| c.is_ascii_digit()))
                 .unwrap_or(false);
-            keys.push(if has_port {
-                t.to_ascii_lowercase()
+            let (host, port) = if has_port {
+                let (h, p) = t.rsplit_once(':').unwrap();
+                (h, p.parse::<u16>().unwrap_or(self.port))
             } else {
-                format!("{}:{}", t.to_ascii_lowercase(), self.port)
-            });
+                (t, self.port)
+            };
+            // 与二维码保持一致：只统计能写进短协议的 IPv4 + 同端口地址。
+            if port == self.port && host.parse::<Ipv4Addr>().is_ok() {
+                keys.push(format!("{}:{}", host.to_ascii_lowercase(), port));
+            }
         }
         keys.sort();
         keys.dedup();
@@ -374,8 +382,8 @@ fn preferred_link(s: &RemoteSnapshot) -> String {
     if s.code.is_empty() {
         return String::new();
     }
-    // 内网网卡 + 手动追加地址一起进配对链接；手动地址支持域名/自定义端口，
-    // 全部是 IPv4 且同端口时走短协议，否则回退旧版 pair 链接把每个端点显式列出。
+    // 内网网卡 + 手动追加地址一起进配对链接。短协议只装 IPv4 + 同一端口：
+    // 网卡枚举与手动地址入口都只收这类地址，域名/自定义端口既不入计数也不入链接。
     let mut eps: Vec<(String, u16)> = Vec::new();
     for ip in &s.lan_ips {
         let host = ip.trim();
@@ -388,13 +396,17 @@ fn preferred_link(s: &RemoteSnapshot) -> String {
         if t.is_empty() {
             continue;
         }
+        // 短协议只装 IPv4 + 同一端口；旧配置里的域名/自定义端口不写进二维码，
+        // 避免生成扫码端会拒绝的 ailauncher://pair? 旧格式。
         let (host, port) = match t.rsplit_once(':') {
             Some((h, p)) if !h.is_empty() && p.chars().all(|c| c.is_ascii_digit()) => {
                 (h.to_string(), p.parse::<u16>().unwrap_or(s.port.max(1)))
             }
             _ => (t.to_string(), s.port.max(1)),
         };
-        eps.push((host, port));
+        if port == s.port.max(1) && host.parse::<Ipv4Addr>().is_ok() {
+            eps.push((host, port));
+        }
     }
     if eps.is_empty() {
         // 没有任何网卡时仍要能出码；回环地址只作为占位，手机侧会明确提示不可达。
@@ -410,31 +422,9 @@ fn preferred_link(s: &RemoteSnapshot) -> String {
             true
         }
     });
-    let all_v4_same_port = eps
-        .iter()
-        .all(|(h, p)| *p == s.port.max(1) && h.parse::<Ipv4Addr>().is_ok());
-    if all_v4_same_port {
-        let ips: Vec<String> = eps.into_iter().map(|(h, _)| h).collect();
-        packed_link(&s.code, s.port.max(1), &ips).unwrap_or_default()
-    } else {
-        let joined = eps
-            .iter()
-            .map(|(h, p)| {
-                if *p == DEFAULT_PORT {
-                    h.clone()
-                } else {
-                    format!("{h}:{p}")
-                }
-            })
-            .collect::<Vec<_>>()
-            .join(",");
-        format!(
-            "ailauncher://pair?k={}&p={}&e={}",
-            s.code,
-            s.port.max(1),
-            joined
-        )
-    }
+    // eps 只含同端口 IPv4（构造阶段已过滤），直接打包成短链接；最多 16 个端点。
+    let ips: Vec<String> = eps.into_iter().map(|(h, _)| h).collect();
+    packed_link(&s.code, s.port.max(1), &ips).unwrap_or_default()
 }
 
 /// 把访问密钥、端口和全部 IPv4 地址打包成一个短链接。密钥必须是 16 字节；
@@ -551,12 +541,10 @@ impl RemoteManager {
             cfg.prev_code.clear();
             dirty = true;
         }
-        // 远程宿主不再随 AILancher 启动而自动监听：每次启动默认关闭，
-        // 只有用户在远程页点「开启远程控制」才创建监听、抓屏和地址同步线程。
-        if cfg.enabled {
-            cfg.enabled = false;
-            dirty = true;
-        }
+        // 远程开关是持久化设置：升级/重启后保留用户上次的选择。
+        // 之前这里每次启动强制写 enabled=false，导致每次升级都要重新打开开关。
+        // 首次安装默认 Off；只有用户显式关闭才写 false。
+        // 启动失败也不能把 enabled 写回 false，否则用户看不到“已开启但启动失败”的错误状态。
         // 测试钩子：AIL_REMOTE_ON=1 强制开启（不写盘）；AIL_REMOTE_PORT 覆盖端口（不写盘）
         let mut forced = false;
         if std::env::var("AIL_REMOTE_ON").map(|v| v == "1").unwrap_or(false) {
@@ -573,6 +561,7 @@ impl RemoteManager {
         if dirty {
             save_config(&paths, &cfg);
         }
+        let persisted_enabled = cfg.enabled;
         let mgr = Arc::new(Self {
             paths,
             cfg: Arc::new(Mutex::new(cfg)),
@@ -580,8 +569,9 @@ impl RemoteManager {
             start_error: Mutex::new(String::new()),
             host: Mutex::new(None),
         });
-        // 只有测试钩子才会在构造阶段启动；正常启动永远等用户手动开启。
-        if forced {
+        // 持久化为开启时随程序启动恢复监听；失败时保持 enabled=true，只在页面上显示错误，
+        // 不要静默把用户的选择改回关闭。
+        if forced || persisted_enabled {
             if let Err(e) = mgr.start_runtime() {
                 if let Ok(mut g) = mgr.start_error.lock() {
                     *g = e;
@@ -642,10 +632,8 @@ impl RemoteManager {
                 save_config(&self.paths, &c);
             }
             if let Err(e) = self.start_runtime() {
-                if let Ok(mut c) = self.cfg.lock() {
-                    c.enabled = false;
-                    save_config(&self.paths, &c);
-                }
+                // 保持 enabled=true：开关仍显示开启，页面显示错误 banner 让用户重试；
+                // 旧实现写回 false，会让“升级后开关被重置”这一现象更严重。
                 if let Ok(mut g) = self.start_error.lock() {
                     *g = e.clone();
                 }
@@ -707,15 +695,32 @@ impl RemoteManager {
         if host.is_empty() || host.contains('/') || host.contains('\\') {
             return Err(crate::i18n::tr("地址不合法（只要主机或 IP，不要带路径）").into());
         }
+        // 配对二维码只使用 ailauncher://p/<base64url> 短协议：IPv4 + 同一远程端口。
+        // 域名/自定义端口无法编码进短协议，旧 pair 格式又已被扫码校验拒绝，所以在入口直接说清楚。
+        let ip: Ipv4Addr = host
+            .parse()
+            .map_err(|_| crate::i18n::tr("只支持 IPv4 地址（域名/自定义端口无法写进配对二维码）").to_string())?;
         let Ok(mut c) = self.cfg.lock() else {
             return Err(crate::i18n::tr("配置忙，请重试").into());
         };
         let shown = match port {
-            Some(p) => format!("{host}:{p}"),
-            None => format!("{host}:{}", c.port),
+            Some(p) if p != c.port => {
+                return Err(crate::i18n::tr("端口必须与远程端口一致").into());
+            }
+            _ => format!("{ip}:{}", c.port),
         };
+        // 网卡已发现的同一 IP 再手动添加，不会增加地址数，也不会刷新二维码；
+        // 旧实现静默 Ok，页面于是“添加成功但标题仍 1 个地址”。这里明确报错。
+        if lan_ips().iter().any(|a| {
+            a.trim()
+                .parse::<Ipv4Addr>()
+                .map(|x| x == ip)
+                .unwrap_or(false)
+        }) {
+            return Err(crate::i18n::tr("该地址已在列表中").into());
+        }
         if c.extra_addrs.iter().any(|a| a.eq_ignore_ascii_case(&shown)) {
-            return Ok(shown);
+            return Err(crate::i18n::tr("该地址已在列表中").into());
         }
         if c.extra_addrs.len() >= 8 {
             return Err(crate::i18n::tr("手动地址最多 8 条").into());
@@ -773,6 +778,7 @@ impl RemoteManager {
             s.stream_adaptive = rt.stream_adaptive.load(Ordering::Relaxed);
             s.stream_height = rt.stream_height.load(Ordering::Relaxed);
             s.target_fps = rt.stream_fps.load(Ordering::Relaxed);
+            s.stream_kbps = rt.stream_kbps.load(Ordering::Relaxed);
             s.frame_width = server::stream_width_for(s.stream_height);
             s.quality = server::stream_jpeg_quality(s.stream_height);
             s.frames_sent = rt.frames_sent.load(Ordering::Relaxed);
@@ -849,7 +855,7 @@ mod tests {
         for (h, w) in [(360u32, 640u32), (540, 960), (720, 1280), (1080, 1920)] {
             assert_eq!(server::stream_width_for(h), w);
         }
-        assert_eq!(server::STREAM_FPS_OPTIONS, [15, 30, 45, 60]);
+        assert_eq!(server::STREAM_FPS_OPTIONS, [15, 30, 45, 60, 90, 120, 144]);
         assert_eq!(server::STREAM_HEIGHT_OPTIONS, [360, 540, 720, 1080]);
     }
 
@@ -880,13 +886,13 @@ mod tests {
     }
 
     #[test]
-    fn pairing_qr_keeps_domain_and_custom_port_extra_addresses() {
+    fn pairing_qr_skips_domain_and_custom_port_extra_addresses() {
         let mut s = snapshot(vec!["192.168.1.10"], 51820);
         s.extra_addrs = vec!["demo.example.com:6000".into()];
         let link = preferred_link(&s);
-        assert!(link.starts_with("ailauncher://pair?"));
-        assert!(link.contains("demo.example.com:6000"));
-        assert!(link.contains("192.168.1.10"));
+        // 扫码端只接受 ailauncher://p/<base64url>；域名/自定义端口不能生成旧 pair 链接。
+        assert!(link.starts_with("ailauncher://p/"));
+        assert!(!link.contains("demo.example.com"));
     }
 
     #[test]

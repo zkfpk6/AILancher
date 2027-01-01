@@ -7,7 +7,8 @@
 //! - Windows.Graphics.Capture（Win10 1803+，DWM 合成层抓屏）在虚拟显示与远程环境下也能拿到帧，
 //!   本机实测单帧「读回 + 自研整数双线性缩放 + JPEG 编码」约 15–40ms。
 //!
-//! 所以优先 WGC；初始化失败（老系统 / 无捕获权限）再试 DXGI；都不行才退回 GDI（兜底，慢但总能出图）。
+//! 所以优先 WGC；显示器级 WGC 在 IDD/虚拟显示器上会整体失败，此时改用「逐窗口 WGC + Z 序合成」；
+//! 再不行才试 DXGI；都不行才退回 GDI。
 #![allow(unsafe_op_in_unsafe_fn)]
 
 use image::ImageEncoder;
@@ -227,6 +228,7 @@ mod wgc_cap {
         pool: Direct3D11CaptureFramePool,
         session: GraphicsCaptureSession,
         staging: Option<ID3D11Texture2D>,
+        stale: u32,
     }
 
     impl WgcDup {
@@ -285,7 +287,7 @@ mod wgc_cap {
                 let session = pool.CreateCaptureSession(&item).map_err(|e| format!("CreateCaptureSession 失败：{e}"))?;
                 let _ = session.SetIsBorderRequired(false);
                 session.StartCapture().map_err(|e| format!("StartCapture 失败：{e}"))?;
-                Ok(Self { device, context, pool, session, staging: None })
+                Ok(Self { device, context, pool, session, staging: None, stale: 0 })
             }
         }
 
@@ -294,8 +296,17 @@ mod wgc_cap {
             unsafe {
                 let frame = match self.pool.TryGetNextFrame() {
                     Ok(f) => f,
-                    Err(_) => return Ok(false),
+                    Err(_) => {
+                        // 有些机器（多显卡/混合 DPI/被其它抓屏占用）只出首帧，
+                        // 之后 FramePool 永远不再投递；超过 6 个周期就让上层重建会话。
+                        self.stale += 1;
+                        if self.stale >= 6 {
+                            return Err("WGC 连续无新帧".into());
+                        }
+                        return Ok(false);
+                    }
                 };
+                self.stale = 0;
                 let _keep_session = &self.session;
                 let result = (|| -> Result<bool, String> {
                     let surface = frame.Surface().map_err(|e| format!("Surface 失败：{e}"))?;
@@ -472,6 +483,8 @@ fn gdi_grab(raw: &mut Vec<u8>, dims: &mut (u32, u32)) -> Result<(), String> {
 pub struct Capturer {
     wgc: Option<wgc_cap::WgcDup>,
     wgc_tried: bool,
+    composite: Option<super::composite::CompositeCapturer>,
+    composite_tried: bool,
     dxgi: Option<dxgi_cap::DxgiDup>,
     dxgi_tried: bool,
     raw: Vec<u8>,
@@ -484,6 +497,8 @@ impl Capturer {
         Self {
             wgc: None,
             wgc_tried: false,
+            composite: None,
+            composite_tried: false,
             dxgi: None,
             dxgi_tried: false,
             raw: Vec::new(),
@@ -529,11 +544,12 @@ impl Capturer {
                         std::thread::sleep(std::time::Duration::from_millis(8));
                     }
                     Err(e) => {
-                        crate::applog::warn(&format!("[remote] WGC 抓屏失败，回退下一后端：{e}"));
+                        crate::applog::warn(&format!("[remote] WGC 抓屏失败，重建会话后重试：{e}"));
                         if prof {
-                            eprintln!("[capture] WGC acquire 失败：{e}，回退下一后端");
+                            eprintln!("[capture] WGC acquire 失败：{e}，重建会话");
                         }
                         self.wgc = None;
+                        self.wgc_tried = false;
                         break;
                     }
                 }
@@ -544,6 +560,42 @@ impl Capturer {
                     let _ = gdi_grab(&mut self.raw, &mut self.dims);
                 }
                 return self.encode(target_w, target_h, quality);
+            }
+        }
+        // 1.5) 虚拟显示器兼容：显示器级 WGC 失败时，改为逐窗口 WGC + Z 序合成
+        if self.wgc.is_none() && !self.composite_tried {
+            self.composite_tried = true;
+            match super::composite::CompositeCapturer::new() {
+                Ok(c) => {
+                    crate::applog::info("[remote] 显示器级 WGC 不可用，启用窗口合成抓屏（虚拟显示器兼容模式）");
+                    if prof {
+                        eprintln!("[capture] 启用窗口合成抓屏");
+                    }
+                    self.composite = Some(c);
+                }
+                Err(e) => {
+                    crate::applog::warn(&format!("[remote] 窗口合成抓屏初始化失败：{e}"));
+                    if prof {
+                        eprintln!("[capture] 合成抓屏初始化失败：{e}");
+                    }
+                }
+            }
+        }
+        if let Some(c) = self.composite.as_mut() {
+            match c.acquire(&mut self.raw, &mut self.dims) {
+                Ok(_) => {
+                    self.backend = "合成";
+                    if !self.raw.is_empty() {
+                        return self.encode(target_w, target_h, quality);
+                    }
+                }
+                Err(e) => {
+                    crate::applog::warn(&format!("[remote] 窗口合成抓屏失败，回退 DXGI：{e}"));
+                    if prof {
+                        eprintln!("[capture] 合成抓屏失败：{e}");
+                    }
+                    self.composite = None;
+                }
             }
         }
         // 2) DXGI
@@ -581,7 +633,7 @@ impl Capturer {
             }
         }
         // 3) GDI：无 GPU 后端或首帧打底
-        if self.dxgi.is_none() && self.wgc.is_none() {
+        if self.dxgi.is_none() && self.wgc.is_none() && self.composite.is_none() {
             self.backend = "gdi";
             gdi_grab(&mut self.raw, &mut self.dims)?;
         } else if self.raw.is_empty() {

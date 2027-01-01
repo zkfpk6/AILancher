@@ -79,12 +79,12 @@ Running local AI and developer tools on Windows usually ends up like this: Basal
 
 ### 2. Android remote control
 
-- **Built-in remote host, off by default**: only turning on **Remote Control** starts the listener, screen capture, QR generation and address sync; turning it off releases the port and all threads and hides every pairing, download, address and stream detail below the switch.
-- **One pairing card with the Android download**: the full link, large pairing QR, Android download section, small download QR and both copy/open actions live in the same card instead of two disconnected cards.
-- **Own short-link protocol**: `ailauncher://p/<base64url>`, about 49–54 characters, not displayed in plain text; three addresses still fit in one link. The QR code is generated locally and refreshes whenever the aggregated address list changes, including manually added addresses.
-- **Multi-endpoint selection**: the PC enumerates every enabled IPv4 adapter (including EasyTier / Tailscale virtual adapters), merges manually added IP/domain entries and refreshes the QR code live when addresses change. The Android stores all endpoints; on every connect or retry it prefers the same subnet, probes endpoints in parallel for 700 ms and picks the lowest latency.
+- **Built-in remote host, off on first install and remembered afterwards**: only turning on **Remote Control** starts the listener, screen capture, QR generation and address sync. The switch is persisted, so restarts and upgrades keep your last choice (a failed start stays on and shows the error). Turning it off releases the port and all threads and hides every pairing, download, address and stream detail below the switch.
+- **One pairing card**: a single 188×188 pairing QR on the left, with the "scan with your phone" hint, the link box and one Copy button on the right; the Android download is reduced to a single secondary row ("Android download" plus a GitHub Release note). No second QR code, no separate download link box.
+- **Own short-link protocol**: `ailauncher://p/<base64url>`, about 49–54 characters, not displayed in plain text; up to 16 IPv4 endpoints fit in one link. The QR code is generated locally and refreshes whenever the aggregated address list changes, including manually added addresses. Manual entries accept IPv4 only and must use the same port; duplicates are reported instead of silently accepted.
+- **Multi-endpoint selection**: the PC enumerates every enabled IPv4 adapter (including EasyTier / Tailscale virtual adapters), merges manually added IPv4 entries and refreshes the QR code live when addresses change. The Android stores all endpoints; on every connect or retry it prefers the same subnet, probes endpoints in parallel for 700 ms and picks the lowest latency.
 - **Five-page Android console**: Overview (host, CPU/memory/GPU/network/disk/service counts, release memory), Services (search, start/stop/restart, logs, config, Web page), Resources (live summary, top processes, guarded process kill), Remote (low-resolution read-only preview with one-tap full screen) and Settings (all `IP:port` endpoints with latency; manual switch applies to the current session only).
-- **Stream quality is chosen on the Android**: Adaptive (default) or fixed 360p / 540p / 720p / 1080p (16:9) at 15 / 30 / 45 / 60 fps; adaptive mode steps up or down from measured frame rate and latency, while the PC only executes and echoes the choice.
+- **Stream quality is chosen on the Android**: Adaptive, or presets Auto / HD 8 Mbps (720p) / FHD 14 Mbps (1080p) / Ultra 30 Mbps (1080p), or a custom target bitrate from 500 kbps to 30 Mbps in 500 kbps steps, at 15 / 30 / 45 / 60 / 90 / 120 / 144 fps over 360p / 540p / 720p / 1080p (16:9). The PC closes the loop on JPEG quality (16–88) and effective frame rate (8 fps floor) to approach the requested bitrate and echoes the target bitrate on its Remote Control page.
 - **End-to-end encryption, direct only**: P-256 ECDH + HKDF-SHA256 + AES-256-GCM; no built-in relay. For cross-network access, use EasyTier or Tailscale first.
 
 ### 3. Resource and hardware monitoring
@@ -108,12 +108,12 @@ Download the latest Windows release zip from **[Releases](https://github.com/zkf
 
 | Asset | Contents |
 |---|---|
-| `AILancher-v2.5.1-win64.zip` | The only Windows release asset: `ailauncher.exe`, bilingual README, `LICENSE`, `config/release-notes.json`, `config/hardware-db.json`; templates and icons are fetched from GitHub on first run |
+| `AILancher-v2.5.2-win64.zip` | The only Windows release asset: `ailauncher.exe`, bilingual README, `LICENSE`, `config/release-notes.json`, `config/hardware-db.json`; templates and icons are fetched from GitHub on first run |
 
 1. Extract and run `ailauncher.exe` (or place the exe in any folder; config, logs and cache stay in the same directory).
 2. First launch requests administrator privileges (for hardware sensors and local service ports/processes) and fetches templates and icons from GitHub; it never starts any service automatically.
 3. Click **+** next to Services in the left rail, pick a template or add a custom service, fill in the executable path and arguments, save and click Start.
-4. For Android control, turn on Remote Control in the left rail. The same pairing card carries an **Android client** block: scan its small QR to download the Android app, then scan the large pairing QR.
+4. For Android control, turn on Remote Control in the left rail. Use the **Android download** row in the pairing card to get the Android app, then scan the pairing QR code with it.
 
 > Closing the main window minimizes it to the tray by default. To exit completely, use the tray menu or the exit button at the bottom of Settings. The executable is not code-signed yet, so Windows SmartScreen may warn about an unknown publisher — choose **More info → Run anyway**.
 
@@ -159,7 +159,7 @@ AILancher/
 
 - [Documentation index](docs/00_索引.md) — functional IDs and stage documents
 - [Rust architecture](docs/架构设计-Rust版.md)
-- [Changelog](docs/CHANGELOG.md) · [v2.5.1 release notes](docs/versions/v2.5.1.md)
+- [Changelog](docs/CHANGELOG.md) · [v2.5.2 release notes](docs/versions/v2.5.2.md)
 - [Requirements and design](docs/02_要件定义/F-00_非功能与约束.md)
 
 ## Notes

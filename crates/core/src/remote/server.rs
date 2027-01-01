@@ -17,7 +17,7 @@ use super::ws::{self, Sock, WsConn, WsEvent};
 use super::RemoteConfig;
 
 /// 手机侧可选的帧率与分辨率（16:9 高度）：画面参数只由手机侧决定，电脑端不设画质档位。
-pub const STREAM_FPS_OPTIONS: [u32; 4] = [15, 30, 45, 60];
+pub const STREAM_FPS_OPTIONS: [u32; 7] = [15, 30, 45, 60, 90, 120, 144];
 pub const STREAM_HEIGHT_OPTIONS: [u32; 4] = [360, 540, 720, 1080];
 pub const STREAM_DEFAULT_HEIGHT: u32 = 720;
 pub const STREAM_DEFAULT_FPS: u32 = 30;
@@ -42,11 +42,41 @@ pub fn stream_jpeg_quality(height: u32) -> u8 {
 /// 360p q22 的桌面上限明显低于原来的 q50；静态画面还会被帧去重拦掉。
 pub fn stream_preview_jpeg_quality(height: u32) -> u8 {
     match height {
-        // 低清预览只要看清布局，360p 用 q14：640x360 单帧约 8–14KB，
-        // 30fps 满帧约 0.3–0.4MB/s；全屏连接仍用 normal quality，不受影响。
-        0..=360 => 14,
-        361..=540 => 20,
-        _ => 28,
+        // 低清预览只要看清布局。640x360 q6 单帧约 11KB，30fps 满帧约 330KB/s；
+        // q14 实测单帧 15KB，叠加 E2E 封装后仍可能超过 350KB/s 预算。
+        0..=360 => 6,
+        361..=540 => 10,
+        _ => 16,
+    }
+}
+
+/// 目标码率（kbps）在给定帧率下的每帧字节预算；下限 1KB，避免极小码率除出 0。
+pub fn bitrate_frame_budget(kbps: u32, fps: u32) -> usize {
+    let raw = kbps as f64 * 1000.0 / 8.0 / fps.max(1) as f64;
+    raw.max(1024.0) as usize
+}
+
+/// 码率闭环第一步：按上一帧 JPEG 体积调整编码质量。
+/// 超预算 15% 且 q>20 就降 5（最低可到 16）；低于预算 70% 就升 3（最高 88）；区间内保持不动。
+pub fn bitrate_next_quality(q_cur: u8, last_jpeg_len: usize, target: usize) -> u8 {
+    if last_jpeg_len > target * 115 / 100 && q_cur > 20 {
+        q_cur.saturating_sub(5)
+    } else if last_jpeg_len * 100 < target * 70 && q_cur < 88 {
+        (q_cur + 3).min(88)
+    } else {
+        q_cur
+    }
+}
+
+/// 码率闭环第二步：目标码率 ÷ 每帧字节数得到有效帧率，超了只能降帧
+/// （JPEG 体积压不到 H.264 的水平）。夹在 8..=fps 之间；kbps=0 或还没有采样时用满帧率。
+pub fn bitrate_eff_fps(kbps: u32, ema_bytes: f64, fps: u32) -> f64 {
+    let full = fps.max(1) as f64;
+    if kbps > 0 && ema_bytes > 0.0 {
+        let floor = 8.0_f64.min(full);
+        ((kbps as f64 * 1000.0 / 8.0) / ema_bytes).clamp(floor, full)
+    } else {
+        full
     }
 }
 
@@ -99,9 +129,22 @@ pub fn host_name() -> String {
 }
 
 fn is_placeholder_host(name: &str) -> bool {
-    name.trim().eq_ignore_ascii_case("ailauncher")
-        || name.trim().eq_ignore_ascii_case("ailanucher")
-        || name.trim().eq_ignore_ascii_case("windows-pc")
+    let low = name.trim().to_ascii_lowercase();
+    if low.is_empty() {
+        return true;
+    }
+    for bad in ["ailancher", "ailauncher", "ailanucher", "windows-pc", "windows", "localhost", "android"] {
+        if low == bad {
+            return true;
+        }
+        // 包装器可能把产品名带版本一起写进 COMPUTERNAME，例如 “AILanucher 2.5.0”。
+        if let Some(rest) = low.strip_prefix(bad) {
+            if matches!(rest.chars().next(), Some(' ' | '-' | '_' | '.' | '/' | '(' | ':')) {
+                return true;
+            }
+        }
+    }
+    false
 }
 
 /// 直接问 Windows 要本机名，避免启动环境里的 COMPUTERNAME 被改写后把产品名当成电脑名。
@@ -135,6 +178,8 @@ pub struct Runtime {
     pub stream_adaptive: AtomicBool,
     pub stream_height: AtomicU32,
     pub stream_fps: AtomicU32,
+    /// 目标码率上限（kbps，0=不走码率控制，直接用分辨率对应质量）。
+    pub stream_kbps: AtomicU32,
     pub links: Mutex<Vec<Arc<PhoneLink>>>,
     pub latest: Mutex<Option<Arc<Frame>>>,
     pub seq: AtomicU64,
@@ -158,6 +203,7 @@ impl Runtime {
             stream_adaptive: AtomicBool::new(true),
             stream_height: AtomicU32::new(STREAM_DEFAULT_HEIGHT),
             stream_fps: AtomicU32::new(STREAM_DEFAULT_FPS),
+            stream_kbps: AtomicU32::new(0),
             links: Mutex::new(Vec::new()),
             latest: Mutex::new(None),
             seq: AtomicU64::new(0),
@@ -342,6 +388,13 @@ impl Runtime {
         }
         changed
     }
+
+    /// 目标码率（kbps，0 = 关闭码率控制）。用编码质量的闭环调节逼近目标码率，
+    /// 因为抓屏链路只能给 JPEG 质量，没有真正的码率控制器。
+    pub fn set_kbps(&self, kbps: u32) -> bool {
+        let prev = self.stream_kbps.swap(kbps, Ordering::Relaxed);
+        prev != kbps
+    }
 }
 
 /* ------------------------------------------------------------------ 抓屏循环 */
@@ -361,6 +414,12 @@ fn capture_loop(rt: Arc<Runtime>) {
     let mut stat_t = Instant::now();
     let mut last_ms: u128 = 0;
     let mut backend_logged = false;
+    // 码率闭环状态：按上一帧实际字节数微调 JPEG 质量，逼近手机侧下发的目标码率。
+    let mut q_h: u32 = 0;
+    let mut q_cur: u8 = 0;
+    let mut last_jpeg_len: usize = 0;
+    // JPEG 每帧体积压不到目标时只能降帧，否则 8Mbps 档实际会跑到 18Mbps。
+    let mut ema_bytes: f64 = 0.0;
     let prof = std::env::var_os("AIL_REMOTE_PROFILE").is_some();
     loop {
         if rt.stop.load(Ordering::SeqCst) {
@@ -391,8 +450,21 @@ fn capture_loop(rt: Arc<Runtime>) {
         };
         let adaptive = rt.stream_adaptive.load(Ordering::Relaxed);
         let width = stream_width_for(height);
-        let normal_quality = stream_jpeg_quality(height);
-        let quality = if preview_only { stream_preview_jpeg_quality(height) } else { normal_quality };
+        let base_quality = if preview_only { stream_preview_jpeg_quality(height) } else { stream_jpeg_quality(height) };
+        let kbps = if preview_only { 0 } else { rt.stream_kbps.load(Ordering::Relaxed) };
+        if q_h != height {
+            q_h = height;
+            q_cur = base_quality;
+        }
+        let quality = if kbps == 0 {
+            base_quality
+        } else {
+            let target = bitrate_frame_budget(kbps, fps);
+            q_cur = bitrate_next_quality(q_cur, last_jpeg_len, target);
+            q_cur
+        };
+        // 有效帧率：目标码率 ÷ 每帧字节数，超了就降帧（JPEG 压不到 H.264 的体积）。
+        let eff_fps = bitrate_eff_fps(kbps, ema_bytes, fps);
         let t0 = Instant::now();
         match capture::capture_jpeg(width, height, quality) {
             Ok((jpeg, fw, fh)) => {
@@ -400,6 +472,8 @@ fn capture_loop(rt: Arc<Runtime>) {
                     g.clear();
                 }
                 let seq = rt.seq.fetch_add(1, Ordering::SeqCst) + 1;
+                last_jpeg_len = jpeg.len();
+                ema_bytes = if ema_bytes <= 0.0 { jpeg.len() as f64 } else { ema_bytes * 0.8 + jpeg.len() as f64 * 0.2 };
                 let frame = Arc::new(Frame { seq, w: fw, h: fh, jpeg });
                 if let Ok(mut g) = rt.latest.lock() {
                     *g = Some(frame.clone());
@@ -420,7 +494,7 @@ fn capture_loop(rt: Arc<Runtime>) {
                     rt.measured_fps_x10.store(f10, Ordering::Relaxed);
                     if prof {
                         applog::info(&format!(
-                            "[remote] [profile] capture fps={:.1} backend={} last={}ms stream={}x{}@{}fps adaptive={} q={} frame={}KB",
+                            "[remote] [profile] capture fps={:.1} backend={} last={}ms stream={}x{}@{}fps adaptive={} kbps={} q={} frame={}KB eff_fps={:.1}",
                             frames as f64 / el.as_secs_f64(),
                             capture::capture_backend(),
                             last_ms,
@@ -428,8 +502,10 @@ fn capture_loop(rt: Arc<Runtime>) {
                             height,
                             fps,
                             adaptive,
+                            kbps,
                             quality,
-                            frame.jpeg.len() / 1024
+                            frame.jpeg.len() / 1024,
+                            eff_fps
                         ));
                     }
                     frames = 0;
@@ -443,7 +519,7 @@ fn capture_loop(rt: Arc<Runtime>) {
                 thread::sleep(Duration::from_millis(400));
             }
         }
-        let period = Duration::from_millis(1000 / fps.max(1) as u64);
+        let period = Duration::from_millis((1000.0 / eff_fps).round() as u64);
         let spent = t0.elapsed();
         if spent < period {
             thread::sleep(period - spent);
@@ -750,6 +826,13 @@ impl PhoneLink {
                 } else {
                     input::mouse_move(x, y);
                 }
+                if std::env::var_os("AIL_INPUT_DEBUG").is_some() {
+                    eprintln!(
+                        "[remote] pointer x={x:.4} y={y:.4} down={:?} b={:?}",
+                        v.get("down"),
+                        v.get("b")
+                    );
+                }
                 self.rt.inputs.fetch_add(1, Ordering::Relaxed);
             }
             "wheel" => {
@@ -784,6 +867,7 @@ impl PhoneLink {
                 let mut adaptive = v.get("adaptive").and_then(|x| x.as_bool()).unwrap_or(false);
                 let mut h = v.get("height").and_then(|x| x.as_u64()).unwrap_or(STREAM_DEFAULT_HEIGHT as u64) as u32;
                 let mut f = v.get("fps").and_then(|x| x.as_u64()).unwrap_or(STREAM_DEFAULT_FPS as u64) as u32;
+                let kbps = v.get("kbps").and_then(|x| x.as_u64()).unwrap_or(0).min(500_000) as u32;
                 if std::env::var_os("AIL_REMOTE_PROFILE").is_some() {
                     applog::info(&format!(
                         "[remote] [profile] stream-msg preview={preview} adaptive={adaptive} h={h} f={f}"
@@ -795,6 +879,7 @@ impl PhoneLink {
                     h = 360;
                     f = 30;
                 }
+                self.rt.set_kbps(if preview { 0 } else { kbps });
                 if self.rt.set_stream(adaptive, h, f) {
                     applog::info(&format!(
                         "[remote] 手机侧画面参数：{}p（{}×{}）· {} fps · {}",
@@ -1118,3 +1203,95 @@ fn addrs_loop(rt: Arc<Runtime>) {
     }
 }
 
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn placeholder_hosts_are_rejected_but_real_names_kept() {
+        // 启动环境把产品名/系统代号写进 COMPUTERNAME 时不能当成电脑名。
+        for bad in [
+            "AILancher",
+            "ailanucher",
+            "AILanucher 2.5.0",
+            "AILancher-v2.5.0",
+            "Windows-PC",
+            "windows",
+            "Windows 11 Pro",
+            "localhost",
+            "Android",
+            "  ",
+        ] {
+            assert!(is_placeholder_host(bad), "应视为占位名：{bad:?}");
+        }
+        for good in ["ZKF", "DESKTOP-7H2K9QP", "Windows10-PC", "AndroidDev", "My Laptop"] {
+            assert!(!is_placeholder_host(good), "不应视为占位名：{good:?}");
+        }
+    }
+
+    #[test]
+    fn preview_quality_ladder_is_lightweight() {
+        // 低清预览只求看清布局：360p q6 / 540p q10 / 其余 q16，必须明显低于正常画质。
+        assert_eq!(stream_preview_jpeg_quality(360), 6);
+        assert_eq!(stream_preview_jpeg_quality(540), 10);
+        assert_eq!(stream_preview_jpeg_quality(720), 16);
+        assert_eq!(stream_preview_jpeg_quality(1080), 16);
+        for h in STREAM_HEIGHT_OPTIONS {
+            assert!(stream_preview_jpeg_quality(h) < stream_jpeg_quality(h));
+        }
+    }
+
+    #[test]
+    fn fps_options_cover_seven_steps() {
+        assert_eq!(STREAM_FPS_OPTIONS, [15, 30, 45, 60, 90, 120, 144]);
+        assert_eq!(normalize_stream_fps(144), 144);
+        assert_eq!(normalize_stream_fps(100), 90);
+        assert_eq!(normalize_stream_fps(0), 15);
+        assert_eq!(normalize_stream_fps(1000), 144);
+    }
+
+    #[test]
+    fn bitrate_budget_divides_by_fps() {
+        // 8Mbps@30fps ≈ 33.3KB/帧；1Mbps@30fps 只有 4.1KB/帧，不得低于 1KB 下限。
+        assert_eq!(bitrate_frame_budget(8000, 30), 33_333);
+        assert_eq!(bitrate_frame_budget(1000, 30), 4_166);
+        assert_eq!(bitrate_frame_budget(1000, 144), 1024);
+        assert_eq!(bitrate_frame_budget(4000, 0), bitrate_frame_budget(4000, 1));
+    }
+
+    #[test]
+    fn bitrate_quality_steps_down_and_up_with_bounds() {
+        let target = 33_333;
+        // 上一帧超预算 15% 以上且 q>20：降 5，最多压到 16。
+        assert_eq!(bitrate_next_quality(50, 40_000, target), 45);
+        assert_eq!(bitrate_next_quality(22, 40_000, target), 17);
+        assert_eq!(bitrate_next_quality(21, 40_000, target), 16);
+        assert_eq!(bitrate_next_quality(20, 40_000, target), 20);
+        // 低于预算 70%：升 3，但不超过 88。
+        assert_eq!(bitrate_next_quality(50, 10_000, target), 53);
+        assert_eq!(bitrate_next_quality(87, 10_000, target), 88);
+        assert_eq!(bitrate_next_quality(88, 10_000, target), 88);
+        // 预算 70%–115% 区间内保持稳定，避免抖动。
+        assert_eq!(bitrate_next_quality(60, target, target), 60);
+        assert_eq!(bitrate_next_quality(60, target * 70 / 100 + 1, target), 60);
+        // 刚好低于 70% 会升一档。
+        assert_eq!(bitrate_next_quality(60, target * 70 / 100, target), 63);
+        assert_eq!(bitrate_next_quality(60, target * 115 / 100, target), 60);
+    }
+
+    #[test]
+    fn bitrate_eff_fps_drops_when_frames_exceed_budget() {
+        // 8Mbps 下每帧 60KB：只能跑到约 16.7fps，而不是硬顶 30fps 输出 14Mbps。
+        let f = bitrate_eff_fps(8000, 60_000.0, 30);
+        assert!((f - 16.666).abs() < 0.01, "eff_fps={f}");
+        // 每帧很小：夹回目标帧率上限。
+        assert_eq!(bitrate_eff_fps(8000, 2_000.0, 30), 30.0);
+        // 每帧很大：地板 8fps。
+        assert_eq!(bitrate_eff_fps(8000, 5_000_000.0, 30), 8.0);
+        // 未设码率（0）或还没有采样：直接用满帧率。
+        assert_eq!(bitrate_eff_fps(0, 60_000.0, 60), 60.0);
+        assert_eq!(bitrate_eff_fps(8000, 0.0, 45), 45.0);
+        assert_eq!(bitrate_eff_fps(8000, 60_000.0, 0), 1.0);
+    }
+}

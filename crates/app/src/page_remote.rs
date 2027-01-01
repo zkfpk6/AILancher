@@ -119,7 +119,6 @@ pub fn render(
     let pal = *pal;
     let owner = owner.clone();
     let s = root.remote_snap.clone();
-    let app_qr = root.app_qr.clone();
 
     let sub = if s.running {
         ail_core::tf!(
@@ -246,7 +245,7 @@ pub fn render(
         "remote-copy-link",
         BtnKind::Filled,
         Some("copy"),
-        ail_core::i18n::tr("复制配对链接"),
+        ail_core::i18n::tr("复制链接"),
         true,
         !s.qr_link.is_empty(),
         move |_ev, _w, cx| {
@@ -259,8 +258,7 @@ pub fn render(
         },
     );
 
-    // 配对链接与二维码：链接完整展示，复制按钮独立放在链接下方；
-    // Android 客户端下载作为同一张卡片的次级区块，不再单独挂一张卡。
+    // 配对卡：左边二维码，右边操作与链接。二维码只保留一张，Android 下载收成一行。
     let qr_available = !s.qr_path.is_empty();
     let mut pair_card = card(&pal).child(
         div()
@@ -269,46 +267,79 @@ pub fn render(
             .flex_row()
             .items_center()
             .justify_between()
-            .child(card_title(&pal, "key", ail_core::i18n::tr("配对链接"), vec![]))
+            .child(card_title(&pal, "key", ail_core::i18n::tr("配对"), vec![]))
             .child(rotate_btn),
     );
-    let left = div()
-        .flex_1()
-        .min_w(px(0.0))
-        .flex()
-        .flex_col()
-        .gap(px(10.0))
-        .child(
-            div()
-                .w_full()
-                .px(px(14.0))
-                .py(px(12.0))
-                .radius(tokens::R_S)
-                .bg(pal.surface_2)
-                .border_1()
-                .border_color(pal.outline_var)
-                .child(mono_wrap(&link_txt, 12.0, pal.on_surface, 46)),
-        )
-        .child(div().flex().flex_row().child(copy_link));
     if qr_available {
+        let qr_block = div()
+            .flex_none()
+            .w(px(188.0))
+            .h(px(188.0))
+            .radius(tokens::R_S)
+            .overflow_hidden()
+            .bg(pal.surface)
+            .border_1()
+            .border_color(pal.outline_var)
+            .child(
+                arc_gpui::gpui_kit::img(std::path::PathBuf::from(&s.qr_path))
+                    .w(px(188.0))
+                    .h(px(188.0)),
+            );
+        let link_box = div()
+            .w_full()
+            .min_w(px(0.0))
+            .radius(tokens::R_XS)
+            .bg(pal.surface_2)
+            .px(px(12.0))
+            .py(px(10.0))
+            .child(mono_wrap(&link_txt, 10.5, pal.on_surface_var, 30));
         pair_card = pair_card.child(
             div()
                 .w_full()
                 .flex()
                 .flex_row()
                 .items_start()
-                .gap(px(18.0))
-                .child(left)
+                .gap(px(20.0))
+                .child(qr_block)
                 .child(
                     div()
-                        .flex_none()
-                        .radius(tokens::R_S)
-                        .overflow_hidden()
-                        .child(arc_gpui::gpui_kit::img(std::path::PathBuf::from(&s.qr_path)).w(px(184.0)).h(px(184.0))),
+                        .flex_1()
+                        .min_w(px(0.0))
+                        .flex()
+                        .flex_col()
+                        .gap(px(10.0))
+                        .child(
+                            div()
+                                .text_size(px(15.0))
+                                .font_weight(FontWeight::SEMIBOLD)
+                                .text_color(pal.on_surface)
+                                .child(ail_core::i18n::tr("用手机扫码配对")),
+                        )
+                        .child(
+                            div()
+                                .text_size(px(12.0))
+                                .text_color(pal.on_surface_var)
+                                .child(ail_core::i18n::tr("打开 AILancher Android → 扫一扫，或在“添加设备”里粘贴链接")),
+                        )
+                        .child(link_box)
+                        .child(
+                            div()
+                                .flex()
+                                .flex_row()
+                                .items_center()
+                                .gap(px(8.0))
+                                .child(copy_link),
+                        ),
                 ),
         );
     } else {
-        pair_card = pair_card.child(left);
+        pair_card = pair_card.child(uf::alert(
+            &pal,
+            "warn",
+            ail_core::i18n::tr("二维码生成中"),
+            ail_core::i18n::tr("稍等片刻会自动刷新；也可以复制配对链接手动发给手机。"),
+        ));
+        pair_card = pair_card.child(div().flex().flex_row().child(copy_link));
     }
     if s.lan_ips.is_empty() && s.extra_addrs.is_empty() {
         pair_card = pair_card.child(uf::alert(
@@ -319,16 +350,14 @@ pub fn render(
         ));
     }
 
-    // ---------------- Android 客户端：并入配对卡，扫码下载后就地回到上方配对
-
-    // ---------------- Android 客户端：并入配对卡，扫码下载后就地回到上方配对
+    // 单行 Android 下载入口：不再放第二张二维码。
     let ow_open_app = owner.clone();
     let open_app_btn = widgets::btn_id(
         &pal,
         "remote-open-android",
-        BtnKind::Filled,
+        BtnKind::Outlined,
         Some("external"),
-        ail_core::i18n::tr("打开下载页"),
+        ail_core::i18n::tr("Android 下载"),
         true,
         true,
         move |_ev, _w, cx| {
@@ -339,66 +368,6 @@ pub fn render(
                 .ok();
         },
     );
-    let ow_copy_app = owner.clone();
-    let copy_app_btn = widgets::btn_id(
-        &pal,
-        "remote-copy-android",
-        BtnKind::Outlined,
-        Some("copy"),
-        ail_core::i18n::tr("复制下载链接"),
-        true,
-        true,
-        move |_ev, _w, cx| {
-            cx.write_to_clipboard(ClipboardItem::new_string(
-                ail_core::remote::ANDROID_APP_URL.to_string(),
-            ));
-            ow_copy_app
-                .update(cx, |r, cx| {
-                    r.toast(ail_core::i18n::tr("已复制下载链接"), ToastLevel::Ok, cx);
-                })
-                .ok();
-        },
-    );
-    let mut app_body = div()
-        .flex_1()
-        .min_w(px(0.0))
-        .flex()
-        .flex_col()
-        .gap(px(9.0))
-        .child(
-            div()
-                .text_size(px(12.5))
-                .text_color(pal.on_surface_var)
-                .child(ail_core::i18n::tr("还没装 Android 客户端？扫码下载安装，再回上方扫配对二维码。")),
-        );
-    if app_qr.is_none() {
-        app_body = app_body.child(
-            div()
-                .w_full()
-                .px(px(14.0))
-                .py(px(10.0))
-                .radius(tokens::R_S)
-                .bg(pal.surface_2)
-                .border_1()
-                .border_color(pal.outline_var)
-                .child(mono_wrap(
-                    ail_core::remote::ANDROID_APP_URL,
-                    11.5,
-                    pal.on_surface_var,
-                    46,
-                )),
-        );
-    }
-    app_body = app_body.child(
-        div()
-            .flex()
-            .flex_row()
-            .flex_wrap()
-            .gap(px(8.0))
-            .child(open_app_btn)
-            .child(copy_app_btn),
-    );
-    let app_pill = widgets::pill(&pal, "Android", pal.p, tokens::mix(pal.p, pal.surface, 15.0), 11.0);
     pair_card = pair_card
         .child(div().w_full().h(px(1.0)).bg(pal.outline_var))
         .child(
@@ -411,35 +380,26 @@ pub fn render(
                 .child(icons::icon("phone", 16.0, pal.p))
                 .child(
                     div()
-                        .text_size(px(13.5))
-                        .font_weight(FontWeight::SEMIBOLD)
-                        .text_color(pal.on_surface)
-                        .child(ail_core::i18n::tr("Android 客户端")),
-                )
-                .child(app_pill),
-        )
-        .child(if let Some(q) = app_qr {
-            div()
-                .w_full()
-                .flex()
-                .flex_row()
-                .items_center()
-                .gap(px(16.0))
-                .child(
-                    div()
-                        .flex_none()
-                        .radius(tokens::R_S)
-                        .overflow_hidden()
+                        .flex_1()
+                        .min_w(px(0.0))
+                        .flex()
+                        .flex_col()
+                        .gap(px(2.0))
                         .child(
-                            arc_gpui::gpui_kit::img(std::path::PathBuf::from(&q))
-                                .w(px(112.0))
-                                .h(px(112.0)),
+                            div()
+                                .text_size(px(12.5))
+                                .text_color(pal.on_surface)
+                                .child(ail_core::i18n::tr("还没装手机端？")),
+                        )
+                        .child(
+                            div()
+                                .text_size(px(11.0))
+                                .text_color(pal.on_surface_dim)
+                                .child(ail_core::i18n::tr("Android 安装包从 GitHub Release 下载")),
                         ),
                 )
-                .child(app_body)
-        } else {
-            div().w_full().child(app_body)
-        });
+                .child(open_app_btn),
+        );
     page = page.child(pair_card);
 
     // ---------------- 连接地址（内网地址 + 跨网指引合并）
@@ -522,7 +482,7 @@ pub fn render(
             );
         }
     }
-    // 手动追加的地址：网卡枚举不到的（域名、跨网固定 IP、别的网段）由用户自己加。
+    // 手动追加的地址：网卡没枚举到的 IPv4（跨网固定 IP、别的网段）由用户自己加，端口与远程端口一致。
     for (i, addr) in s.extra_addrs.iter().enumerate() {
         let addr_owned = addr.clone();
         let del_id = format!("remote-del-addr-{i}");
@@ -583,7 +543,7 @@ pub fn render(
         _window,
         _cx,
         "",
-        ail_core::i18n::tr("输入 IP 或域名（可带端口）"),
+        ail_core::i18n::tr("输入 IPv4 地址（与远程端口一致）"),
         false,
     );
     let ow_add = owner.clone();
@@ -666,6 +626,16 @@ pub fn render(
             &pal,
             ail_core::i18n::tr("输出画面").to_string(),
             ail_core::tf!("{}×{}（16:9）· JPEG {}", stream_w, s.stream_height, s.quality),
+            pal.on_surface_var,
+        ))
+        .child(kv_row(
+            &pal,
+            ail_core::i18n::tr("目标码率").to_string(),
+            if s.stream_kbps > 0 {
+                format!("{:.1} Mbps（{} kbps）", s.stream_kbps as f64 / 1000.0, s.stream_kbps)
+            } else {
+                ail_core::i18n::tr("不限制（按分辨率）").to_string()
+            },
             pal.on_surface_var,
         ))
         .into_any_element();
