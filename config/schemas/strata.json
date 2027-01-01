@@ -51,7 +51,7 @@
       "env": null,
       "group": "basic",
       "type": "text",
-      "desc": "--model：模型规格或量化包，如 iq3_xxs、ud-q4_k_xl、chips-ud-q3_k_xl；大小写不敏感。留空由 Strata 按本机硬件推荐；使用已有模型（--model-path）时保持留空。",
+      "desc": "--model：模型规格或量化包，如 iq3_xxs、ud-q4_k_xl、chips-ud-q3_k_xl；大小写不敏感。留空由 Strata 按本机硬件推荐。配合 --model-path 时：Qwen3.8 / Qwen3.6 / Inkling / Hy4-Flash / NemoChonk 架构可留空自动识别；glimmer（Muse-Glimmer，muse-glimmer 架构）等其它家族必须与 --family 一起填对应构建名（如 CHiPS-UD-Q3_K_XL 或 UD-Q3_K_XL），否则 launch 以 code=5 退出并报 this model type is not supported by the Strata engine。",
       "flagOnly": false,
       "invert": false,
       "multi": false
@@ -63,7 +63,7 @@
       "env": null,
       "group": "basic",
       "type": "select",
-      "desc": "--family：模型家族，如 qwen、swift、coder、unsloth、gyro、nvfp4、qwen36、ornith、inkling-2-mini、hy4-flash、ling-3.2-air、nemochonk、qwen4-35b-a3b、glimmer；留空由 Strata 推荐，使用 --model-path 时保持留空。",
+      "desc": "--family：模型家族，如 qwen、swift、coder、unsloth、gyro、nvfp4、qwen36、ornith、inkling-2-mini、hy4-flash、ling-3.2-air、nemochonk、qwen4-35b-a3b、glimmer、deepseek41；留空由 Strata 推荐。配合 --model-path 时：Qwen3.8 / Qwen3.6 / Inkling / Hy4-Flash / NemoChonk 架构可留空；glimmer 等通用导入不认识的家族必须与 --model 一起显式填写。",
       "flagOnly": false,
       "invert": false,
       "multi": false,
@@ -123,6 +123,10 @@
         {
           "value": "glimmer",
           "label": "glimmer"
+        },
+        {
+          "value": "deepseek41",
+          "label": "deepseek41"
         }
       ]
     },
@@ -133,7 +137,7 @@
       "env": null,
       "group": "basic",
       "type": "path",
-      "desc": "--model-path：使用已有模型文件（分片目录，或单个 .gguf / .strata 文件），跳过自动下载；自己的微调、合并或其他量化（如 CHiPS-Abliterated GGUF）就地使用、不复制，并在列表中作为自定义构建出现。使用时保持 --model 与 --family 留空；--custom-label 可给它起显示名称。",
+      "desc": "--model-path：使用已有模型文件（分片目录，或单个 .gguf / .strata 文件），跳过自动下载；自己的微调、合并或其他量化（如 CHiPS-Abliterated GGUF）就地使用、不复制。Qwen3.8 / Qwen3.6 / Inkling / Hy4-Flash / NemoChonk 架构时 --model 与 --family 留空即可自动识别；glimmer（muse-glimmer 架构，如 Muse-Glimmer 1.5 30B GGUF）必须同时填 --family glimmer 与 --model（如 CHiPS-UD-Q3_K_XL），否则报不支持该模型类型并以 code=5 退出。支持自定义构建名的家族可再用 --custom-label 起显示名称（glimmer 不支持）。",
       "flagOnly": false,
       "invert": false,
       "multi": false
@@ -145,7 +149,7 @@
       "env": null,
       "group": "advanced",
       "type": "text",
-      "desc": "--custom-label：配合 --model-path 给自有模型、微调或量化包起一个显示名称（默认用文件名）。",
+      "desc": "--custom-label：配合 --model-path 给自有模型、微调或量化包起一个显示名称（默认用文件名）。仅 qwen、swift、coder、unsloth、gyro、qwen36、ornith、hy4-flash、inkling-2-mini、ling-3.2-air、qwen4-35b-a3b、nemochonk 支持；glimmer、nvfp4、deepseek41 传了会被拒绝并导致启动失败，用这些家族时保持留空。",
       "flagOnly": false,
       "invert": false,
       "multi": false
@@ -171,6 +175,18 @@
       "type": "bool",
       "desc": "--move-data：配合 --data-dir，把已有模型一并迁入新数据目录（一次性迁移）；不加时只让新下载走新目录。",
       "flagOnly": true,
+      "invert": false,
+      "multi": false
+    },
+    {
+      "key": "componentsDir",
+      "label": "引擎组件目录",
+      "arg": null,
+      "env": "STRATA_COMPONENTS_DIR",
+      "group": "basic",
+      "type": "folder",
+      "desc": "STRATA_COMPONENTS_DIR：引擎组件（引擎包）的安装与查找目录；留空用默认的 %LOCALAPPDATA%\\Strata\\components。指定后 Strata 只在该目录找引擎，缺引擎时 launch 也装到这里（如 E:\\strata\\components）；也可离线安装：strata components install-file <引擎包.tar.gz> --components-dir <目录>（会校验签名、文件哈希并试启动）。",
+      "flagOnly": false,
       "invert": false,
       "multi": false
     },
@@ -256,7 +272,7 @@
       "env": null,
       "group": "basic",
       "type": "select",
-      "desc": "--vision：是否让模型读图。off 关闭；on 按显存自动选择；gpu/cpu 强制指定视觉编码器位置。",
+      "desc": "--vision off|on|gpu|cpu：是否让模型读图。off 关闭；on（默认）模型能读图且引擎带图片读取器时启用，按显存自动选位置（NemoChonk：独显 <40GB 用 CPU、≥40GB 或统一内存用 GPU；其它家族：<24GB 用 CPU、≥24GB 用 GPU）；gpu/cpu 强制指定。",
       "flagOnly": false,
       "invert": false,
       "multi": false,
@@ -547,7 +563,7 @@
       "env": null,
       "group": "advanced",
       "type": "select",
-      "desc": "--mtp on|off|auto：多 token 预测草稿层。off 可省约 1GB 显存和内存但更慢；auto 由引擎按显存与模型决定；默认 on。",
+      "desc": "--mtp on|off|auto：多 token 预测草稿层。off 可省约 1GB 显存和内存但更慢；auto 由引擎按显存与模型决定（Ling-3.2-Air、Qwen4-35B-A3B 的 MTP sidecar 默认 auto）；默认 on；12GB 及以下的显卡不支持。",
       "flagOnly": false,
       "invert": false,
       "multi": false,
@@ -573,7 +589,7 @@
       "env": null,
       "group": "advanced",
       "type": "select",
-      "desc": "--drafting auto|mtp|dflash2|dfly|off：选择哪种草稿器加速。auto 推荐；dflash2 首次会下载 0.3–1.2GB 草稿器；off 关闭。",
+      "desc": "--drafting auto|mtp|dflash2|dfly|off：选择哪种草稿器加速。auto 推荐（引擎支持时用 DFlash2，否则用 MTP；多请求并发时 auto 用 MTP）；dflash2 首次会下载 0.3–1.2GB 草稿器并按 --parallel 数量运行；Hy4-Flash GGUF 可配 --dfly-model 用 dfly；off 关闭。",
       "flagOnly": false,
       "invert": false,
       "multi": false,
@@ -629,7 +645,7 @@
       "env": null,
       "group": "advanced",
       "type": "select",
-      "desc": "--draft-vocab cjk|en|cyrillic|fr|latin：草稿器可猜词的词表；cjk 默认，en 适合英文与代码。",
+      "desc": "--draft-vocab cjk|en|cyrillic|fr|latin：草稿器可猜词的词表；不填时 Strata 按本机语言自动选，cjk 适合中文，en 适合英文与代码。",
       "flagOnly": false,
       "invert": false,
       "multi": false,
@@ -689,7 +705,7 @@
       "env": null,
       "group": "advanced",
       "type": "select",
-      "desc": "--thinking on|off：Ling-3.2-Air 专用；Qwen4-35B-A3B 等价于 --effort high/off。off 立即作答，on 先输出 reasoning_content。",
+      "desc": "--thinking on|off：Ling-3.2-Air 专用；Qwen4-35B-A3B 与 Hy4.1-Flash 等价于 --effort high/off。off 立即作答，on 先输出 reasoning_content。",
       "flagOnly": false,
       "invert": false,
       "multi": false,
@@ -706,12 +722,12 @@
     },
     {
       "key": "effort",
-      "label": "思考强度（Qwen4）",
+      "label": "思考强度",
       "arg": "--effort",
       "env": null,
       "group": "advanced",
       "type": "select",
-      "desc": "--effort off|low|high|xhigh：Qwen4-35B-A3B 专用，思考深度；high 默认。",
+      "desc": "--effort off|low|high|xhigh：Qwen4-35B-A3B、Hy4.1-Flash、NemoChonk、Muse-Glimmer 的思考深度；high 默认；off/no_think 立即作答；low/xhigh 是否生效看模型模板。",
       "flagOnly": false,
       "invert": false,
       "multi": false,
@@ -1059,7 +1075,7 @@
       "env": null,
       "group": "advanced",
       "type": "text",
-      "desc": "--kv-resident CELLS：常驻显存的 KV 缓存 token 数，例如 16k、32k；0 关闭；128K+ 且显存紧张时会自动启用（Hy4-Flash 流式场景）。",
+      "desc": "--kv-resident CELLS：常驻显存的 KV 缓存 token 数，例如 16k、32k；0 关闭；适用于 Qwen4、NemoChonk、Hy4.1（128K+ 且显存紧张时会自动启用）；NemoChonk 在 --parallel 大于 1 时不能同时用 --kv-resident 或 --no-kv-grow（会被拒绝）。",
       "flagOnly": false,
       "invert": false,
       "multi": false
@@ -1153,7 +1169,7 @@
       "desc": "每次 strata launch 的默认服务端参数（sampling 里的 temperature/top_p/top_k/min_p、lazy_load、idle_unload_s、aliases、undeclared_tool_calls 等），优先级低于模型自己的配置和页面里的改动，页面不读它；文件不存在时新建并写入即生效。"
     }
   ],
-  "notes": "Strata Terminal 以无终端界面启动本地推理服务（launch --no-tui --yes），默认端口 8082（官方默认 8080，模板避开 PanSou 网关）。首启/切换模型时 Strata 会自行下载引擎与权重；模板清空了 HTTP(S)_PROXY 并设置 NO_PROXY，让 Strata 直连 GitHub 读取签名更新源。字段覆盖 launch 的运行配置项与 --move-data；--plan、--output、--status、--stop、--list-presets、--delete-preset、--show-key、--url、--key 属于一次性管理/连接命令，未做成字段。--engine-path、--pack-path、--engram、--engram-quant、--expert-vram、--dfly-model、--resident-experts、--kv-resident 仅面向 hy4-flash，其它模型请保持留空。配置文件页可编辑 Strata 自己的 settings.json 与 run-defaults.json；每次 launch 生成的 launch/<name>.json 和模型旁的 strata-<tag>.json 由 Strata 自动重建，不放进模板。",
+  "notes": "Strata Terminal 以无终端界面启动本地推理服务（launch --no-tui --yes），默认端口 8082（官方默认 8080，模板避开 PanSou 网关）。缺引擎/权重时 launch 会自行下载（引擎走 GitHub 签名更新源，权重走模型源）；引擎组件目录可用「引擎组件目录」字段（STRATA_COMPONENTS_DIR，如 E:\\strata\\components）改到数据盘，也可离线安装：strata components install-file <引擎包> --components-dir <目录>（会校验签名、文件哈希并试启动）。用 --model-path 加载自带 GGUF：Qwen3.8 / Qwen3.6 / Inkling / Hy4-Flash / NemoChonk 架构可只填路径由 Strata 自动识别；glimmer（Muse-Glimmer，muse-glimmer 架构）必须同时选 --family glimmer 与 --model 构建名（如 CHiPS-UD-Q3_K_XL），否则 launch 以 code=5 退出并报 this model type is not supported by the Strata engine；glimmer、nvfp4、deepseek41 不接受 --custom-label。模板清空了 HTTP(S)_PROXY 并设置 NO_PROXY，让 Strata 直连 GitHub 读取签名更新源。字段覆盖 launch 的运行配置项与 --move-data；--plan、--output、--status、--stop、--list-presets、--delete-preset、--show-key 属于一次性管理/连接命令，未做成字段。--engine-path、--pack-path、--engram、--engram-quant、--expert-vram、--dfly-model、--resident-experts、--draft-tokens 仅面向 hy4-flash，其它模型请保持留空；--kv-resident 适用于 Qwen4、NemoChonk、Hy4.1。配置文件页可编辑 Strata 自己的 settings.json 与 run-defaults.json；每次 launch 生成的 launch/<name>.json 和模型旁的 strata-<tag>.json 由 Strata 自动重建，不放进模板。",
   "order": 9,
   "logoUrl": "https://raw.githubusercontent.com/Niko1221/Strata/main/app/host/public/icon-512.png",
   "accentMode": "auto",

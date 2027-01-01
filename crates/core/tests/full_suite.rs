@@ -1585,17 +1585,38 @@ fn strata_and_ollama_templates_build_full_parameter_commands() {
     let sfield = |k: &str| strata.fields.iter().find(|f| f.key == k).unwrap_or_else(|| panic!("strata field {k}"));
     let opts = |k: &str| -> Vec<String> { sfield(k).options.clone().unwrap_or_default().into_iter().map(|o| o.value).collect() };
     assert!(opts("family").iter().any(|v| v == "glimmer"), "family choices must include Muse-Glimmer");
+    assert!(opts("family").iter().any(|v| v == "deepseek41"), "family choices must include deepseek41 (launch 0.1.100)");
     assert!(opts("kv").iter().any(|v| v == "auto"), "kv choices must include Muse-Glimmer auto");
     assert!(sfield("residentExperts").default.is_none(), "hy4-only --resident-experts must not be sent by default");
     assert!(sfield("model").default.is_none() && sfield("family").default.is_none(), "model/family must stay unset so --model-path and hardware recommendation work");
     assert_eq!(sfield("dataDir").env.as_deref(), None, "STRATA_DATA_DIR is not the launch data folder selector");
+    // Strata 0.1.100 实测：--model-path 配 glimmer 必须同时填 --family + --model，glimmer 拒绝 --custom-label
+    let desc_of = |k: &str| sfield(k).desc.clone().unwrap_or_default();
+    assert!(
+        desc_of("model").contains("glimmer") && desc_of("modelPath").contains("glimmer") && desc_of("family").contains("glimmer"),
+        "model/family/modelPath descriptions must state that glimmer needs --family + --model with --model-path"
+    );
+    assert!(!desc_of("modelPath").contains("保持 --model 与 --family 留空"), "old misleading --model-path advice must be gone");
+    assert!(
+        desc_of("customLabel").contains("glimmer") && desc_of("customLabel").contains("留空"),
+        "customLabel must warn that glimmer/nvfp4/deepseek41 reject --custom-label"
+    );
+    assert_eq!(sfield("componentsDir").env.as_deref(), Some("STRATA_COMPONENTS_DIR"), "engine components dir is wired via STRATA_COMPONENTS_DIR");
+    assert!(sfield("componentsDir").arg.is_none(), "STRATA_COMPONENTS_DIR is env-only, launch has no flag for it");
+    assert!(sfield("componentsDir").default.is_none(), "componentsDir must stay unset so Strata uses %LOCALAPPDATA%\\Strata\\components");
     let mut ovs = ail_core::models::OverridesFile::default();
     let mut so = ail_core::models::ServiceOverride::default();
     so.fields.insert("access".into(), Some("lan".into()));
     so.fields.insert("residentExperts".into(), Some("false".into()));
     so.fields.insert("set".into(), Some("prefill=65536 STRATA_PIN_BY_NEED=1".into()));
+    so.fields.insert("componentsDir".into(), Some("E:\\strata\\components".into()));
     ovs.services.insert("strata".into(), so);
     let cmd = ail_core::command::build(strata, ovs.service("strata"));
+    assert_eq!(cmd.env.get("STRATA_COMPONENTS_DIR").map(String::as_str), Some("E:\\strata\\components"), "componentsDir must export STRATA_COMPONENTS_DIR");
+    assert!(!cmd.args.iter().any(|a| a.contains("STRATA_COMPONENTS_DIR")), "env-only componentsDir must not leak into argv");
+    let empty_ovs = ail_core::models::OverridesFile::default();
+    let base_cmd = ail_core::command::build(strata, empty_ovs.service("strata"));
+    assert!(base_cmd.env.get("STRATA_COMPONENTS_DIR").is_none(), "empty componentsDir must not set STRATA_COMPONENTS_DIR");
     assert!(cmd.args.windows(2).any(|w| w == ["--no-resident-experts".to_string(), "--context".to_string()]) || cmd.args.iter().any(|a| a == "--no-resident-experts"));
     assert!(!cmd.args.iter().any(|a| a == "--resident-experts"));
     let set_positions: Vec<usize> = cmd.args.iter().enumerate().filter(|(_, a)| *a == "--set").map(|(i, _)| i).collect();
